@@ -180,3 +180,12 @@ test('bus and ride connectors build working links', () => {
   assert.match(G.legLinks(a, b, G.legInfo(a, b)).ola, /drop_name=Falls/);
   assert.equal(G.legLinks(a, b, G.legInfo(a, b), { india: false }).ola, undefined);
 });
+
+test('shortest order keeps timed stops and meals in place and cuts distance', () => {
+  const mk = (name, lat, lng, extra = {}) => ({ id: name, name, lat, lng, time: null, kind: 'place', ...extra });
+  const trip = { custom: { days: [{ stops: [mk('Hotel', 26.90, 75.80), mk('Far', 26.99, 75.85), mk('Near', 26.91, 75.80), mk('Mid', 26.95, 75.82), mk('Lunch', 26.92, 75.81, { kind: 'meal' }), mk('Late', 26.80, 75.70), mk('Next', 26.89, 75.79)] }] } };
+  const r = C.bestOrder(trip, 0);
+  const names = trip.custom.days[0].stops.map(s => s.name);
+  assert.deepEqual(names.slice(0, 4), ['Hotel', 'Near', 'Mid', 'Far']);
+  assert.equal(names[4], 'Lunch'); assert.ok(r.after < r.before);
+});

@@ -8,7 +8,7 @@ import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks } from '../tripgeo.js';
 import { tripWeather } from '../weather.js';
-import { fillTimes, removeStop, moveStop, shiftStop, addStop } from '../custom.js';
+import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder } from '../custom.js';
 import { locate } from '../live/findstops.js';
 import { findFood, filterFood } from '../live/food.js';
 import { mapsSearch } from '../connectors.js';
@@ -78,6 +78,7 @@ function customModel(trip) {
     }),
     canMove: () => true, canShift: true, draggable: true,
     remove(di, s) { removeStop(trip, di, s.id); },
+    optimize(di) { return bestOrder(trip, di); },
     move(di, s, to) { moveStop(trip, di, s.id, to); },
     shift(di, s, by) { shiftStop(trip, di, s.id, by); },
     drag(di, s, ll) { const x = c.days[di].stops.find(y => y.id === s.id); if (x) Object.assign(x, { lat: ll.lat, lng: ll.lng, approx: false }); },
@@ -111,6 +112,7 @@ function draw(el, trip, M, r) {
         ${cur ? `<button class="btn" id="play" type="button">Play ${esc(dayName(cur))}</button>
         <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
         <button class="ghost sm" id="eatnear" type="button">Restaurants near these stops</button>
+        ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
         <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
         <button class="ghost sm" id="ics" type="button">Add to calendar</button>
         <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
@@ -166,6 +168,7 @@ function draw(el, trip, M, r) {
   const stopOf = id => cur?.stops.find(s => String(s.id) === id);
   el.addEventListener('click', async e => {
     const t = e.target;
+    if (t.id === 'opt') { const o = M.optimize(cur.i); return save(o.after < o.before - 0.05 ? `Reordered: ${o.after} km of rides instead of ${o.before} km. Timed stops and meals stayed put.` : 'This order is already the shortest.'); }
     const rm = t.closest('[data-rm]'); if (rm) { const s = stopOf(rm.dataset.rm); if (s) { M.remove(cur.i, s); return save(`${s.name} removed`); } }
     const sh = t.closest('[data-shift]'); if (sh) { const s = stopOf(sh.dataset.id); if (s) { M.shift(cur.i, s, +sh.dataset.shift); return save('Order changed'); } }
     const ad = t.closest('[data-addeat]'); if (ad) { const f = foodRows.find(x => x.id === ad.dataset.addeat); if (f) { M.addEat(cur.i, f, ad.dataset.meal); return save(`${f.name} is your ${ad.dataset.meal} on Day ${cur.i + 1}`); } }

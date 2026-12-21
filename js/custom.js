@@ -2,7 +2,7 @@
 // into days and stops, find each stop on the map, and keep it editable on the trip map.
 // Parsing and editing are pure, so they are tested offline; finding places uses the network.
 import { addDays } from './ui.js';
-import { legInfo } from './tripgeo.js';
+import { legInfo, kmBetween } from './tripgeo.js';
 
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 const pad = n => String(n).padStart(2, '0');
@@ -150,4 +150,41 @@ export function newCustomTrip(title, parsed, uid, profileId) {
     custom: { days, india: true }, start: { date: dates[0] || '' }, end: { date: dates[dates.length - 1] || '' },
     travellers: 1, pace: 'own plan', profileIds: profileId ? [profileId] : [], created: Date.now()
   };
+}
+
+// Shortest visiting order for one day. Stops with a set time, meals, stays and the first stop stay where
+// they are; the free stops between them are reordered to cut ride distance. Returns km before and after.
+export function bestOrder(trip, di) {
+  const st = trip.custom.days[di].stops;
+  const fixed = (s, i) => i === 0 || s.time != null || s.kind === 'meal' || s.kind === 'stay' || s.lat == null;
+  const pathKm = list => list.slice(1).reduce((t, s, i) => t + kmBetween(list[i], s), 0);
+  const before = pathKm(st.filter(s => s.lat != null));
+  const out = [];
+  let i = 0;
+  while (i < st.length) {
+    if (fixed(st[i], i)) { out.push(st[i]); i++; continue; }
+    const run = []; while (i < st.length && !fixed(st[i], i)) run.push(st[i++]);
+    const start = [...out].reverse().find(s => s.lat != null) || null, end = st.slice(i).find(s => s.lat != null) || null;
+    const cost = order => { const l = [start, ...order, end].filter(Boolean); return pathKm(l); };
+    let best = run;
+    if (run.length <= 7) {
+      const perm = (a, k = 0) => { if (k === a.length) { if (cost(a) < cost(best) - 1e-9) best = a.slice(); return; } for (let j = k; j < a.length; j++) { [a[k], a[j]] = [a[j], a[k]]; perm(a, k + 1); [a[k], a[j]] = [a[j], a[k]]; } };
+      perm(run.slice());
+    } else {
+      // Nearest neighbour, then 2-opt until nothing improves.
+      const left = run.slice(); best = []; let at = start || left.shift();
+      if (!start) best.push(at);
+      while (left.length) { left.sort((a, b) => kmBetween(at, a) - kmBetween(at, b)); at = left.shift(); best.push(at); }
+      for (let improved = true; improved;) {
+        improved = false;
+        for (let a = 0; a < best.length - 1; a++) for (let b = a + 1; b < best.length; b++) {
+          const c = best.slice(0, a).concat(best.slice(a, b + 1).reverse(), best.slice(b + 1));
+          if (cost(c) < cost(best) - 1e-9) { best = c; improved = true; }
+        }
+      }
+    }
+    out.push(...best);
+  }
+  trip.custom.days[di].stops = out;
+  return { before: Math.round(before * 10) / 10, after: Math.round(pathKm(out.filter(s => s.lat != null)) * 10) / 10 };
 }
