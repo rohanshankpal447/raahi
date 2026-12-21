@@ -11,7 +11,8 @@ export async function serverStatus() {
   for (let a = 0; a < 3; a++) {
     if (a) await new Promise(r => setTimeout(r, 700 * a));
     try {
-      const r = await fetch('/api/claude', { headers: { accept: 'application/json' }, cache: 'no-store' });
+      // A fresh address each time, so no cache between here and the function can answer for it.
+      const r = await fetch(`/api/claude?t=${Date.now()}`, { cache: 'no-store' });
       const isJson = /json/.test(r.headers.get('content-type') || '');
       if (r.ok && isJson) { st = await r.json(); break; }
       st = { enabled: false, unknown: true, error: `answered ${r.status}` };
