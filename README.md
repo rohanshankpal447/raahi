@@ -1,5 +1,7 @@
 # Raahi trip planner
 
+**Live:** https://raahi-sai7.netlify.app
+
 A free, installable web app for planning Indian trips around your own travel style.
 
 - **Planner**: day-by-day itinerary built from a destination pack and your profile. Every choice has a **Why** chip that explains it.
@@ -8,6 +10,8 @@ A free, installable web app for planning Indian trips around your own travel sty
 - **Stays**: search one site or all (Agoda, Booking.com, MakeMyTrip, Airbnb, Google Maps); curated stays per town in list or map view, sortable, with Google rating links.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes, share link for friends.
 - **Long weekends**: 2027 holidays plus your own, with the fewest leave days to join them.
+- **Destinations so far**: Hadoti (Bundi, Ranthambore, Chittorgarh), Hampi and Badami, Kutch.
+- **Edit any plan**: remove a stop, add one to a chosen day, or make a day a rest day; the planner rebuilds around you.
 - **Google My Maps export**: one CSV of every planned stop, ready to import into a shareable map.
 - Works offline once opened, and installs to the home screen.
 

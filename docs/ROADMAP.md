@@ -25,7 +25,9 @@ Token figures are estimates for planning, not quotes.
 - [x] Edit a plan: remove a stop, add a leftover to a chosen day, undo
 - [x] Weather per night's town (Open-Meteo forecast, or the same dates last year) and a per-person cost estimate
 - [x] Unit tests and a GitHub Actions check on every push
-- [ ] More packs: Hampi, Spiti, Meghalaya, Kutch, Coorg
+- [x] Packs: Hadoti, Hampi and Badami, Kutch
+- [x] Rest days, split opening hours, travel-style quiz
+- [ ] More packs: Coorg, Spiti, Meghalaya, Konkan coast
 
 ## Phase 2, live data
 - **Hotel prices with taxes on the first page:** needs a partner API. Apply to Agoda Partners, the Booking.com affiliate programme or an aggregator such as Travelpayouts. Terms and approval vary; check before building.

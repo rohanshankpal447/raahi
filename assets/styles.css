@@ -103,7 +103,7 @@ ol.tl>li:last-child{border-bottom:0}
 ol.tl time{font-weight:700;font-variant-numeric:tabular-nums;font-size:14.5px}
 .it-t{font-weight:600}
 .it-k{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
-.k-travel{background:#8a93b8}.k-place{background:var(--ind)}.k-event{background:var(--acc)}.k-meal{background:#c9a227}.k-safari{background:#2f8a4b}
+.k-travel{background:#8a93b8}.k-place{background:var(--ind)}.k-event{background:var(--acc)}.k-meal{background:#c9a227}.k-safari{background:#2f8a4b}.k-rest{background:#9aa3c7}
 .fb{display:inline-flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .fb button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:2px 10px;font-size:13px;cursor:pointer;min-height:30px}
 .fb button.on{background:var(--ind);color:#fff;border-color:var(--ind)}

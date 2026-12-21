@@ -1,0 +1,748 @@
+{
+  "id": "kutch",
+  "name": "Kutch: White Rann, Bhuj and Mandvi",
+  "region": "Gujarat, India",
+  "summary": "The salt desert at Dhordo during Rann Utsav, the mirror palace and craft villages around Bhuj, Banni embroidery and rogan art on the road north, and the dhow builders of Mandvi.",
+  "bestMonths": [
+    11,
+    12,
+    1,
+    2
+  ],
+  "updated": "2026-12-21",
+  "center": [
+    23.35,
+    69.75
+  ],
+  "loop": [
+    "bhuj",
+    "dhordo",
+    "mandvi",
+    "dholavira"
+  ],
+  "sun": {
+    "rise": [
+      "07:25",
+      "07:15",
+      "06:55",
+      "06:30",
+      "06:10",
+      "06:05",
+      "06:15",
+      "06:25",
+      "06:35",
+      "06:45",
+      "07:00",
+      "07:20"
+    ],
+    "set": [
+      "18:20",
+      "18:40",
+      "18:50",
+      "19:00",
+      "19:15",
+      "19:25",
+      "19:25",
+      "19:10",
+      "18:45",
+      "18:15",
+      "18:00",
+      "18:05"
+    ]
+  },
+  "towns": [
+    {
+      "id": "bhuj",
+      "name": "Bhuj",
+      "full": "Bhuj",
+      "lat": 23.242,
+      "lng": 69.6669,
+      "rail": "BHUJ",
+      "airport": "BHJ",
+      "q": "Bhuj"
+    },
+    {
+      "id": "dhordo",
+      "name": "Dhordo and Banni",
+      "full": "Dhordo, White Rann and Banni villages",
+      "lat": 23.83,
+      "lng": 69.66,
+      "rail": "BHUJ",
+      "airport": "BHJ",
+      "q": "Dhordo"
+    },
+    {
+      "id": "mandvi",
+      "name": "Mandvi",
+      "full": "Mandvi",
+      "lat": 22.8333,
+      "lng": 69.35,
+      "rail": "BHUJ",
+      "airport": "BHJ",
+      "q": "Mandvi Kutch"
+    },
+    {
+      "id": "dholavira",
+      "name": "Dholavira",
+      "full": "Dholavira (Khadir Bet)",
+      "lat": 23.887,
+      "lng": 70.213,
+      "rail": "BHUJ",
+      "airport": "BHJ",
+      "q": "Dholavira"
+    }
+  ],
+  "legs": [
+    {
+      "a": "bhuj",
+      "b": "dhordo",
+      "km": 85,
+      "hrs": 1.75,
+      "route": "banni"
+    },
+    {
+      "a": "bhuj",
+      "b": "mandvi",
+      "km": 58,
+      "hrs": 1.25
+    },
+    {
+      "a": "dhordo",
+      "b": "mandvi",
+      "km": 140,
+      "hrs": 3,
+      "route": "banni"
+    },
+    {
+      "a": "bhuj",
+      "b": "dholavira",
+      "km": 220,
+      "hrs": 4.5
+    },
+    {
+      "a": "mandvi",
+      "b": "dholavira",
+      "km": 280,
+      "hrs": 5.75
+    }
+  ],
+  "places": [
+    {
+      "id": "aina-mahal",
+      "town": "bhuj",
+      "name": "Aina Mahal (mirror palace)",
+      "cat": [
+        "heritage",
+        "art"
+      ],
+      "prio": 3,
+      "dur": 1,
+      "sessions": [
+        [
+          "09:00",
+          "12:00"
+        ],
+        [
+          "15:00",
+          "18:00"
+        ]
+      ],
+      "closed": [
+        4
+      ],
+      "best": "morning",
+      "lat": 23.2547,
+      "lng": 69.6644,
+      "approx": true,
+      "q": "Aina Mahal Bhuj",
+      "tip": "Several sources say it is closed on Thursdays; confirm locally. Indian entry about ₹20, camera extra.",
+      "why": "The 18th century palace of mirrors and the heart of old Bhuj."
+    },
+    {
+      "id": "prag-mahal",
+      "town": "bhuj",
+      "name": "Prag Mahal and clock tower",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 2,
+      "dur": 1,
+      "sessions": [
+        [
+          "09:00",
+          "12:00"
+        ],
+        [
+          "15:00",
+          "18:00"
+        ]
+      ],
+      "closed": [
+        4
+      ],
+      "lat": 23.2551,
+      "lng": 69.6639,
+      "approx": true,
+      "q": "Prag Mahal Bhuj",
+      "tip": "Next door to Aina Mahal, same midday break. Gothic durbar hall; climb the clock tower for the view."
+    },
+    {
+      "id": "kutch-museum",
+      "town": "bhuj",
+      "name": "Kutch Museum",
+      "cat": [
+        "heritage",
+        "art"
+      ],
+      "prio": 2,
+      "dur": 1,
+      "sessions": [
+        [
+          "10:00",
+          "13:00"
+        ],
+        [
+          "14:30",
+          "17:30"
+        ]
+      ],
+      "closed": [
+        3
+      ],
+      "lat": 23.2488,
+      "lng": 69.6672,
+      "approx": true,
+      "q": "Kutch Museum Bhuj",
+      "tip": "Gujarat's oldest museum, on Hamirsar Lake. Entry is a token fee. Reported closed on Wednesdays and hours vary: check before going."
+    },
+    {
+      "id": "chhatardi",
+      "town": "bhuj",
+      "name": "Royal cenotaphs (Chhatardi) at sunset",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 0.75,
+      "best": "sunset",
+      "open": "08:00",
+      "close": "19:30",
+      "lat": 23.2575,
+      "lng": 69.6575,
+      "approx": true,
+      "q": "Chhatardi Bhuj royal cenotaphs",
+      "tip": "Carved sandstone chhatris of the Kutch rulers, quiet and golden at sunset."
+    },
+    {
+      "id": "bhujodi",
+      "town": "bhuj",
+      "name": "Bhujodi weavers and Shrujan",
+      "cat": [
+        "art",
+        "shopping"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1.5,
+      "open": "10:00",
+      "close": "18:00",
+      "lat": 23.2195,
+      "lng": 69.7363,
+      "approx": true,
+      "q": "Bhujodi village",
+      "tip": "Textile village 8 km from Bhuj; watch the looms and buy from the weavers. Shrujan's embroidery centre is here too."
+    },
+    {
+      "id": "ajrakhpur",
+      "town": "bhuj",
+      "name": "Ajrakhpur block printers",
+      "cat": [
+        "art",
+        "shopping"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1.25,
+      "open": "10:00",
+      "close": "18:00",
+      "lat": 23.209,
+      "lng": 69.79,
+      "approx": true,
+      "q": "Ajrakhpur",
+      "tip": "About 15 km from Bhuj: ajrakh printing with natural dyes, straight from the workshops."
+    },
+    {
+      "id": "hamirsar",
+      "town": "bhuj",
+      "name": "Hamirsar Lake evening walk",
+      "cat": [
+        "nature",
+        "food"
+      ],
+      "prio": 1,
+      "dur": 0.75,
+      "best": "evening",
+      "open": "17:00",
+      "close": "21:30",
+      "lat": 23.25,
+      "lng": 69.665,
+      "approx": true,
+      "q": "Hamirsar Lake Bhuj",
+      "tip": "Street food stalls around the lake in the evening."
+    },
+    {
+      "id": "smritivan",
+      "town": "bhuj",
+      "name": "Smritivan earthquake memorial and museum",
+      "cat": [
+        "heritage",
+        "art"
+      ],
+      "prio": 2,
+      "dur": 2,
+      "open": "10:00",
+      "close": "18:00",
+      "lat": 23.258,
+      "lng": 69.675,
+      "approx": true,
+      "q": "Smritivan Bhuj",
+      "tip": "Memorial to the 2001 earthquake on Bhujiyo hill, with a large museum. Timings and weekly closure here are approximate: check before going."
+    },
+    {
+      "id": "white-rann",
+      "town": "dhordo",
+      "name": "White Rann at sunset",
+      "cat": [
+        "nature",
+        "photography"
+      ],
+      "prio": 3,
+      "dur": 2,
+      "best": "sunset",
+      "open": "06:00",
+      "close": "21:00",
+      "permit": true,
+      "fee": 100,
+      "feeNote": "White Rann entry permit, adult",
+      "lat": 23.86,
+      "lng": 69.68,
+      "approx": true,
+      "q": "White Rann Dhordo",
+      "tip": "Buy the permit online on the Gujarat Rann permit portal (Indian nationals) or at the Bhirandiyara checkpost; carry the printed permit and original ID. Full-moon nights are the most crowded.",
+      "why": "The salt flat turns pink and then silver after sunset: the reason to come."
+    },
+    {
+      "id": "white-rann-dawn",
+      "town": "dhordo",
+      "name": "White Rann at sunrise",
+      "cat": [
+        "nature",
+        "photography"
+      ],
+      "prio": 1,
+      "gem": true,
+      "dur": 1.25,
+      "best": "sunrise",
+      "open": "05:30",
+      "close": "21:00",
+      "permit": true,
+      "lat": 23.86,
+      "lng": 69.68,
+      "approx": true,
+      "q": "White Rann Dhordo",
+      "tip": "Far fewer people than at sunset. It is cold at dawn in winter."
+    },
+    {
+      "id": "kala-dungar",
+      "town": "dhordo",
+      "name": "Kala Dungar viewpoint",
+      "cat": [
+        "nature",
+        "photography",
+        "spiritual"
+      ],
+      "prio": 2,
+      "dur": 1.5,
+      "best": "afternoon",
+      "open": "07:00",
+      "close": "19:00",
+      "lat": 23.93,
+      "lng": 69.83,
+      "approx": true,
+      "q": "Kala Dungar",
+      "tip": "The highest point in Kutch, with the Rann spread below and a Dattatreya temple on top."
+    },
+    {
+      "id": "hodka",
+      "town": "dhordo",
+      "onRoute": "banni",
+      "name": "Hodka bhunga village and embroidery",
+      "cat": [
+        "art",
+        "shopping",
+        "heritage"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1,
+      "open": "09:00",
+      "close": "18:00",
+      "lat": 23.75,
+      "lng": 69.62,
+      "approx": true,
+      "q": "Hodka village Kutch",
+      "tip": "Painted mud bhungas and Banni embroidery, about 15 km from the Tent City."
+    },
+    {
+      "id": "nirona",
+      "town": "dhordo",
+      "onRoute": "banni",
+      "name": "Nirona: rogan art, copper bells, lacquer",
+      "cat": [
+        "art",
+        "shopping"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1.25,
+      "open": "09:00",
+      "close": "18:00",
+      "lat": 23.47,
+      "lng": 69.36,
+      "approx": true,
+      "q": "Nirona village Kutch",
+      "tip": "About 40 km from Bhuj. If you have time for only one craft village, make it this one."
+    },
+    {
+      "id": "khavda",
+      "town": "dhordo",
+      "name": "Khavda pottery village",
+      "cat": [
+        "art",
+        "shopping"
+      ],
+      "prio": 1,
+      "gem": true,
+      "dur": 0.75,
+      "open": "09:00",
+      "close": "18:00",
+      "lat": 23.85,
+      "lng": 69.72,
+      "approx": true,
+      "q": "Khavda village Kutch",
+      "tip": "Painted Kutchi pottery made by families; on the way to Kala Dungar."
+    },
+    {
+      "id": "vijay-vilas",
+      "town": "mandvi",
+      "name": "Vijay Vilas Palace",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 3,
+      "dur": 1.5,
+      "sessions": [
+        [
+          "09:00",
+          "13:00"
+        ],
+        [
+          "15:00",
+          "18:00"
+        ]
+      ],
+      "closed": [
+        4
+      ],
+      "lat": 22.8186,
+      "lng": 69.3175,
+      "approx": true,
+      "q": "Vijay Vilas Palace Mandvi",
+      "fee": 50,
+      "feeNote": "Indian adult, about ₹50, camera extra",
+      "tip": "Closed on Thursdays, the most common wasted trip in Mandvi. Its private beach charges a small ticket."
+    },
+    {
+      "id": "shipyard",
+      "town": "mandvi",
+      "name": "Mandvi dhow shipyard",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1,
+      "open": "09:00",
+      "close": "17:00",
+      "lat": 22.832,
+      "lng": 69.355,
+      "approx": true,
+      "q": "Mandvi shipbuilding yard",
+      "tip": "Wooden ships still built by hand on the Rukmavati riverbank. Free; ask before photographing workers."
+    },
+    {
+      "id": "mandvi-beach",
+      "town": "mandvi",
+      "name": "Mandvi beach at sunset",
+      "cat": [
+        "nature",
+        "food"
+      ],
+      "prio": 2,
+      "dur": 1.25,
+      "best": "sunset",
+      "open": "06:00",
+      "close": "22:00",
+      "lat": 22.825,
+      "lng": 69.34,
+      "approx": true,
+      "q": "Mandvi Beach",
+      "tip": "Camel rides and snacks; try the dabeli, which Mandvi is known for."
+    },
+    {
+      "id": "jinalaya",
+      "town": "mandvi",
+      "name": "72 Jinalaya Jain temple",
+      "cat": [
+        "spiritual",
+        "heritage"
+      ],
+      "prio": 1,
+      "dur": 1,
+      "open": "06:00",
+      "close": "19:00",
+      "lat": 22.87,
+      "lng": 69.4,
+      "approx": true,
+      "q": "72 Jinalaya Jain Temple Kutch",
+      "tip": "Large white-marble temple complex outside Mandvi."
+    },
+    {
+      "id": "dholavira",
+      "town": "dholavira",
+      "name": "Dholavira Harappan city",
+      "cat": [
+        "heritage"
+      ],
+      "prio": 3,
+      "dur": 2,
+      "open": "08:00",
+      "close": "18:00",
+      "lat": 23.887,
+      "lng": 70.213,
+      "q": "Dholavira archaeological site",
+      "tip": "UNESCO-listed Indus Valley city on Khadir Bet. About 4.5 hours from Bhuj, so plan a night nearby."
+    },
+    {
+      "id": "fossil-park",
+      "town": "dholavira",
+      "name": "Dholavira wood fossil park",
+      "cat": [
+        "nature"
+      ],
+      "prio": 1,
+      "gem": true,
+      "dur": 1,
+      "open": "08:00",
+      "close": "18:00",
+      "lat": 23.92,
+      "lng": 70.18,
+      "approx": true,
+      "q": "Wood Fossil Park Dholavira",
+      "tip": "Fossilised tree trunks on the edge of the Rann."
+    }
+  ],
+  "stays": [
+    {
+      "town": "dhordo",
+      "name": "Rann Utsav Tent City",
+      "type": "Official festival tents",
+      "band": "upper",
+      "note": "Season 1 Nov 2026 to 7 Mar 2027; packages from about ₹6,300 a person before GST; transfers from Bhuj often included",
+      "q": "Rann Utsav Tent City Dhordo"
+    },
+    {
+      "town": "dhordo",
+      "name": "Praveg White Rann Resort",
+      "type": "AC bhungas",
+      "band": "upper",
+      "note": "Room for two about ₹15,000 a night, more on full-moon dates (2026-27 brochure)",
+      "q": "Praveg White Rann Resort Dhordo"
+    },
+    {
+      "town": "dhordo",
+      "name": "Village homestays in Hodka and Dhordo",
+      "type": "Search",
+      "band": "mid",
+      "note": "Mud bhungas run by local families",
+      "q": "homestay Hodka Kutch"
+    },
+    {
+      "town": "bhuj",
+      "name": "Hotels near Hamirsar Lake",
+      "type": "Search",
+      "band": "mid",
+      "note": "Walk to Aina Mahal and the bazaar",
+      "q": "hotels near Hamirsar Lake Bhuj"
+    },
+    {
+      "town": "bhuj",
+      "name": "Budget stays near Bhuj station",
+      "type": "Search",
+      "band": "budget",
+      "note": "Handy for the 08:30 and 20:15 trains",
+      "q": "budget hotel near Bhuj railway station"
+    },
+    {
+      "town": "mandvi",
+      "name": "Vijay Vilas Palace beach tents",
+      "type": "Beach tents",
+      "band": "upper",
+      "note": "Tents on the palace's private beach",
+      "q": "Vijay Vilas Palace beach resort Mandvi"
+    },
+    {
+      "town": "mandvi",
+      "name": "Beach resorts in Mandvi",
+      "type": "Search",
+      "band": "mid",
+      "note": "",
+      "q": "beach resort Mandvi Kutch"
+    },
+    {
+      "town": "dholavira",
+      "name": "Stays near Dholavira",
+      "type": "Search",
+      "band": "mid",
+      "note": "Few options; book ahead",
+      "q": "hotel near Dholavira"
+    }
+  ],
+  "bands": {
+    "budget": [
+      1200,
+      2500
+    ],
+    "mid": [
+      2500,
+      5500
+    ],
+    "upper": [
+      6000,
+      16000
+    ],
+    "luxury": [
+      18000,
+      40000
+    ]
+  },
+  "bookings": [
+    {
+      "what": "White Rann entry permit",
+      "for": "white-rann",
+      "alwaysOpen": true,
+      "url": "https://rannpermit.gujarat.gov.in/",
+      "rule": "Online for Indian nationals, or at the Bhirandiyara checkpost. Carry the printed permit and original ID. Tent City and Dhordo resorts fill up on full-moon and holiday weeks: book weeks ahead.",
+      "fees": "₹100 a person over 12, ₹50 for ages 6 to 12, free up to 5; the portal also lists a small extra charge."
+    }
+  ],
+  "costs": {
+    "cabDay": 3200,
+    "suvDay": 4400,
+    "foodDay": 900,
+    "entriesDay": 200,
+    "note": "Cab: sedan with driver, about 250 km a day. Tent City packages are priced per person and often include meals. Estimates for planning, not quotes."
+  },
+  "compare": {
+    "from": "Mumbai",
+    "rows": [
+      {
+        "mode": "Night train both ways",
+        "best": true,
+        "hrs": 15,
+        "cost": 3200,
+        "lost": 4,
+        "note": "22955 Kutch Express leaves Bandra 17:45 and reaches Bhuj 08:30; 22956 leaves Bhuj 20:15 and reaches Bandra around 11:30."
+      },
+      {
+        "mode": "Fly both ways (Air India, Bhuj)",
+        "hrs": 3.5,
+        "cost": 11000,
+        "lost": 6,
+        "note": "About two flights a day each way; one-way fares seen from about ₹4,900 to ₹5,500."
+      },
+      {
+        "mode": "Train out, fly back",
+        "hrs": 8,
+        "cost": 7000,
+        "lost": 3,
+        "note": "Sleep on the way in, then a morning or afternoon flight home."
+      },
+      {
+        "mode": "Drive your own car",
+        "hrs": 14,
+        "cost": 4500,
+        "lost": 28,
+        "note": "About 850 km each way; only with 4 people and two drivers."
+      }
+    ],
+    "caveat": "Indicative per-person figures for 2 travellers, not live fares."
+  },
+  "trains": [
+    {
+      "no": "22955",
+      "name": "Kutch Express",
+      "from": "BDTS",
+      "to": "BHUJ",
+      "dep": "17:45",
+      "arr": "08:30",
+      "dir": "out",
+      "days": "Daily"
+    },
+    {
+      "no": "22903",
+      "name": "Bandra to Bhuj AC SF",
+      "from": "BDTS",
+      "to": "BHUJ",
+      "dep": "23:45",
+      "arr": "12:50",
+      "dir": "out",
+      "days": "Check"
+    },
+    {
+      "no": "22956",
+      "name": "Kutch Express",
+      "from": "BHUJ",
+      "to": "BDTS",
+      "dep": "20:15",
+      "arr": "11:30",
+      "dir": "back",
+      "days": "Daily"
+    }
+  ],
+  "tips": [
+    "Rann Utsav 2026-27 runs from 1 November 2026 to 7 March 2027 at Dhordo.",
+    "Published full-moon nights include 22 to 24 December 2026; resorts also mark about 21 to 23 January and 19 to 21 February 2027 as full-moon dates. Expect crowds and higher prices then.",
+    "Aina Mahal, Prag Mahal and Vijay Vilas close for a midday break and, by several accounts, on Thursdays.",
+    "Desert nights are cold in December and January; carry a warm layer for sunset and sunrise on the Rann.",
+    "Craft villages are working homes: buy direct, and ask before photographing people."
+  ],
+  "sources": [
+    "Gujarat Tourism, Rann Utsav 2026-27 dates",
+    "Wego, White Rann permit fees (Sep 2026)",
+    "Pixidia, full-moon nights 2026",
+    "Praveg brochure 2026-27",
+    "Incredible India, Aina Mahal and Nirona",
+    "TripXL and Trawell, Bhuj museum timings",
+    "WayToIndia and India Guide, Mandvi timings",
+    "Outlook Traveller, Bhujodi",
+    "MakeMyTrip, craft village distances",
+    "Wikipedia, ConfirmTkt and RailYatri, Kutch Express timings",
+    "Air India and FlightConnections, Mumbai to Bhuj flights"
+  ]
+}

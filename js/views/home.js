@@ -27,6 +27,8 @@ export async function render(el, r) {
     <p class="small" style="margin-top:12px"><button class="ghost" id="sample" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">See a sample: Bundi wedding with Ranthambore and Chittorgarh</button></p>
   </div></section>
 
+  ${!prof.quizDone ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card row" style="justify-content:space-between"><span><b>Plans fit better once Raahi knows your style.</b> <span class="mute">Seven questions, under a minute.</span></span><a class="btn ind" href="#/profile?quiz=1">Set my travel style</a></div></div></section>` : ''}
+
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
     <div class="grid g3">${trips.map(t => `<a class="card" style="text-decoration:none;color:inherit" href="#/trip/${esc(t.id)}">

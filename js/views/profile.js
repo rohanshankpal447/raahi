@@ -2,8 +2,41 @@ import * as S from '../store.js';
 import { esc, $, $$, toast, download, whyChip } from '../ui.js';
 import { getPack, listPacks } from '../packs.js';
 
-export async function render(el) {
+const Q_INTERESTS = { heritage: 'Forts, palaces, ruins', nature: 'Lakes, hills, waterfalls', wildlife: 'Safaris and birds', food: 'Local food', spiritual: 'Temples and rituals', adventure: 'Climbs and treks', shopping: 'Markets and crafts', photography: 'Sunrises and views', art: 'Murals, museums, craft villages' };
+
+function quiz(el, p) {
+  const opt = (name, val, label, sub, on) => `<label class="card" style="cursor:pointer;display:grid;gap:2px"><span class="row"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''} style="width:auto;min-height:auto"> <b>${label}</b></span>${sub ? `<span class="small mute">${sub}</span>` : ''}</label>`;
+  el.innerHTML = `
+  <section class="hero"><div class="wrap"><h1>Your travel style</h1><p>Seven quick questions. Raahi uses the answers for every plan, and keeps learning from your Loved it and Not for me taps.</p></div></section>
+  <form class="band" id="qz"><div class="wrap grid" style="gap:26px;max-width:860px">
+    <div><h3>1. How full should a day be?</h3><div class="grid g3">${opt('pace', 'light', 'Light', 'About 5 hours of sights, long lunches', p.pace === 'light')}${opt('pace', 'medium', 'Balanced', 'About 7.5 hours, a sunset most days', p.pace === 'medium')}${opt('pace', 'intense', 'Packed', 'Up to 10 hours, dawn to dinner', p.pace === 'intense')}</div></div>
+    <div><h3>2. Starting before 7 AM for a sunrise or a safari?</h3><div class="grid g2">${opt('early', '1', 'Happily', '', p.earlyRiser)}${opt('early', '0', 'Rather not', '', !p.earlyRiser)}</div></div>
+    <div><h3>3. Famous icons or places locals love?</h3><div class="grid g3">${opt('gems', 'icons', 'Icons first', '', !p.gems)}${opt('gems', 'mix', 'A mix', '', false)}${opt('gems', 'gems', 'Hidden gems', '', p.gems)}</div></div>
+    <div><h3>4. Pick up to four things you love</h3><div class="grid g3">${Object.entries(Q_INTERESTS).map(([k, l]) => `<label class="card row" style="cursor:pointer"><input type="checkbox" name="int" value="${k}" ${p.weights[k] >= 0.7 ? 'checked' : ''} style="width:auto;min-height:auto"> ${l}</label>`).join('')}</div><p class="small mute" id="qz-n"></p></div>
+    <div><h3>5. Where do you like to sleep?</h3><div class="grid g3">${opt('budget', 'budget', 'Simple and clean', 'Guesthouses, homestays', p.budget === 'budget')}${opt('budget', 'mid', 'Comfortable', 'Good hotels, heritage havelis', p.budget === 'mid')}${opt('budget', 'premium', 'Special', 'Palaces, top resorts', p.budget === 'premium')}</div></div>
+    <div><h3>6. Food</h3><div class="grid g4">${['any', 'vegetarian', 'jain', 'vegan'].map(x => opt('diet', x, x[0].toUpperCase() + x.slice(1), '', p.diet === x)).join('')}</div></div>
+    <div><h3>7. Places you have already been (optional)</h3><textarea id="qz-vis" placeholder="Jaipur&#10;Udaipur">${esc((p.visited || []).join('\n'))}</textarea><p class="small mute">Raahi skips these when it plans.</p></div>
+    <div class="row"><button class="btn" type="submit">Save my style</button><a class="ghost" href="#/profile">Edit in detail instead</a></div>
+  </div></form>`;
+  const boxes = $$('input[name=int]');
+  const cap = () => { const n = boxes.filter(b => b.checked).length; boxes.forEach(b => b.disabled = !b.checked && n >= 4); $('#qz-n').textContent = `${n} of 4 picked`; };
+  boxes.forEach(b => b.addEventListener('change', cap)); cap();
+  $('#qz').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const picked = f.getAll('int');
+    const g = f.get('gems');
+    p.pace = f.get('pace') || 'medium'; p.earlyRiser = f.get('early') === '1'; p.gems = g !== 'icons'; p.budget = f.get('budget') || 'mid'; p.diet = f.get('diet') || 'any';
+    S.INTERESTS.forEach(k => p.weights[k] = picked.includes(k) ? 0.9 : g === 'gems' && k === 'photography' ? 0.6 : 0.4);
+    p.visited = $('#qz-vis').value.split('\n').map(x => x.trim()).filter(Boolean);
+    p.quizDone = true;
+    S.upsertProfile(p); toast('Saved. Your next plan uses this style'); location.hash = '#/';
+  });
+}
+
+export async function render(el, r = { query: {} }) {
   const p = S.active();
+  if (r.query?.quiz) return quiz(el, p);
   const packs = await listPacks();
   const liked = [], skipped = [];
   for (const meta of packs) {
@@ -13,6 +46,7 @@ export async function render(el) {
   el.innerHTML = `
   <section class="band zone"><div class="wrap">
     <h1>${esc(p.name)}'s travel style</h1>
+    <p><a class="ghost" href="#/profile?quiz=1">Take the 7-question quiz</a></p>
     <p class="mute">Raahi uses this to decide pace, what to include and where to stay. Tapping "Loved it" or "Not for me" on a plan nudges these numbers, so the next plan fits better.</p>
   </div></section>
   <section class="band"><div class="wrap grid g2">

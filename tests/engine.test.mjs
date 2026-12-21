@@ -86,3 +86,29 @@ test('Hampi pack plans a 3-day trip with Pattadakal on the road', () => {
   assert.ok(ids.includes('vittala') && ids.includes('virupaksha'));
   for (const d of plan.days) for (const x of d.items) if (x.place) assert.ok(x.why.length);
 });
+
+test('a rest day keeps fixed items only and the sights move elsewhere', () => {
+  const t = trip(); t.nights = suggestRoute(pack, t, prof).nights; t.rest = ['2027-02-21'];
+  const plan = buildPlan(pack, t, prof);
+  const sun = plan.days.find(d => d.date === '2027-02-21');
+  assert.ok(sun.items.every(x => !x.place), 'no sights on the rest day');
+  assert.ok(sun.items.some(x => x.kind === 'travel'), 'the drive still happens');
+  assert.ok(sun.items.some(x => x.kind === 'rest'));
+});
+
+test('Kutch: split opening hours, closed days and an early move to the departure town', () => {
+  const kp = JSON.parse(fs.readFileSync(new URL('../data/packs/kutch.json', import.meta.url)));
+  const t = { start: { date: '2027-01-23', time: '08:30', town: 'bhuj' }, end: { date: '2027-01-26', time: '20:15', town: 'bhuj' }, towns: ['bhuj', 'dhordo', 'mandvi'], events: [] };
+  t.nights = suggestRoute(kp, t, prof).nights;
+  const plan = buildPlan(kp, t, prof);
+  const all = plan.days.flatMap(d => d.items.map(x => ({ ...x, date: d.date })));
+  const aina = all.find(x => x.place?.id === 'aina-mahal');
+  assert.ok(aina && ((aina.s >= 540 && aina.e <= 720) || (aina.s >= 900 && aina.e <= 1080)), 'Aina Mahal sits inside an opening session');
+  assert.ok(all.some(x => x.place?.id === 'white-rann'));
+  const lastDay = plan.days[plan.days.length - 1];
+  assert.ok(lastDay.items.some(x => x.place && x.place.town === 'bhuj'), 'uses the time in Bhuj before the train');
+  // Thursday closure is respected
+  const thu = { ...t, start: { ...t.start, date: '2027-01-28' }, end: { ...t.end, date: '2027-01-28' }, nights: [] };
+  const p2 = buildPlan(kp, thu, prof);
+  assert.ok(!p2.days[0].items.some(x => x.place?.id === 'aina-mahal'));
+});

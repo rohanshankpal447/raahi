@@ -200,6 +200,8 @@ function itinerary(el, trip, pack, r) {
     trip.pins = { ...(trip.pins || {}), [s.dataset.pin]: s.value }; rerender(`Added to ${fmtDay(s.value)}`);
   });
   el.addEventListener('click', e => {
+    const rd = e.target.closest('[data-rest]');
+    if (rd) { const d = rd.dataset.rest, set = new Set(trip.rest || []); set.has(d) ? set.delete(d) : set.add(d); trip.rest = [...set]; rerender(set.has(d) ? 'Rest day: the plan moved around it' : 'Day planned again'); return; }
     const sk = e.target.closest('[data-skip]');
     if (sk) { trip.skip = [...new Set([...(trip.skip || []), sk.dataset.skip])]; if (trip.pins) delete trip.pins[sk.dataset.skip]; rerender('Removed from this trip'); return; }
     const up = e.target.closest('[data-unpin]');
@@ -268,9 +270,9 @@ function dayCard(d, i, pack, prof, trip) {
   const route = stops.length ? mapsRoute(`${origin}, ${pack.region}`, `${dest}, ${pack.region}`, stops.slice(0, 8).map(x => `${x.place.q || x.place.name}, ${pack.region}`)) : '';
   const title = d.from === d.to ? townName(pack, d.to) : `${townName(pack, d.from)} to ${townName(pack, d.to)}`;
   return `<article class="day ${d.event ? 'ev' : ''}" id="day${i}">
-    <div class="dh"><h3>Day ${i + 1} · ${esc(fmtDay(d.date))}</h3><span>${esc(title)}</span><span class="sp"></span>${route ? `<a href="${esc(route)}" target="_blank" rel="noopener">Day route in Maps</a>` : ''}</div>
+    <div class="dh"><h3>Day ${i + 1} · ${esc(fmtDay(d.date))}</h3><span>${esc(title)}</span><span class="sp"></span>${route ? `<a href="${esc(route)}" target="_blank" rel="noopener">Day route in Maps</a>` : ''}<button class="ghost sm noprint" data-rest="${esc(d.date)}" type="button">${d.rest ? 'Plan this day again' : 'Make it a rest day'}</button></div>
     <ol class="tl">${d.items.map(it => item(it, prof)).join('')}</ol>
-    ${d.gapIdeas?.length ? `<div class="card" style="margin:0 16px 14px"><b>If ${esc(d.event?.title || 'the event')} leaves a gap:</b> ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a> (${p.dur * 60} min)`).join(', ')} ${whyChip(['Short stops in the event town, closest to your interests, that do not need planning.'])}</div>` : ''}
+    ${d.gapIdeas?.length ? `<div class="card" style="margin:0 16px 14px"><b>${d.rest && !d.event ? 'If you feel like a short outing:' : `If ${esc(d.event?.title || 'the event')} leaves a gap:`}</b> ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a> (${p.dur * 60} min)`).join(', ')} ${whyChip(['Short stops in the event town, closest to your interests, that do not need planning.'])}</div>` : ''}
   </article>`;
 }
 
@@ -307,7 +309,7 @@ function bookingAlarms(trip, pack, plan) {
   (pack.bookings || []).forEach(b => {
     const day = plan.days.find(d => d.items.some(x => x.place?.id === b.for));
     if (!day) return;
-    const opens = addDays(day.date, -(b.leadDays || 0));
+    const opens = b.alwaysOpen ? now : addDays(day.date, -(b.leadDays || 0));
     out.push({ what: `${b.what} for ${fmtDay(day.date)}`, detail: `${b.rule} ${b.fees || ''}`, ...status(opens, '10:00'), cal: opens > now ? gcal(`${b.what} opens`, opens, '09:55', 30, b.rule) : '', url: b.url });
   });
   return out;

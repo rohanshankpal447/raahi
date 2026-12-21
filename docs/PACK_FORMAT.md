@@ -15,7 +15,7 @@ A pack is one JSON file in `data/packs/`, listed in `data/packs/index.json`. `da
 | `places[]` | See below |
 | `stays[]` | `town, name, type, band, note, q` |
 | `bands` | Typical per-night price range for `budget`, `mid`, `upper`, `luxury` |
-| `bookings[]` | `what, for (place id), leadDays, url, rule, fees` |
+| `bookings[]` | `what, for (place id), leadDays or alwaysOpen, url, rule, fees` |
 | `compare` | `from`, `rows[] (mode, best, hrs, cost, lost, note)`, `caveat` |
 | `trains[]` | `no, name, from, to, dep, arr, dir, days` |
 | `tips[]` | Short practical lines |
@@ -29,6 +29,7 @@ A pack is one JSON file in `data/packs/`, listed in `data/packs/index.json`. `da
 | `prio` | 3 must-see, 2 good, 1 optional |
 | `dur` | Hours on site |
 | `open`, `close` | `HH:MM` |
+| `sessions` | Opening sessions for places with a midday break, e.g. `[["09:00","12:00"],["15:00","18:00"]]` |
 | `best` | sunrise, morning, afternoon, sunset or evening. Sunrise, sunset and evening are strict |
 | `slots`, `slotsByMonth` | Fixed time windows, such as safari drives or shows |
 | `closed` | Weekdays closed, Sunday is 0 |
