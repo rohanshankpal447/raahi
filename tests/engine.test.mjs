@@ -76,3 +76,13 @@ test('every pack parses and has required fields', () => {
     assert.ok(!/[\u2013\u2014]/.test(text), `${meta.id}: contains an en or em dash`);
   }
 });
+
+test('Hampi pack plans a 3-day trip with Pattadakal on the road', () => {
+  const hp = JSON.parse(fs.readFileSync(new URL('../data/packs/hampi.json', import.meta.url)));
+  const t = { start: { date: '2027-01-23', time: '12:45', town: 'hpt' }, end: { date: '2027-01-26', time: '13:40', town: 'hpt' }, towns: ['hampi', 'badami'], events: [] };
+  t.nights = suggestRoute(hp, t, prof).nights;
+  const plan = buildPlan(hp, t, prof);
+  const ids = plan.days.flatMap(d => d.items.map(x => x.place?.id)).filter(Boolean);
+  assert.ok(ids.includes('vittala') && ids.includes('virupaksha'));
+  for (const d of plan.days) for (const x of d.items) if (x.place) assert.ok(x.why.length);
+});

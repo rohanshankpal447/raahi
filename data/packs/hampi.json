@@ -1,0 +1,773 @@
+{
+  "id": "hampi",
+  "name": "Hampi and Badami: Vijayanagara and Chalukya ruins",
+  "region": "Karnataka, India",
+  "summary": "Boulder hills and the ruined capital of the Vijayanagara empire, a quieter north bank with Anjanadri Hill and Sanapur Lake, and the Chalukya cave temples of Badami with Pattadakal and Aihole on the way.",
+  "bestMonths": [
+    10,
+    11,
+    12,
+    1,
+    2
+  ],
+  "updated": "2026-12-21",
+  "center": [
+    15.6,
+    76.15
+  ],
+  "loop": [
+    "hpt",
+    "hampi",
+    "anegundi",
+    "badami"
+  ],
+  "sun": {
+    "rise": [
+      "06:45",
+      "06:45",
+      "06:30",
+      "06:05",
+      "05:55",
+      "05:55",
+      "06:00",
+      "06:05",
+      "06:05",
+      "06:05",
+      "06:15",
+      "06:35"
+    ],
+    "set": [
+      "18:15",
+      "18:25",
+      "18:30",
+      "18:35",
+      "18:45",
+      "18:55",
+      "18:55",
+      "18:45",
+      "18:25",
+      "18:05",
+      "17:55",
+      "18:00"
+    ]
+  },
+  "towns": [
+    {
+      "id": "hpt",
+      "name": "Hosapete",
+      "full": "Hosapete (Hospet) Junction",
+      "lat": 15.2689,
+      "lng": 76.3909,
+      "rail": "HPT",
+      "airport": "HBX",
+      "q": "Hosapete Junction railway station"
+    },
+    {
+      "id": "hampi",
+      "name": "Hampi",
+      "full": "Hampi and Kamalapura",
+      "lat": 15.335,
+      "lng": 76.46,
+      "rail": "HPT",
+      "airport": "HBX",
+      "q": "Hampi"
+    },
+    {
+      "id": "anegundi",
+      "name": "Anegundi",
+      "full": "Anegundi and Sanapur (north bank)",
+      "lat": 15.349,
+      "lng": 76.493,
+      "rail": "HPT",
+      "airport": "HBX",
+      "q": "Anegundi"
+    },
+    {
+      "id": "badami",
+      "name": "Badami",
+      "full": "Badami",
+      "lat": 15.918,
+      "lng": 75.676,
+      "rail": "BDM",
+      "airport": "HBX",
+      "q": "Badami"
+    }
+  ],
+  "legs": [
+    {
+      "a": "hpt",
+      "b": "hampi",
+      "km": 13,
+      "hrs": 0.5
+    },
+    {
+      "a": "hampi",
+      "b": "anegundi",
+      "km": 30,
+      "hrs": 1
+    },
+    {
+      "a": "hpt",
+      "b": "anegundi",
+      "km": 35,
+      "hrs": 1
+    },
+    {
+      "a": "hampi",
+      "b": "badami",
+      "km": 150,
+      "hrs": 3.25,
+      "route": "hampi-badami"
+    },
+    {
+      "a": "hpt",
+      "b": "badami",
+      "km": 140,
+      "hrs": 3,
+      "route": "hampi-badami"
+    },
+    {
+      "a": "anegundi",
+      "b": "badami",
+      "km": 160,
+      "hrs": 3.5,
+      "route": "hampi-badami"
+    }
+  ],
+  "places": [
+    {
+      "id": "virupaksha",
+      "town": "hampi",
+      "name": "Virupaksha temple",
+      "cat": [
+        "spiritual",
+        "heritage",
+        "photography"
+      ],
+      "prio": 3,
+      "dur": 1,
+      "open": "06:00",
+      "close": "12:30",
+      "best": "morning",
+      "lat": 15.335,
+      "lng": 76.4589,
+      "q": "Virupaksha Temple Hampi",
+      "tip": "A living temple: shoes off, dress modestly. It closes around midday and reopens in the evening (sources differ on the exact hours).",
+      "why": "The working heart of Hampi; mornings are calm before tour groups arrive."
+    },
+    {
+      "id": "hemakuta",
+      "town": "hampi",
+      "name": "Hemakuta Hill at sunset",
+      "cat": [
+        "heritage",
+        "photography",
+        "nature"
+      ],
+      "prio": 2,
+      "dur": 1,
+      "best": "sunset",
+      "open": "06:00",
+      "close": "19:30",
+      "lat": 15.3335,
+      "lng": 76.458,
+      "q": "Hemakuta Hill Hampi",
+      "tip": "Easy climb beside Virupaksha with views over the temple towers. Free.",
+      "why": "The easiest sunset in Hampi, five minutes from the bazaar."
+    },
+    {
+      "id": "matanga",
+      "town": "hampi",
+      "name": "Matanga Hill at sunrise",
+      "cat": [
+        "adventure",
+        "photography",
+        "nature"
+      ],
+      "prio": 2,
+      "dur": 1.5,
+      "best": "sunrise",
+      "open": "05:30",
+      "close": "19:30",
+      "lat": 15.3367,
+      "lng": 76.466,
+      "approx": true,
+      "q": "Matanga Hill Hampi",
+      "tip": "Steps then boulders; good shoes and a torch. Muggings have been reported on this path at dawn, so go in a group.",
+      "why": "The highest point in Hampi: a 360 degree view as the sun lights the ruins."
+    },
+    {
+      "id": "achyutaraya",
+      "town": "hampi",
+      "name": "Achyutaraya temple and courtesans' street",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 15.3355,
+      "lng": 76.4697,
+      "approx": true,
+      "q": "Achyutaraya Temple Hampi",
+      "tip": "Usually near-empty. Walk down from the Matanga path or from the riverside trail."
+    },
+    {
+      "id": "river-walk",
+      "town": "hampi",
+      "name": "Riverside walk to Vittala",
+      "cat": [
+        "heritage",
+        "nature",
+        "photography"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1.5,
+      "best": "morning",
+      "open": "06:00",
+      "close": "17:00",
+      "lat": 15.339,
+      "lng": 76.468,
+      "approx": true,
+      "q": "Kodandarama Temple Hampi",
+      "tip": "About 2.5 km on the old path along the Tungabhadra, past Kodandarama temple and the King's Balance. Carry water.",
+      "why": "Turns the trip to Vittala into the best walk in Hampi instead of an auto ride."
+    },
+    {
+      "id": "vittala",
+      "town": "hampi",
+      "name": "Vittala temple and stone chariot",
+      "cat": [
+        "heritage",
+        "art",
+        "photography"
+      ],
+      "prio": 3,
+      "dur": 2,
+      "open": "08:30",
+      "close": "17:30",
+      "lat": 15.3424,
+      "lng": 76.4752,
+      "q": "Vijaya Vittala Temple Hampi",
+      "fee": 40,
+      "feeNote": "Indian adult, about ₹40; same-day ticket also covers the Zenana Enclosure",
+      "tip": "Keep the ticket: it also gets you into the Zenana Enclosure (Lotus Mahal, Elephant Stables) the same day. Battery buggies run from the car park.",
+      "why": "Hampi's signature monument; early or late light avoids the midday glare."
+    },
+    {
+      "id": "zenana",
+      "town": "hampi",
+      "name": "Lotus Mahal and Elephant Stables",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 3,
+      "dur": 1.25,
+      "open": "08:30",
+      "close": "17:30",
+      "lat": 15.3189,
+      "lng": 76.4683,
+      "q": "Lotus Mahal Hampi",
+      "tip": "Zenana Enclosure; same ticket as Vittala if used the same day."
+    },
+    {
+      "id": "royal",
+      "town": "hampi",
+      "name": "Royal Enclosure: Mahanavami Dibba and stepped tank",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 3,
+      "dur": 1.25,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 15.3176,
+      "lng": 76.4627,
+      "q": "Mahanavami Dibba Hampi",
+      "tip": "The carved platform and the geometric stepped tank are the highlights."
+    },
+    {
+      "id": "hazara",
+      "town": "hampi",
+      "name": "Hazara Rama temple",
+      "cat": [
+        "heritage",
+        "art"
+      ],
+      "prio": 2,
+      "dur": 0.5,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 15.3197,
+      "lng": 76.4659,
+      "q": "Hazara Rama Temple Hampi",
+      "tip": "Walls covered in Ramayana friezes."
+    },
+    {
+      "id": "queens-bath",
+      "town": "hampi",
+      "name": "Queen's Bath",
+      "cat": [
+        "heritage"
+      ],
+      "prio": 2,
+      "dur": 0.5,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 15.3155,
+      "lng": 76.471,
+      "q": "Queen's Bath Hampi",
+      "tip": "Free."
+    },
+    {
+      "id": "narasimha",
+      "town": "hampi",
+      "name": "Lakshmi Narasimha and Badavilinga",
+      "cat": [
+        "spiritual",
+        "heritage",
+        "art"
+      ],
+      "prio": 2,
+      "dur": 0.5,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 15.3305,
+      "lng": 76.4612,
+      "q": "Lakshmi Narasimha Temple Hampi",
+      "tip": "Hampi's largest monolith, next to the Badavilinga in its water channel."
+    },
+    {
+      "id": "ganesha",
+      "town": "hampi",
+      "name": "Sasivekalu and Kadalekalu Ganesha",
+      "cat": [
+        "heritage",
+        "art"
+      ],
+      "prio": 2,
+      "dur": 0.5,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 15.3325,
+      "lng": 76.459,
+      "q": "Sasivekalu Ganesha Hampi",
+      "tip": "Two giant Ganesha monoliths on the slope of Hemakuta Hill."
+    },
+    {
+      "id": "museum",
+      "town": "hampi",
+      "name": "Archaeological Museum, Kamalapura",
+      "cat": [
+        "art",
+        "heritage"
+      ],
+      "prio": 1,
+      "dur": 1,
+      "open": "10:00",
+      "close": "17:00",
+      "closed": [
+        5
+      ],
+      "lat": 15.307,
+      "lng": 76.471,
+      "approx": true,
+      "q": "Archaeological Museum Kamalapura Hampi",
+      "tip": "Closed on Fridays."
+    },
+    {
+      "id": "coracle",
+      "town": "hampi",
+      "name": "Coracle ride on the Tungabhadra",
+      "cat": [
+        "nature",
+        "adventure"
+      ],
+      "prio": 2,
+      "dur": 0.75,
+      "best": "sunset",
+      "open": "09:00",
+      "close": "18:30",
+      "lat": 15.341,
+      "lng": 76.47,
+      "approx": true,
+      "q": "coracle ride Hampi",
+      "tip": "Runs where local permission and river levels allow. Agree the price before you get in.",
+      "why": "Hampi seen from the water, between boulders."
+    },
+    {
+      "id": "daroji",
+      "town": "hampi",
+      "name": "Daroji Sloth Bear Sanctuary",
+      "cat": [
+        "wildlife",
+        "nature"
+      ],
+      "prio": 1,
+      "gem": true,
+      "dur": 2,
+      "best": "afternoon",
+      "open": "14:00",
+      "close": "18:00",
+      "lat": 15.25,
+      "lng": 76.56,
+      "approx": true,
+      "q": "Daroji Sloth Bear Sanctuary",
+      "tip": "Sloth bears are watched from a tower in the late afternoon. Opening hours here are approximate: check with the forest office."
+    },
+    {
+      "id": "anjanadri",
+      "town": "anegundi",
+      "name": "Anjanadri Hill",
+      "cat": [
+        "spiritual",
+        "adventure",
+        "photography"
+      ],
+      "prio": 2,
+      "dur": 2,
+      "best": "sunset",
+      "open": "06:00",
+      "close": "19:00",
+      "lat": 15.3533,
+      "lng": 76.4852,
+      "approx": true,
+      "q": "Anjanadri Hill",
+      "tip": "About 500 to 575 whitewashed steps to the Hanuman temple; monkeys at the top. Carry water.",
+      "why": "Believed to be Hanuman's birthplace, with a sunset view over the whole boulder landscape."
+    },
+    {
+      "id": "sanapur",
+      "town": "anegundi",
+      "name": "Sanapur Lake",
+      "cat": [
+        "nature",
+        "adventure"
+      ],
+      "prio": 1,
+      "gem": true,
+      "dur": 1.5,
+      "best": "afternoon",
+      "open": "08:00",
+      "close": "18:00",
+      "lat": 15.36,
+      "lng": 76.51,
+      "approx": true,
+      "q": "Sanapur Lake",
+      "tip": "Boulder-ringed reservoir with coracle rides. It gets very hot at midday; cliff jumping only if you swim well."
+    },
+    {
+      "id": "anegundi-village",
+      "town": "anegundi",
+      "name": "Anegundi village crafts walk",
+      "cat": [
+        "heritage",
+        "art",
+        "shopping"
+      ],
+      "prio": 1,
+      "gem": true,
+      "dur": 1.5,
+      "open": "09:00",
+      "close": "18:00",
+      "lat": 15.3489,
+      "lng": 76.4927,
+      "approx": true,
+      "q": "Anegundi village",
+      "tip": "Older than Hampi itself, with village temples and banana-fibre crafts made by local groups."
+    },
+    {
+      "id": "pattadakal",
+      "town": "badami",
+      "onRoute": "hampi-badami",
+      "name": "Pattadakal temples",
+      "cat": [
+        "heritage",
+        "art"
+      ],
+      "prio": 3,
+      "dur": 1.5,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 15.9487,
+      "lng": 75.8165,
+      "q": "Pattadakal Group of Monuments",
+      "tip": "UNESCO-listed Chalukya temples on the Malaprabha river.",
+      "why": "On the way to Badami, so it costs only the visit time."
+    },
+    {
+      "id": "aihole",
+      "town": "badami",
+      "onRoute": "hampi-badami",
+      "name": "Aihole Durga temple complex",
+      "cat": [
+        "heritage",
+        "art"
+      ],
+      "prio": 2,
+      "dur": 1.25,
+      "open": "06:00",
+      "close": "18:00",
+      "lat": 16.0194,
+      "lng": 75.8822,
+      "q": "Durga Temple Aihole",
+      "tip": "An early lab of Indian temple design; the apsidal Durga temple is the star."
+    },
+    {
+      "id": "badami-caves",
+      "town": "badami",
+      "name": "Badami cave temples",
+      "cat": [
+        "heritage",
+        "art",
+        "spiritual"
+      ],
+      "prio": 3,
+      "dur": 2,
+      "open": "09:00",
+      "close": "17:30",
+      "best": "morning",
+      "lat": 15.9189,
+      "lng": 75.6855,
+      "q": "Badami Cave Temples",
+      "tip": "Four rock-cut caves above the lake; cave 3 has the finest sculpture. Hold bags tight: monkeys."
+    },
+    {
+      "id": "bhutanatha",
+      "town": "badami",
+      "name": "Bhutanatha temples on Agastya Lake",
+      "cat": [
+        "heritage",
+        "photography"
+      ],
+      "prio": 2,
+      "gem": true,
+      "dur": 1,
+      "best": "sunset",
+      "open": "06:00",
+      "close": "19:00",
+      "lat": 15.9195,
+      "lng": 75.69,
+      "approx": true,
+      "q": "Bhutanatha Temple Badami",
+      "tip": "Lakeside temples that glow at sunset, across the water from the caves."
+    },
+    {
+      "id": "badami-fort",
+      "town": "badami",
+      "name": "North Fort climb",
+      "cat": [
+        "adventure",
+        "heritage",
+        "photography"
+      ],
+      "prio": 1,
+      "dur": 1.5,
+      "open": "08:00",
+      "close": "17:30",
+      "lat": 15.922,
+      "lng": 75.687,
+      "approx": true,
+      "q": "North Fort Badami",
+      "tip": "Steep path up the red sandstone with views over the lake."
+    },
+    {
+      "id": "banashankari",
+      "town": "badami",
+      "name": "Banashankari temple",
+      "cat": [
+        "spiritual"
+      ],
+      "prio": 1,
+      "dur": 0.75,
+      "open": "06:00",
+      "close": "20:00",
+      "lat": 15.885,
+      "lng": 75.705,
+      "approx": true,
+      "q": "Banashankari Temple Badami",
+      "tip": "A busy pilgrimage temple a few km out of town."
+    }
+  ],
+  "stays": [
+    {
+      "town": "hampi",
+      "name": "Evolve Back Hampi",
+      "type": "Palace-style resort",
+      "band": "luxury",
+      "note": "Kamalapura; one of Karnataka's top luxury stays",
+      "q": "Evolve Back Hampi"
+    },
+    {
+      "town": "hampi",
+      "name": "KSTDC Mayura Bhuvaneshwari",
+      "type": "State tourism hotel",
+      "band": "budget",
+      "note": "Kamalapura, close to the Royal Enclosure",
+      "q": "KSTDC Mayura Bhuvaneshwari Kamalapura"
+    },
+    {
+      "town": "hampi",
+      "name": "Homestays in Hampi village",
+      "type": "Search",
+      "band": "budget",
+      "note": "Walk to Virupaksha and Hemakuta at dawn and dusk",
+      "q": "homestay Hampi Bazaar"
+    },
+    {
+      "town": "hpt",
+      "name": "Hyatt Place Hampi",
+      "type": "Business hotel",
+      "band": "upper",
+      "note": "In Hosapete, 30 minutes from the ruins",
+      "q": "Hyatt Place Hampi Hosapete"
+    },
+    {
+      "town": "hpt",
+      "name": "Hotel Malligi",
+      "type": "City hotel",
+      "band": "mid",
+      "note": "Long-running Hosapete hotel near the station",
+      "q": "Hotel Malligi Hosapete"
+    },
+    {
+      "town": "anegundi",
+      "name": "Guesthouses at Virupapur Gaddi and Sanapur",
+      "type": "Search",
+      "band": "budget",
+      "note": "Quiet north bank; check how you will cross the river",
+      "q": "guest house Sanapur Hampi"
+    },
+    {
+      "town": "anegundi",
+      "name": "Heritage homestays in Anegundi",
+      "type": "Search",
+      "band": "mid",
+      "note": "Restored village houses",
+      "q": "heritage homestay Anegundi"
+    },
+    {
+      "town": "badami",
+      "name": "Hotels in Badami town",
+      "type": "Search",
+      "band": "mid",
+      "note": "Stay near the caves for a sunset at Agastya Lake",
+      "q": "hotels Badami"
+    }
+  ],
+  "bands": {
+    "budget": [
+      1200,
+      2500
+    ],
+    "mid": [
+      2500,
+      5000
+    ],
+    "upper": [
+      5000,
+      10000
+    ],
+    "luxury": [
+      25000,
+      60000
+    ]
+  },
+  "bookings": [],
+  "costs": {
+    "cabDay": 3000,
+    "suvDay": 4200,
+    "foodDay": 900,
+    "entriesDay": 150,
+    "note": "Cab: sedan with driver about 250 km a day. Many visitors use autos, scooters or bicycles inside Hampi instead. Estimates for planning, not quotes."
+  },
+  "compare": {
+    "from": "Mumbai",
+    "rows": [
+      {
+        "mode": "Night train both ways",
+        "best": true,
+        "hrs": 15.5,
+        "cost": 3000,
+        "lost": 8,
+        "note": "11139 from CSMT 21:20 reaches Hosapete around 12:45; 11140 leaves Hosapete 13:40 and reaches CSMT 05:10."
+      },
+      {
+        "mode": "Fly to Hubballi, cab to Hampi",
+        "hrs": 6,
+        "cost": 9500,
+        "lost": 6,
+        "note": "Hubballi is about 145 km away, 3 to 3.5 hours by road. Vidyanagar airport is closer but has very few flights."
+      },
+      {
+        "mode": "Train out, fly back from Hubballi",
+        "hrs": 10,
+        "cost": 6500,
+        "lost": 5,
+        "note": "Keeps the overnight train on the way in and saves a day on the way back."
+      },
+      {
+        "mode": "Drive your own car",
+        "hrs": 13,
+        "cost": 4500,
+        "lost": 26,
+        "note": "About 750 km each way; only with 4 people and two drivers."
+      }
+    ],
+    "caveat": "Indicative per-person figures for 2 travellers, not live fares."
+  },
+  "trains": [
+    {
+      "no": "11139",
+      "name": "Mumbai CSMT to Hosapete SF",
+      "from": "CSMT",
+      "to": "HPT",
+      "dep": "21:20",
+      "arr": "12:45",
+      "dir": "out",
+      "days": "Daily"
+    },
+    {
+      "no": "16531",
+      "name": "Garib Nawaz (Ajmer to Bengaluru)",
+      "from": "BSR",
+      "to": "HPT",
+      "dep": "21:25",
+      "arr": "16:25",
+      "dir": "out",
+      "days": "Check"
+    },
+    {
+      "no": "11140",
+      "name": "Hosapete to Mumbai CSMT SF",
+      "from": "HPT",
+      "to": "CSMT",
+      "dep": "13:40",
+      "arr": "05:10",
+      "dir": "back",
+      "days": "Daily"
+    }
+  ],
+  "tips": [
+    "October to February is the season; from March the rocks bake and midday is punishing.",
+    "Clusters are 2 to 5 km apart: hire an auto for the day, a bicycle or a scooter.",
+    "The Vittala ticket also covers the Zenana Enclosure on the same day.",
+    "The Archaeological Museum at Kamalapura is closed on Fridays.",
+    "Hampi Utsav 2027 dates had not been announced as of October 2026; check Karnataka Tourism before planning around it.",
+    "Train 11140 back to Mumbai also stops at Badami, so a trip can end there; check its Badami time on IRCTC."
+  ],
+  "sources": [
+    "Incredible India, Vittala temple timings",
+    "hampi.in, monument timings and ticket rules",
+    "Rough Guides, Matanga Hill safety note",
+    "Outlook Traveller, coracle crossings",
+    "ixigo and RailYatri, trains 11139 and 11140",
+    "HappyFares, nearest airports to Hampi, Jun and Oct 2026"
+  ]
+}

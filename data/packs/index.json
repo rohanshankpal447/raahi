@@ -1,3 +1,39 @@
 [
-  { "id": "hadoti", "name": "Hadoti: Bundi, Ranthambore, Chittorgarh", "region": "Rajasthan", "file": "data/packs/hadoti.json", "tags": ["heritage", "wildlife", "stepwells"], "bestMonths": [10, 11, 12, 1, 2, 3] }
+  {
+    "id": "hadoti",
+    "name": "Hadoti: Bundi, Ranthambore, Chittorgarh",
+    "region": "Rajasthan",
+    "file": "data/packs/hadoti.json",
+    "tags": [
+      "heritage",
+      "wildlife",
+      "stepwells"
+    ],
+    "bestMonths": [
+      10,
+      11,
+      12,
+      1,
+      2,
+      3
+    ]
+  },
+  {
+    "id": "hampi",
+    "name": "Hampi and Badami: Vijayanagara and Chalukya ruins",
+    "region": "Karnataka",
+    "file": "data/packs/hampi.json",
+    "tags": [
+      "ruins",
+      "boulders",
+      "temples"
+    ],
+    "bestMonths": [
+      10,
+      11,
+      12,
+      1,
+      2
+    ]
+  }
 ]

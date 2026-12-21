@@ -134,7 +134,9 @@ export function buildPlan(pack, trip, prof) {
       lastFail[p.id] = lastFail[p.id] || 'No fixed slot fits the free time';
       return null;
     }
-    const lo = Math.max(ws, t(p.open || '00:00')), hi = Math.min(we, t(p.close || '23:59'));
+    // Dinners and shows may run past the pace's end of day; busy legs still block them.
+    const evening = p.kind === 'meal' || p.kind === 'show';
+    const lo = Math.max(ws, t(p.open || '00:00')), hi = Math.min(evening ? Math.max(we, t('22:30')) : we, t(p.close || '23:59'));
     let pref = null, label = '';
     if (p.best === 'sunrise') { pref = [rise - 20, rise + 30]; label = `Best at sunrise (about ${toHM(rise)} this month)`; }
     if (p.best === 'morning') { pref = [lo, Math.max(lo, t('10:30'))]; label = 'Best in the morning light and cooler hours'; }
@@ -164,11 +166,24 @@ export function buildPlan(pack, trip, prof) {
     // Pass 1 books time-critical stops (fixed slots, sunrise, sunset) so flexible ones flow around them.
     const pinnedHere = x => pins[x.p.id] === dayCtx.date;
     const pinnedElse = x => pins[x.p.id] && pins[x.p.id] !== dayCtx.date;
-    const key = x => timed(x.p) && (x.p.prio >= 2 || (x.p.gem && prof.gems));
     const rest = all.filter(x => !pinnedHere(x) && !pinnedElse(x));
-    // Your own additions first, then time-critical stops, then everything else by score.
-    const cands = [...all.filter(pinnedHere), ...rest.filter(key), ...rest.filter(x => !key(x))];
-    for (const { p } of cands) {
+    const must = x => x.p.prio >= 3, keen = x => x.p.prio >= 2 || (x.p.gem && prof.gems);
+    // Order: your own additions, timed must-sees, other must-sees (earliest closing first, then longest),
+    // timed good stops (sunset and sunrise spots), then everything else by score.
+    const mustFlex = rest.filter(x => must(x) && !timed(x.p)).sort((a, b) => (a.p.close || '23:59').localeCompare(b.p.close || '23:59') || b.p.dur - a.p.dur);
+    const tag = (list, k) => list.map(x => ({ ...x, k }));
+    const cands = [...tag(all.filter(pinnedHere), 'pin'), ...tag(rest.filter(x => must(x) && timed(x.p)), 'mt'), ...tag(mustFlex, 'flex'),
+      ...tag(rest.filter(x => !must(x) && keen(x) && timed(x.p)), 'kt'), ...tag(rest.filter(x => !must(x) && !(keen(x) && timed(x.p))), 'rest')];
+    // While flexible must-sees are placed, hold the sunrise and sunset windows of good timed stops so they are not crowded out.
+    const resv = rest.filter(x => !must(x) && keen(x) && timed(x.p) && remaining(x.p) && !usable(x.p, dayCtx.date)).flatMap(x => {
+      const d = x.p.dur * 60;
+      if (x.p.best === 'sunrise') return [{ s: rise - 20, e: rise + d, soft: true, id: 'resv' }];
+      if (x.p.best === 'sunset') return [{ s: set - d - 15, e: set + 30, soft: true, id: 'resv' }];
+      return [];
+    });
+    const hold = on => { dayCtx.busy = dayCtx.busy.filter(b => b.id !== 'resv'); if (on) dayCtx.busy.push(...resv); };
+    for (const { p, k } of cands) {
+      hold(k === 'flex');
       if (!remaining(p)) continue;
       const mine = pins[p.id] === dayCtx.date;
       if (!mine && opts.morningOnly && !(p.slots || p.slotsByMonth || ['sunrise', 'morning'].includes(p.best) || p.prio >= 3)) continue;
@@ -177,13 +192,15 @@ export function buildPlan(pack, trip, prof) {
       if (bad) { lastFail[p.id] = bad; continue; }
       const isMeal = p.kind === 'meal' || p.kind === 'show';
       if (!mine && !isMeal && dayCtx.used + p.dur * 60 > pace.cap && p.prio < 3) { lastFail[p.id] = `Your ${pace.label} pace caps the day at about ${pace.cap / 60} h of sights`; continue; }
-      const r = place(dayCtx, p, ws, we);
+      let r = place(dayCtx, p, ws, we);
+      if (!r && k === 'flex' && resv.length) { hold(false); r = place(dayCtx, p, ws, we); }
       if (!r) continue;
       if (!isMeal) dayCtx.used += r.e - r.s;
       done[p.id] = (done[p.id] || 0) + 1;
       const why = [mine ? 'You added this to this day' : '', interestReason(p, prof), p.prio === 3 ? `Must-see in ${nameOf(pack, town)}` : '', p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', ...r.why, p.why].filter(Boolean);
       dayCtx.items.push({ s: r.s, e: r.e, kind: p.kind === 'safari' ? 'safari' : p.kind === 'meal' ? 'meal' : 'place', title: p.name, place: p, why, pinned: mine });
     }
+    hold(false);
   }
 
   for (let i = 0; i < D; i++) {
@@ -230,7 +247,7 @@ export function buildPlan(pack, trip, prof) {
       const topNext = pack.places.filter(p => p.town === to && !p.onRoute && p.prio === 3 && remaining(p) && !usable(p, date) && p.close && !p.slots && !p.slotsByMonth)
         .sort((a, b) => b.dur - a.dur)[0];
       let latestArr = t('17:00'); let arrWhy = 'Arrive with daylight left';
-      if (topNext) { const x = t(topNext.close) - topNext.dur * 60 - 45; if (x < latestArr) { latestArr = x; arrWhy = `Arrive by ${toHM(x)} to fit ${topNext.name} (${topNext.dur} h, closes ${topNext.close})`; } }
+      if (topNext) { let x = t(topNext.close) - topNext.dur * 60 - 45; if (x >= t('11:45') && x <= t('15:15')) x -= 45; if (x < latestArr) { latestArr = x; arrWhy = `Arrive by ${toHM(x)} to fit ${topNext.name} (${topNext.dur} h, closes ${topNext.close})`; } }
       if (evBusy && evBusy.s - 30 < latestArr) { latestArr = evBusy.s - 30; arrWhy = `Arrive by ${toHM(latestArr)}, before the event prep`; }
       const latestDep = latestArr - legMins;
       fillTown(ctx, from, ws, latestDep - 30, { morningOnly: true });
