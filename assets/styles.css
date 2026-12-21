@@ -274,4 +274,5 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 .budget td:nth-child(2){white-space:nowrap;font-weight:600}
 /* Narrow screens: actions drop under the text instead of squeezing it */
 @media (max-width:560px){.settle{grid-template-columns:1fr}.settle>.row{flex-wrap:wrap;gap:6px}}
-.tmbar details.more .menu{left:0;right:auto}
+.tmbar{position:relative;z-index:1100}
+.tmbar details.more .menu{left:0;right:auto;z-index:1100}
