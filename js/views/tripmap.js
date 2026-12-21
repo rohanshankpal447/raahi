@@ -156,7 +156,13 @@ function draw(el, trip, M, r) {
   map = L.map('tmap', { zoomControl: true });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
   layer = L.layerGroup().addTo(map);
-  const save = msg => { S.saveTrip(trip); toast(msg); draw(fresh(el), trip, M.rebuild(), r); };
+  // Every edit can be undone once: the trip as it was drawn is kept until the next edit.
+  const before = JSON.stringify({ custom: trip.custom, skip: trip.skip, pins: trip.pins, eats: trip.eats });
+  const save = msg => {
+    S.saveTrip(trip);
+    toast(msg, { label: 'Undo', fn: () => { Object.assign(trip, { custom: undefined, skip: undefined, pins: undefined, eats: undefined }, JSON.parse(before)); if (!trip.custom) delete trip.custom; S.saveTrip(trip); draw(fresh(el), trip, M.rebuild(), r); toast('Undone'); } });
+    draw(fresh(el), trip, M.rebuild(), r);
+  };
   if (M.custom) aiOn().then(on => { const b2 = document.getElementById('askbox'); if (b2 && on) b2.hidden = false; });
   const pts = [];
   (cur ? [cur] : M.days).forEach(day => {
