@@ -76,7 +76,7 @@ export function parseItinerary(text, startDate) {
     const dm = parseDate(raw.replace(dayHead, ''), startDate || today0());
     if (dm && dateHead.test(raw.replace(dayHead, ''))) date = dm;
     // A header like "Jaipur:" or "(24 Dec) Jaipur -" names the town; the rest of the line is stops.
-    const hm = first.match(/^([^:]{1,60}):\s*(.*)$/) || first.match(/^([^,;]{1,40}?)\s+-\s+(.*)$/);
+    const hm = first.match(/^([^:]{1,60}?):(?!\d{2}\b)\s*(.*)$/) || first.match(/^([^,;]{1,40}?)\s+-\s+(.*)$/);
     let rest = first;
     if (!hm && bl.length > 1 && /^[A-Za-z][\w' ]{1,30}$/.test(first.trim()) && first.trim().split(/\s+/).length <= 3) { town = first.trim().replace(/\s+(day trip|trip|sightseeing|tour|local)$/i, ''); rest = ''; }
     // "Hampi. Virupaksha temple at sunrise, ...": a short capitalised name before a full stop is the town.
@@ -262,4 +262,26 @@ export function bestOrder(trip, di) {
   }
   trip.custom.days[di].stops = out;
   return { before: Math.round(before * 10) / 10, after: Math.round(pathKm(out.filter(s => s.lat != null)) * 10) / 10 };
+}
+
+// A calendar file (.ics) to itinerary text: one line per day, each event as a stop with its time.
+// The place is the event's location when it has one, else its title.
+export function icsToText(ics) {
+  const src = String(ics || '').replace(/\r\n[ \t]/g, '').replace(/\r/g, '');
+  const un = v => v.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+  const days = new Map();
+  for (const block of src.split('BEGIN:VEVENT').slice(1)) {
+    const body = block.split('END:VEVENT')[0];
+    const get = k => { const m = body.match(new RegExp(`^${k}(?:;[^:\\n]*)?:(.*)$`, 'm')); return m ? un(m[1]) : ''; };
+    const dt = get('DTSTART').match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
+    if (!dt) continue;
+    const date = `${dt[1]}-${dt[2]}-${dt[3]}`, time = dt[4] ? `${dt[4]}:${dt[5]}` : '';
+    const loc = get('LOCATION').split(',')[0].trim(), title = get('SUMMARY');
+    const name = (loc && loc.length > 2 ? loc : title).replace(/[,;]/g, ' ').trim();
+    if (!name) continue;
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push({ time, name });
+  }
+  return [...days.entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([d, list]) => `${d}: ${list.sort((a, b) => a.time.localeCompare(b.time)).map(x => `${x.name}${x.time ? ` ${x.time}` : ''}`).join(', ')}`).join('\n');
 }

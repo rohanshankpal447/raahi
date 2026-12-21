@@ -340,3 +340,13 @@ test('day check: rain, heat and cold from the forecast', () => {
   assert.match(t, /A cold start \(4°\)/);
   assert.equal(C.dayCheck(stops, [{ min: 20 }], { wx: { rainPct: 10, max: 25, min: 12 } }).filter(x => /Rain|hot|cold/.test(x.text)).length, 0);
 });
+
+test('calendar file to itinerary text, then to days', () => {
+  const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20270120T080000\r\nSUMMARY:Fort walk\r\nLOCATION:Taragarh Fort\\, Bundi\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Asia/Kolkata:20270120T200000\r\nSUMMARY:Dinner at Bundi Vilas\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270121\r\nSUMMARY:Chittorgarh Fort\r\nEND:VEVENT\r\nEND:VCALENDAR';
+  const t = C.icsToText(ics);
+  assert.equal(t, '2027-01-20: Taragarh Fort 08:00, Dinner at Bundi Vilas 20:00\n2027-01-21: Chittorgarh Fort');
+  const p = C.parseItinerary(t, '2027-01-20');
+  assert.equal(p.days.length, 2);
+  assert.equal(p.days[0].date, '2027-01-20');
+  assert.deepEqual(p.days[0].stops.map(s => [s.name, s.time, s.kind]), [['Taragarh Fort', 480, 'place'], ['Bundi Vilas', 1200, 'meal']]);
+});
