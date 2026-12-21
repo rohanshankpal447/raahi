@@ -29,7 +29,8 @@ export const aiOn = async () => {
   if (S.settings().ai === false) return false;
   if (cfg().keys.claude) return true;
   const x = await serverStatus();
-  return x.enabled || !said();
+  // A clear answer from the site decides; when the check itself failed, let a request try.
+  return x.enabled || (!!x.unknown && !said());
 };
 
 // Running total of what Claude answers cost on this device, shown in Connectors.
@@ -62,7 +63,7 @@ const hoursOf = p => p.sessions ? p.sessions.map(s => s.join('-')).join(', ') : 
 export async function refine(dest, places, prof) {
   const list = places.slice(0, 40).map(p => ({ id: p.id, name: p.name, cat: p.cat, hours: hoursOf(p) }));
   const ss = await serverStatus();
-  if (ss.enabled || (!cfg().keys.claude && !said())) return (await claude('refine', { dest, places: list, profile: profileFor(prof) })).result;
+  if (ss.enabled || (ss.unknown && !cfg().keys.claude && !said())) return (await claude('refine', { dest, places: list, profile: profileFor(prof) })).result;
   const key = cfg().keys.claude;
   if (!key) throw new Error('Claude is not switched on for this site yet');
   const prompt = `You help plan a trip to ${dest}. Traveller: pace ${prof.pace}, interests ${profileFor(prof).interests.join(', ') || 'general'}${prof.gems ? ', prefers lesser-known places' : ''}.
