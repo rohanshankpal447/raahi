@@ -27,7 +27,7 @@ function dayBudget() {
 const cache = new Map();
 let client = null;
 
-const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'netlify-cdn-cache-control': 'no-store' } });
 
 export default async (req, context) => {
   const key = env('ANTHROPIC_API_KEY');
