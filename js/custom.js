@@ -6,6 +6,7 @@ import { legInfo, kmBetween } from './tripgeo.js';
 
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 const pad = n => String(n).padStart(2, '0');
+const today0 = () => new Date().toISOString().slice(0, 10);
 export const sid = () => 's' + Math.random().toString(36).slice(2, 9);
 
 // "9am", "9:30 pm", "14:00", "7 pm" to minutes after midnight.
@@ -28,9 +29,9 @@ export function parseDate(s, ref) {
   if (!mo) { m = String(s).match(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b/i); if (m && mon(m[1])) { mo = mon(m[1]); d = +m[2]; } }
   if (!mo) { m = String(s).match(/\b(\d{1,2})\/(\d{1,2})\b/); if (m && +m[2] <= 12) { d = +m[1]; mo = +m[2]; } }
   if (!mo || !d || d > 31) return null;
-  let out = `${y}-${pad(mo)}-${pad(d)}`;
-  if (out < ref) out = `${y + 1}-${pad(mo)}-${pad(d)}`;
-  return out;
+  // The year that puts the date closest to the reference day, so "21 Dec" next to a January start is last December.
+  const r = Date.parse(ref), opts = [y - 1, y, y + 1].map(yy => `${yy}-${pad(mo)}-${pad(d)}`);
+  return opts.reduce((b, o) => Math.abs(Date.parse(o) - r) < Math.abs(Date.parse(b) - r) ? o : b, opts[1]);
 }
 
 const MEAL = /\b(breakfast|brunch|lunch|dinner|supper|snacks?|chai|coffee|cafe|dhaba|restaurant|eat at|food at|thali)\b/i;
@@ -43,6 +44,8 @@ function cleanName(s) {
     .replace(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?![a-z])/gi, '')
     .replace(/\b(at|by|around|from|till|until|to)?\s*([01]?\d|2[0-3]):[0-5]\d\b/gi, '')
     .replace(/\s+/g, ' ').trim();
+  t = t.replace(/^(early\s+|late\s+)?(morning|evening|afternoon|night|noon)\s*[:,\-]?\s+(at\s+|in\s+|visit\s+)?/i, '')
+    .replace(/\s+(in the\s+|at\s+)?(early\s+|late\s+)?(morning|evening|afternoon|night)$/i, '');
   for (let k = 0; k < 3; k++) t = t.replace(FILLER, '');
   t = t.replace(/^(at|in|the)\s+/i, '').replace(/[\s.:!]+$/, '').replace(/^[\s\-*•·#>]+/, '').trim();
   return t;
@@ -55,21 +58,33 @@ export function parseItinerary(text, startDate) {
   const lines = src.split('\n');
   const blocks = [];
   const dayHead = /^\s*[*•#\-]*\s*(?:day|d)\s*(\d{1,2})\b[\s.:)\-]*/i;
-  if (lines.some(l => dayHead.test(l))) {
-    lines.forEach(l => { if (dayHead.test(l)) blocks.push([l]); else if (blocks.length) blocks[blocks.length - 1].push(l); else if (l.trim()) blocks.push([l]); });
+  // A line that starts with a date ("21 Dec", "Jan 20", "2027-01-20", "21/12") or a weekday and a colon or dash.
+  const dateHead = /^\s*[*•#\-]*\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?|20\d\d-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b[\s.,:)\-]*/i;
+  const wdHead = /^\s*[*•#\-]*\s*(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b\s*[:\-,]\s*/i;
+  const isHead = l => dayHead.test(l) || dateHead.test(l) || wdHead.test(l);
+  const strip = l => l.replace(dayHead, '').replace(dateHead, '').replace(wdHead, '').replace(/^[\s\-:,.]+/, '');
+  if (lines.some(isHead)) {
+    lines.forEach(l => { if (isHead(l)) blocks.push([l]); else if (blocks.length) blocks[blocks.length - 1].push(l); else if (l.trim()) blocks.push(Object.assign([l], { pre: true })); });
   } else src.split(/\n\s*\n/).forEach(b => { if (b.trim()) blocks.push(b.split('\n')); });
 
   const days = [];
   let lastTown = '';
   blocks.forEach((bl, bi) => {
-    let first = bl[0].replace(dayHead, '');
+    const raw = bl[0];
+    let first = strip(raw);
     let town = '', date = null;
-    const dm = parseDate(first, startDate || '2000-01-01');
-    if (dm && (startDate || /\b(20\d\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(first))) date = dm;
+    const dm = parseDate(raw.replace(dayHead, ''), startDate || today0());
+    if (dm && dateHead.test(raw.replace(dayHead, ''))) date = dm;
     // A header like "Jaipur:" or "(24 Dec) Jaipur -" names the town; the rest of the line is stops.
     const hm = first.match(/^([^:]{1,60}):\s*(.*)$/) || first.match(/^([^,;]{1,40}?)\s+-\s+(.*)$/);
     let rest = first;
-    if (!hm && bl.length > 1 && /^[A-Za-z][\w' ]{1,30}$/.test(first.trim()) && first.trim().split(/\s+/).length <= 3) { town = first.trim(); rest = ''; }
+    if (!hm && bl.length > 1 && /^[A-Za-z][\w' ]{1,30}$/.test(first.trim()) && first.trim().split(/\s+/).length <= 3) { town = first.trim().replace(/\s+(day trip|trip|sightseeing|tour|local)$/i, ''); rest = ''; }
+    // "Hampi. Virupaksha temple at sunrise, ...": a short capitalised name before a full stop is the town.
+    const dot = !hm && !town && first.match(/^([A-Z][\w']*(?:\s+[A-Z][\w']*){0,2})\.\s+(.+)$/);
+    if (dot) { town = dot[1]; rest = dot[2]; }
+    // "Mumbai -> Goa flight 7am" or "Jaipur to Pushkar by car": the place after the arrow is the day's town.
+    const mv = rest.match(/([A-Z][\w']*(?:\s+[A-Z][\w']*)?)\s*(?:->|→|\bto\b)\s*([A-Z][\w']*(?:\s+[A-Z][\w']*)?)(?:\s+(?:by\s+)?(?:flight|train|bus|drive|car|cab|road)\b[^,;.\n]*)/);
+    if (mv) { if (!town) town = mv[2]; rest = rest.replace(mv[0], ' '); }
     if (hm) {
       const head = hm[1].replace(/\(([^)]*)\)/g, (_, x) => (parseDate(x, '2000-01-01') ? ' ' : ` ${x} `)).replace(/\b\d{1,2}(st|nd|rd|th)?\s+[a-z]{3,9}\b|\b[a-z]{3,9}\s+\d{1,2}\b|\b20\d\d-\d\d-\d\d\b|\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/gi, ' ').trim();
       const tm = head.match(/(?:arrive (?:in|at)|reach|drive to|train to|fly to|travel to|to|in)\s+([A-Z][\w' ]{1,40})$/i);
@@ -90,12 +105,16 @@ export function parseItinerary(text, startDate) {
       const mealWord = kind === 'meal' ? (p.match(/\b(breakfast|brunch|lunch|dinner|supper)\b/i) || [])[0] : '';
       const note = mealWord ? mealWord.toLowerCase() : (p.match(/\b(sunrise|sunset|evening show|light show|boat ride|safari|aarti|trek|hike|walk|shopping|show)\b/i) || [])[0] || '';
       let name = cleanName(p);
-      if (kind === 'meal') name = name.replace(/\b(for\s+)?(breakfast|brunch|lunch|dinner|supper)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-      if (note) name = name.replace(new RegExp(`\\s+${note}$`, 'i'), '').trim();
+      if (kind === 'meal') name = name.replace(/\b(for\s+)?(breakfast|brunch|lunch|dinner|supper)\b/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s:,\-]+/, '').trim();
+      if (note) name = name.replace(new RegExp(`\\s+(?:at\\s+|for\\s+|during\\s+)?(?:the\\s+)?${note}$`, 'i'), '').trim();
+      name = name.replace(/\s+(at|for|during|in|on)$/i, '').trim();
+      if (note && name.toLowerCase() === note.toLowerCase() && town) name = `${town} ${note}`;
       if (name.length < 3 || /^(free time|rest|relax|leisure|sleep|day off|explore|local sightseeing|sightseeing)$/i.test(name)) return;
       stops.push({ name, time, kind, note: note.toLowerCase() });
     });
     if (!town && stops.length && bi === 0 && !hm) { /* first line may be just a town name */ }
+    town = town.replace(/^(arrive|arrival|reach)\s+(in|at)\s+/i, '').replace(/\s+(day trip|trip|sightseeing|tour)$/i, '').trim();
+    if (bl.pre && !stops.length) return; // a title line before the first day
     if (!town) town = lastTown;
     lastTown = town || lastTown;
     if (stops.length || town) days.push({ town, date, stops });

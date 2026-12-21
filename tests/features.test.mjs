@@ -280,3 +280,20 @@ test('air quality labels', async () => {
   assert.match(W.aqiLabel(320).text, /N95/);
   assert.equal(W.aqiLabel(null), null);
 });
+
+test('paste: dates, weekdays, arrows and time words without Claude', () => {
+  const a = C.parseItinerary('21 Dec - Jaipur: Amber fort, city palace; lunch at Rawat kachori\n22 Dec drive to Ranthambore, safari 2pm, stay at Nahargarh resort', '2027-01-20');
+  assert.deepEqual(a.days.map(d => [d.town, d.date]), [['Jaipur', '2026-12-21'], ['Ranthambore', '2026-12-22']]);
+  assert.equal(a.days[1].stops[0].name, 'Ranthambore safari');
+  assert.equal(a.days[1].stops[0].time, 840);
+  const b = C.parseItinerary('Rajasthan with family\nJan 20 Bundi\n- Taragarh fort 8am\n- dinner: Bundi Vilas\nJan 21 Chittorgarh day trip\n- Chittorgarh Fort, Vijay Stambh', '2026-12-21');
+  assert.deepEqual(b.days.map(d => d.town), ['Bundi', 'Chittorgarh']);
+  assert.equal(b.days[0].date, '2027-01-20');
+  assert.ok(b.days[0].stops.some(s => s.name === 'Bundi Vilas' && s.kind === 'meal'));
+  const c = C.parseItinerary('Day 1 Mumbai -> Goa flight 7am. Check in Taj Fort Aguada. Evening Baga beach, dinner Thalassa 8:30pm', '2027-01-20');
+  assert.equal(c.days[0].town, 'Goa');
+  assert.deepEqual(c.days[0].stops.map(s => s.name), ['Taj Fort Aguada', 'Baga beach', 'Thalassa']);
+  const d = C.parseItinerary('Monday: Hampi. Virupaksha temple at sunrise, Vittala temple, Matanga hill sunset', '2027-01-18');
+  assert.equal(d.days[0].town, 'Hampi');
+  assert.deepEqual(d.days[0].stops.map(s => s.name), ['Virupaksha temple', 'Vittala temple', 'Matanga hill']);
+});
