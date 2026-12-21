@@ -61,7 +61,8 @@ export function classify(name, tags = {}, gtypes = [], desc = '', more = '') {
     if (!has(/bird/)) { r.kind = 'safari'; r.slots = [['06:30', '10:00'], ['14:30', '18:00']]; r.permit = true; r.why = 'Drive times shown are typical park slots: confirm on the official booking site'; return r; }
     else { r.best = 'morning'; r.dur = 2.5; r.why = 'Birds are most active early'; }
   } else if (t.tourism === 'zoo' || g.includes('zoo')) { add('wildlife'); r.dur = 2; r.best = 'morning'; }
-  if (has(/fort|qila|kila|castle|\bdurg\b/) || /^\w+garh$/i.test(name.trim()) || /castle|fort/.test(t.historic || '')) { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 2); r.best ||= 'morning'; r.why ||= 'Forts are hot and shadeless by noon: go early'; }
+  // A place inside a fort (its description mentions the fort) is not itself a fort visit.
+  if (/fort|qila|kila|castle|\bdurg\b/i.test(name) || /^(hill )?(fort|castle)/i.test(desc) || /^\w+garh$/i.test(name.trim()) || /castle|fort/.test(t.historic || '')) { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 2); r.best ||= 'morning'; r.why ||= 'Forts are hot and shadeless by noon: go early'; }
   if (has(/palace|mahal|haveli|niwas/) || t.historic === 'palace') { add('heritage'); add('art'); r.dur = Math.max(r.dur, 1.5); }
   if (has(/stepwell|baori|baoli|bawdi|vav\b|kund/) || t.historic === 'stepwell') { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 0.75); }
   if (/ruins|archaeological_site|monument|memorial|tomb|city_gate/.test(t.historic || '') || has(/ruins|chhatri|cenotaph|tomb|memorial|gate|darwaza|pol\b|stupa/)) { add('heritage'); r.dur = Math.max(r.dur, 1); }
@@ -97,18 +98,19 @@ const WP_DROP = /\b(village|census town|city in|town in|city of|district|tehsil|
 const WP_KEEP = /\b(fort|palace|mahal|haveli|temple|mandir|mosque|masjid|church|cathedral|basilica|gurdwara|dargah|monastery|gompa|stupa|tomb|mausoleum|cenotaph|chhatri|memorial|monument|stepwell|baori|baoli|kund|lake|reservoir|sagar|garden|park|sanctuary|reserve|waterfall|falls|cave|beach|museum|gallery|zoo|hill|peak|viewpoint|ghat|market|bazaar|heritage|archaeolog|ruins|gate|darwaza|observatory|astronomical|national park|island|dam|castle|square|landmark|tourist attraction|old town|shrine)\b/i;
 export function wpIsSight(title, desc, townName) {
   if (norm(title) === norm(townName)) return false;
-  if (/^(list of|hill forts of|history of|culture of|tourism in|geography of|economy of)\b/i.test(title) || /world heritage site.*(group|serial)|group of/i.test(desc)) return false;
+  if (/^(list of|hill forts of|history of|culture of|tourism in|geography of|economy of|siege of|battle of|sack of|treaty of|massacre)\b/i.test(title) || /world heritage site.*(group|serial)|group of/i.test(desc)) return false;
   if (WP_DROP.test(desc)) return false;
   return WP_KEEP.test(`${title} ${desc}`);
 }
-const cleanTitle = (title, town) => title.replace(/\s*\([^)]*\)$/, '').replace(new RegExp(`,\\s*${town.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '').trim();
+// Wikipedia adds a place after a comma to tell articles apart (Taragarh Fort, Bundi): drop it for display.
+const cleanTitle = (title) => title.replace(/\s*\([^)]*\)$/, '').replace(/,\s*[^,]+$/, '').trim();
 
 const DEFAULT_HOURS = { heritage: ['09:00', '17:30'], art: ['10:00', '17:00'], spiritual: ['06:00', '20:00'], nature: ['06:00', '18:30'], wildlife: ['06:00', '18:00'], shopping: ['10:00', '21:30'], food: ['11:00', '22:30'], adventure: ['08:00', '17:30'], photography: ['06:00', '19:00'] };
 
 function scoreCand(c) {
   let s = 0;
   if (c.wikidata || c.wikipedia) s += 1;
-  if (c.wpLength) s += Math.min(1.2, c.wpLength / 8000);
+  if (c.wpLength) s += Math.min(2, c.wpLength / 9000); // a long article marks a landmark
   else if (c.links) s += Math.min(1.2, c.links / 12);
   if (c.wv) s += c.wvType === 'see' ? 1.6 : 1.2;
   if (c.tags?.tourism === 'attraction') s += 0.4;
