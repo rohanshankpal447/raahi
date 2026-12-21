@@ -244,3 +244,13 @@ table.cmp tr.best td{background:light-dark(#fff4ec,#3a2310)}
 .tmside .chip{margin-left:4px}
 label.f > button.why{justify-self:start;margin:0}
 .leglinks{display:inline-flex;gap:8px;margin-left:6px;font-size:13px}
+details.more{position:relative}
+details.more>summary{list-style:none;cursor:pointer}
+details.more>summary::-webkit-details-marker{display:none}
+details.more .menu{position:absolute;z-index:20;top:calc(100% + 6px);right:0;min-width:210px;display:grid;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #0003;padding:6px}
+details.more .menu a,details.more .menu button{display:block;text-align:left;padding:9px 12px;border-radius:8px;background:none;border:0;color:var(--ink);font:inherit;font-size:14.5px;text-decoration:none;cursor:pointer}
+details.more .menu a:hover,details.more .menu button:hover{background:var(--zone)}
+.starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.starts a{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.starts a:hover{border-color:var(--acc)}
+.starts b{display:block;font-size:17px;margin-bottom:2px}

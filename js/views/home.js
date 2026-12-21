@@ -36,6 +36,12 @@ export async function render(el, r) {
 
   ${!prof.quizDone ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card row" style="justify-content:space-between"><span><b>Plans fit better once Raahi knows your style.</b> <span class="mute">Seven questions, under a minute.</span></span><a class="btn ind" href="#/profile?quiz=1">Set my travel style</a></div></div></section>` : ''}
 
+  <section class="band" style="padding-bottom:0"><div class="wrap starts">
+    <a href="#/"><b>Plan from a place</b><span class="small mute">Type any town above. Raahi builds day plans around your pace and interests, with a Why on every choice.</span></a>
+    <a href="#/import"><b>Map my own itinerary</b><span class="small mute">Paste the plan you have. See every stop on one map with ride times and costs, and edit it there.</span></a>
+    <a href="#/eat"><b>Find food that fits</b><span class="small mute">Pure veg, Jain or anything: restaurants near each day's stops, and Claude's picks.</span></a>
+  </div></section>
+
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
     <div class="grid g3">${trips.map(t => `<a class="card" style="text-decoration:none;color:inherit" href="${t.custom ? `#/map/${esc(t.id)}?day=0` : `#/trip/${esc(t.id)}`}">

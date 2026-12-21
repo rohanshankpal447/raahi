@@ -70,6 +70,7 @@ export async function render(el) {
     st.order[box.dataset.cat] = $$('.stopr', box).map(r => r.dataset.id); save();
   });
   attach($('#home'), null);
+  showClaudeStatus();
   $('#save').addEventListener('click', async () => {
     $$('[data-key]').forEach(i => { const v = i.value.trim(); if (v) st.keys[i.dataset.key] = v; else delete st.keys[i.dataset.key]; });
     $$('[data-id]', el).filter(i => i.tagName === 'INPUT').forEach(i => { const v = i.value.trim(); if (v) st.ids[i.dataset.id] = v; else delete st.ids[i.dataset.id]; });
@@ -90,5 +91,3 @@ async function showClaudeStatus() {
     ? `On for every visitor, paid by the site owner (model ${s.model}). No key needed here.${spent ? ` This device has used about $${spent.usd.toFixed(3)} over ${spent.n} answer${spent.n > 1 ? 's' : ''}.` : ''}`
     : (s.error ? `This browser could not reach the site's Claude (${s.error}). ` : 'Not switched on for this site yet. ') + 'A Claude key below works from this browser only.';
 }
-setTimeout(showClaudeStatus, 0);
-addEventListener('hashchange', () => setTimeout(showClaudeStatus, 50));
