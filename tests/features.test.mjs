@@ -331,3 +331,12 @@ test('adding a sight puts it next to the closest stop and before dinner', () => 
   C.addStop(trip, 0, { name: 'Near baori', lat: baori.lat + 0.0005, lng: baori.lng });
   assert.deepEqual(trip.custom.days[0].stops.map(s => s.name), ['Fort', 'Near fort', 'Falls', 'Near baori', 'Dinner']);
 });
+
+test('day check: rain, heat and cold from the forecast', () => {
+  const stops = [{ name: 'Amber Fort', kind: 'place', at: 480 }, { name: 'Jal Mahal', kind: 'place', at: 660, est: true }];
+  const t = C.dayCheck(stops, [{ min: 20 }], { wx: { rainPct: 80, max: 41, min: 4 } }).map(x => x.text).join(' | ');
+  assert.match(t, /Rain is likely \(80%\)\. Keep an indoor plan for Amber Fort/);
+  assert.match(t, /A hot day \(41°\)/);
+  assert.match(t, /A cold start \(4°\)/);
+  assert.equal(C.dayCheck(stops, [{ min: 20 }], { wx: { rainPct: 10, max: 25, min: 12 } }).filter(x => /Rain|hot|cold/.test(x.text)).length, 0);
+});

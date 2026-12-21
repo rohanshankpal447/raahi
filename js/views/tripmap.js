@@ -485,9 +485,9 @@ async function showEssentials(cur, M, btn) {
   btn.disabled = false;
 }
 
-function drawCheck(cur, sunset) {
+function drawCheck(cur, sunset, wx = null) {
   const box = document.getElementById('dcheck'); if (!box) return;
-  const items = dayCheck(cur.stops, cur.legs, { sunset });
+  const items = dayCheck(cur.stops, cur.legs, { sunset, wx });
   box.innerHTML = items.length ? `<b>Day check</b><ul>${items.map(x => `<li class="dc-${x.level}">${esc(x.text)}</li>`).join('')}</ul>` : '';
 }
 
@@ -510,7 +510,7 @@ async function dayWeather(cur, M) {
     const p = cur.stops.find(s => s.kind !== 'stay') || cur.stops[0];
     const w = await tripWeather([{ date: cur.date, town: M.town(cur.i) || 'here', lat: p.lat, lng: p.lng }]);
     const x = w.rows[0]; if (!x || !document.getElementById('wxday')) return;
-    if (x.sunset) drawCheck(cur, toMin(x.sunset));
+    drawCheck(cur, x.sunset ? toMin(x.sunset) : null, { max: x.max, min: x.min, rainPct: w.mode === 'forecast' ? x.rain : null });
     box.innerHTML = `${Math.round(x.min)}° to ${Math.round(x.max)}°${x.rain != null ? w.mode === 'forecast' ? `, rain ${Math.round(x.rain)}%` : `, ${x.rain.toFixed(0)} mm rain` : ''}${x.sunrise ? `, sunrise ${esc(x.sunrise)}, sunset ${esc(x.sunset)}` : ''} ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for this day.' : 'More than 16 days away, so this is the same date last year from the Open-Meteo archive, not a forecast.'])}`;
     dayAir(p.lat, p.lng, cur.date).then(a => { const b2 = document.getElementById('wxday'); if (a && b2) b2.insertAdjacentHTML('beforeend', ` <span class="aqi aqi-${a.level}">AQI ${a.aqi}, ${esc(a.text)}</span>`); }).catch(() => {});
   } catch { /* weather is a nice extra; the map works without it */ }

@@ -146,7 +146,7 @@ export function fillTimes(stops, india = true) {
 const OUTDOOR = /\b(fort|qila|garh|lake|sagar|talab|palace|mahal|garden|bagh|park|view ?point|baori|stepwell|ghat|dunes?|falls?|waterfall|tomb|ruins|zoo|sanctuary|safari)\b/i;
 const NIGHTOK = /\b(night|light|sound|show|aarti|dinner|bazaar|market|haveli|museum|sunset|dhani)\b/i;
 const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
-export function dayCheck(stops, legs = [], { sunset = null } = {}) {
+export function dayCheck(stops, legs = [], { sunset = null, wx = null } = {}) {
   const out = [], dur = s => s.dur ?? DUR[s.kind] ?? 90;
   const real = stops.filter(s => s.kind !== 'stay' && s.kind !== 'travel' && s.at != null);
   if (!real.length) return out;
@@ -172,6 +172,12 @@ export function dayCheck(stops, legs = [], { sunset = null } = {}) {
   if (midday) out.push({ level: 'info', text: `${midday.name} at ${hm(midday.at)} meets the midday crowds and heat. Forts are calmer before 10 or after 3.` });
   const early = real.find(s => /\b(bazaar|bazar|market|haat)\b/i.test(s.name) && s.at < 10 * 60 + 30);
   if (early) out.push({ level: 'info', text: `Most shops at ${early.name} open around 11, so ${hm(early.at)} may be quiet.` });
+  if (wx) {
+    const outdoor = real.filter(s => s.kind !== 'meal' && OUTDOOR.test(s.name));
+    if (wx.rainPct != null && wx.rainPct >= 60 && outdoor.length) out.push({ level: 'warn', text: `Rain is likely (${Math.round(wx.rainPct)}%). Keep an indoor plan for ${outdoor[0].name}, like a museum or a long lunch.` });
+    if (wx.max != null && wx.max >= 37) out.push({ level: 'warn', text: `A hot day (${Math.round(wx.max)}°). See outdoor sights before 11 or after 4, and carry water.` });
+    if (wx.min != null && wx.min <= 6 && first < 9 * 60) out.push({ level: 'info', text: `A cold start (${Math.round(wx.min)}°). Layers for the early stops.` });
+  }
   const meals = stops.filter(s => s.kind === 'meal' || /lunch/i.test(`${s.name} ${s.note || ''}`));
   if (first <= 12 * 60 && last.at >= 15 * 60 && !meals.some(m => m.at != null && m.at >= 11 * 60 + 30 && m.at <= 15 * 60 + 30))
     out.push({ level: 'info', text: 'No lunch stop between 12 and 3. Restaurants near these stops can add one.' });
