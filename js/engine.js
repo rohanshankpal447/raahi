@@ -145,7 +145,9 @@ export function buildPlan(pack, trip, prof) {
     if (p.best === 'sunset') { const s0 = set - dur + 15; pref = [s0 - 30, s0 + 15]; label = `Timed for sunset (about ${toHM(set)} this month)`; }
     if (p.best === 'evening') { pref = [set + 15, t('21:00')]; label = 'An evening plan'; }
     const evening = p.kind === 'meal' || p.kind === 'show';
-    const bound = ([a, b]) => [Math.max(ws, a), Math.min(evening ? Math.max(we, t('22:30')) : we, b)];
+    // Only sunrise spots start in the dark: everything else waits for daylight.
+    const dawn = p.best === 'sunrise' ? 0 : rise;
+    const bound = ([a, b]) => [Math.max(ws, a, dawn), Math.min(evening ? Math.max(we, t('22:30')) : we, b)];
     let s = null;
     if (pref) for (const w of sessions) {
       const [lo, hi] = bound(w);
@@ -197,6 +199,7 @@ export function buildPlan(pack, trip, prof) {
       const bad = usable(p, dayCtx.date);
       if (bad) { lastFail[p.id] = bad; continue; }
       const isMeal = p.kind === 'meal' || p.kind === 'show';
+      if (!mine && p.kind === 'meal' && dayCtx.items.some(x => x.place?.kind === 'meal')) { lastFail[p.id] = 'One food pick a day is planned; this one is an option'; continue; }
       if (!mine && !isMeal && dayCtx.used + p.dur * 60 > pace.cap && p.prio < 3) { lastFail[p.id] = `Your ${pace.label} pace caps the day at about ${pace.cap / 60} h of sights`; continue; }
       let r = place(dayCtx, p, ws, we);
       if (!r && k === 'flex' && resv.length) { hold(false); r = place(dayCtx, p, ws, we); }
@@ -276,7 +279,7 @@ export function buildPlan(pack, trip, prof) {
       const arrive = dep + legMins;
       ctx.busy.push({ s: dep, e: arrive, id: 'leg' });
       let from2 = arrive + 30;
-      if (arrive >= t('11:45') && arrive <= t('14:30')) {
+      if (arrive >= t('11:45') && arrive <= t('14:30') && !ctx.busy.some(b => b.id !== 'leg' && b.s < arrive + 60 && b.e > arrive + 15)) {
         ctx.busy.push({ s: arrive + 15, e: arrive + 60, id: 'lunch' });
         ctx.items.push({ s: arrive + 15, e: arrive + 60, kind: 'meal', title: `Lunch on arrival in ${nameOf(pack, to)}`, why: ['You arrive around midday, so eat before sightseeing'] });
         from2 = arrive + 60;

@@ -1,0 +1,80 @@
+// Connectors: which sites Raahi searches, in what order, and the keys that switch on live data.
+import * as S from '../store.js';
+import { esc, $, $$, toast, whyChip, fresh } from '../ui.js';
+import * as C from '../connectors.js';
+import { clearCache } from '../live/build.js';
+import { forgetAll } from '../live/trip.js';
+import { attach, resolve } from '../live/ac.js';
+
+const KEYS = [
+  ['google', 'Google Maps API key', 'Ratings, review counts, opening hours and photos from Google, and better hidden-gem detection.', 'https://console.cloud.google.com/google/maps-apis/credentials', 'Create a key with Maps JavaScript API and Places API (New) enabled, then restrict it to the website https://raahi-sai7.netlify.app/*. Google gives a monthly free allowance; a billing account is required.'],
+  ['travelpayouts', 'Travelpayouts token', 'Recent fares inside the Flights tab, with booking links.', 'https://www.travelpayouts.com/', 'Free sign-up; the token is under Profile, API token.'],
+  ['viator', 'Viator partner API key', 'Tours with prices, ratings and photos on Explore.', 'https://partnerresources.viator.com/', 'Join the Viator affiliate programme; basic API access comes with it.'],
+  ['claude', 'Claude API key', 'Claude reviews durations, best times and tips for each plan on request.', 'https://console.anthropic.com/', 'Pay as you go. The key is sent from your browser straight to Anthropic.']
+];
+const IDS = [['agoda', 'Agoda partner ID (cid)'], ['booking', 'Booking.com affiliate ID (aid)'], ['gyg', 'GetYourGuide partner ID'], ['klook', 'Klook affiliate ID'], ['viator', 'Viator partner ID (pid)'], ['travelpayouts', 'Travelpayouts marker']];
+
+export async function render(el) {
+  el = fresh(el);
+  const st = structuredClone(S.settings());
+  st.order ||= {}; st.off ||= {}; st.keys ||= {}; st.ids ||= {};
+  const prof = S.active();
+  const order = cat => st.order[cat] || C.PROVIDERS[cat].map(p => p.id);
+  const save = msg => { S.saveSettings(st); if (msg) toast(msg); };
+
+  const catCard = cat => {
+    const list = order(cat).map(id => C.PROVIDERS[cat].find(p => p.id === id)).filter(Boolean);
+    C.PROVIDERS[cat].forEach(p => { if (!list.includes(p)) list.push(p); });
+    return `<div class="card"><h3>${esc(C.CAT_LABEL[cat])}</h3><div class="stops" data-cat="${cat}">${list.map(p => {
+      const s = C.status(p), on = !st.off[`${cat}.${p.id}`];
+      return `<div class="stopr" data-id="${p.id}"><label class="row"><input type="checkbox" ${on ? 'checked' : ''} style="width:auto;min-height:auto"> <span>${esc(p.name)}<br><span class="small ${s.ok ? 'mute' : ''}">${esc(s.text)}</span></span></label><span class="row"><button class="ghost sm" data-mv="-1" type="button" aria-label="Move ${esc(p.name)} up">Up</button><button class="ghost sm" data-mv="1" type="button" aria-label="Move ${esc(p.name)} down">Down</button></span></div>`;
+    }).join('')}</div></div>`;
+  };
+
+  el.innerHTML = `
+  <section class="band zone"><div class="wrap">
+    <h1>Connectors</h1>
+    <p class="mute">Choose the sites Raahi searches and their order. The first site in each list is the one shown first in plans and stays. Everything here is saved in this browser for ${esc(prof.name)}'s device only.</p>
+  </div></section>
+  <section class="band"><div class="wrap grid g2">
+    ${Object.keys(C.PROVIDERS).map(catCard).join('')}
+  </div></section>
+  <section class="band zone"><div class="wrap">
+    <h2>Keys for live data ${whyChip(['Keys stay in this browser. Google and Claude keys are used directly from your browser; Travelpayouts and Viator keys pass through a small relay on this site, which forwards them to that partner only and stores nothing.', 'Without keys Raahi still works: places come from OpenStreetMap, Wikivoyage and Wikipedia, and every site opens with your search filled in.'])}</h2>
+    <div class="grid g2">${KEYS.map(([id, label, what, url, how]) => `<div class="card"><label class="f">${esc(label)}<input type="password" data-key="${id}" value="${esc(st.keys[id] || '')}" autocomplete="off" spellcheck="false"></label><p class="small">${esc(what)}</p><p class="small mute">${esc(how)} <a href="${esc(url)}" target="_blank" rel="noopener">Get one</a></p></div>`).join('')}</div>
+    <label class="chip" style="margin-top:12px"><input type="checkbox" id="ai-auto" ${st.ai !== false ? 'checked' : ''} style="width:auto;min-height:auto"> Show the Refine with Claude button on plans</label>
+    <h2 style="margin-top:24px">Partner IDs ${whyChip(['If you join an affiliate programme, your ID is added to the links Raahi opens so bookings are credited to you. Leave blank otherwise.'])}</h2>
+    <div class="grid g3">${IDS.map(([id, label]) => `<label class="f">${esc(label)}<input data-id="${id}" value="${esc(st.ids[id] || '')}" autocomplete="off"></label>`).join('')}</div>
+    <h2 style="margin-top:24px">You</h2>
+    <div class="grid g3">
+      <label class="f">Home city for flights and trains<input id="home" value="${esc(prof.home || '')}"></label>
+      <label class="f">Currency<select id="cur">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(c => `<option ${c === (st.currency || 'INR') ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    </div>
+    <div class="row" style="margin-top:16px"><button class="btn" id="save" type="button">Save keys and IDs</button><button class="ghost" id="clear" type="button">Clear cached destination data</button></div>
+  </div></section>`;
+
+  el.addEventListener('change', e => {
+    const box = e.target.closest('.stops[data-cat] input[type=checkbox]');
+    if (!box) return;
+    const cat = box.closest('[data-cat]').dataset.cat, id = box.closest('[data-id]').dataset.id;
+    if (box.checked) delete st.off[`${cat}.${id}`]; else st.off[`${cat}.${id}`] = true;
+    save(box.checked ? 'Switched on' : 'Switched off');
+  });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-mv]'); if (!b) return;
+    const row = b.closest('.stopr'), dir = +b.dataset.mv, box = row.parentNode;
+    if (dir < 0 && row.previousElementSibling) box.insertBefore(row, row.previousElementSibling);
+    if (dir > 0 && row.nextElementSibling) box.insertBefore(row.nextElementSibling, row);
+    st.order[box.dataset.cat] = $$('.stopr', box).map(r => r.dataset.id); save();
+  });
+  attach($('#home'), null);
+  $('#save').addEventListener('click', async () => {
+    $$('[data-key]').forEach(i => { const v = i.value.trim(); if (v) st.keys[i.dataset.key] = v; else delete st.keys[i.dataset.key]; });
+    $$('[data-id]', el).filter(i => i.tagName === 'INPUT').forEach(i => { const v = i.value.trim(); if (v) st.ids[i.dataset.id] = v; else delete st.ids[i.dataset.id]; });
+    st.ai = $('#ai-auto').checked; st.currency = $('#cur').value;
+    const h = $('#home').value.trim();
+    if (h && h !== prof.home) { prof.home = h; try { prof.homeGeo = await resolve($('#home')); } catch {} S.upsertProfile(prof); }
+    save('Saved'); clearCache(); forgetAll(); render(el);
+  });
+  $('#clear').addEventListener('click', () => { clearCache(); forgetAll(); toast('Cached places cleared: they reload live next time'); });
+}

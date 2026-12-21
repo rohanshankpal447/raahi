@@ -1,83 +1,109 @@
 import * as S from '../store.js';
-import { esc, $, fmtDay, addDays, today, toast } from '../ui.js';
-import { listPacks, getPack } from '../packs.js';
+import { esc, $, $$, fmtDay, addDays, today, toast } from '../ui.js';
+import { attach, resolve } from '../live/ac.js';
+import { toParam } from '../live/geo.js';
+import { slug } from '../live/build.js';
 import { go } from '../app.js';
 
-const MON = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const TABS = [['plan', 'Plan a trip'], ['explore', 'Explore'], ['flights', 'Flights'], ['stays', 'Stays'], ['do', 'Things to do'], ['trains', 'Trains']];
 
 export async function render(el, r) {
   const prof = S.active();
-  const packs = await listPacks();
-  const q = r.query;
-  const start = q.start || addDays(today(), 30), end = q.end || addDays(start, 4);
+  const tab = TABS.some(t => t[0] === r.query.tab) ? r.query.tab : 'plan';
+  const start = addDays(today(), 30), end = addDays(start, 4);
   const trips = S.trips();
+  let recent = [];
+  try { recent = Object.values(JSON.parse(localStorage.getItem('raahi.cache') || '{}')).map(x => x.v?.town).filter(Boolean).slice(0, 6); } catch {}
 
   el.innerHTML = `
   <section class="hero"><div class="wrap">
-    <h1>Plan a trip that fits how you travel</h1>
-    <p>Tell Raahi where and when. It builds a day-by-day plan around your pace and interests, and every choice has a <b>Why</b> you can open and overrule.</p>
-    <form class="search" id="sf" autocomplete="off">
-      <label>Destination<select id="s-pack">${packs.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}<option value="__other">Somewhere else</option></select></label>
-      <label>Arrive<input id="s-start" type="date" value="${esc(start)}" required></label>
-      <label>Leave<input id="s-end" type="date" value="${esc(end)}" required></label>
-      <label>Travellers<input id="s-n" type="number" min="1" max="12" value="2"></label>
-      <label>Pace<select id="s-pace">${['light', 'medium', 'intense'].map(p => `<option ${p === prof.pace ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-      <div class="go"><button class="btn" type="submit">Plan trip</button></div>
+    <h1>Every way to travel, planned around you</h1>
+    <p>Search any place on earth. Raahi pulls live places, hours, photos and prices from maps and travel sites, then builds a plan that fits your pace and interests, with a <b>Why</b> on every choice.</p>
+    <div class="tabs" role="tablist">${TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${label}</button>`).join('')}</div>
+    <form class="search" id="sf" autocomplete="off" data-mode="${tab}">
+      <label class="m-where">Where to?<input id="s-where" placeholder="Bundi, Hampi, Kyoto, Lisbon"></label>
+      <label class="m-from">From<input id="s-from" value="${esc(prof.home || '')}" placeholder="Your city"></label>
+      <label class="m-to">To<input id="s-to" placeholder="City or town"></label>
+      <label class="m-d1">${tab === 'stays' ? 'Check in' : tab === 'flights' || tab === 'trains' ? 'Depart' : 'Arrive'}<input id="s-start" type="date" value="${esc(start)}"></label>
+      <label class="m-d2">${tab === 'stays' ? 'Check out' : tab === 'flights' ? 'Return (optional)' : 'Leave'}<input id="s-end" type="date" value="${tab === 'flights' ? '' : esc(end)}"></label>
+      <label class="m-n">Travellers<input id="s-n" type="number" min="1" max="12" value="2"></label>
+      <label class="m-pace">Pace<select id="s-pace">${['light', 'medium', 'intense'].map(p => `<option ${p === prof.pace ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+      <div class="go"><button class="btn" type="submit">${{ plan: 'Plan trip', explore: 'Explore', flights: 'Search flights', stays: 'Search stays', do: 'Find things to do', trains: 'Find trains' }[tab]}</button></div>
     </form>
-    <p class="small" style="margin-top:12px"><button class="ghost" id="sample" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">See a sample: Bundi wedding with Ranthambore and Chittorgarh</button></p>
+    <div class="stopchips m-plan-only" id="chips"></div>
+    <p class="small row" style="margin-top:12px"><a class="ghost" href="#/import" style="color:#fff;border-color:rgba(255,255,255,.5)">Already have an itinerary? Map it</a><button class="ghost" id="sample" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">See a sample: Bundi wedding with Ranthambore and Chittorgarh</button></p>
   </div></section>
 
   ${!prof.quizDone ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card row" style="justify-content:space-between"><span><b>Plans fit better once Raahi knows your style.</b> <span class="mute">Seven questions, under a minute.</span></span><a class="btn ind" href="#/profile?quiz=1">Set my travel style</a></div></div></section>` : ''}
 
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
-    <div class="grid g3">${trips.map(t => `<a class="card" style="text-decoration:none;color:inherit" href="#/trip/${esc(t.id)}">
-      <h3>${esc(t.title)}</h3><p class="mute small">${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}</p></a>`).join('')}</div>
+    <div class="grid g3">${trips.map(t => `<a class="card" style="text-decoration:none;color:inherit" href="${t.custom ? `#/map/${esc(t.id)}?day=0` : `#/trip/${esc(t.id)}`}">
+      <h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${t.start.date ? ` from ${esc(fmtDay(t.start.date))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p></a>`).join('')}</div>
   </div></section>` : ''}
 
-  <section class="band zone"><div class="wrap">
-    <h2>Destinations ready to plan</h2>
-    <p class="mute">Each destination is a curated pack: places with opening hours, best time of day, hidden gems, drive times and booking rules. More are added through chat with Claude or from the <a href="#/about">How this works</a> page.</p>
-    <div class="grid g3">${packs.map(p => `<div class="card"><h3>${esc(p.name)}</h3>
-      <p class="mute small">${esc(p.region || '')}${p.bestMonths?.length ? ' · best ' + p.bestMonths.map(m => MON[m]).join(', ') : ''}${p.custom ? ' · imported' : ''}</p>
-      <button class="ghost sm" data-pick="${esc(p.id)}" type="button">Plan here</button></div>`).join('')}</div>
-  </div></section>
+  ${recent.length ? `<section class="band zone"><div class="wrap"><h2>Recently explored</h2><div class="row">${recent.map(t => `<a class="chip" href="#/explore?p=${esc(encodeURIComponent(toParam({ ...t, region: t.region })))}">${esc(t.name)}</a>`).join('')}</div></div></section>` : ''}
 
   <section class="band"><div class="wrap grid g3">
-    <div><h3>Long weekends</h3><p class="mute">See which 2027 holidays give you 4 or 5 days off for 1 or 2 days of leave.</p><a class="ghost" href="#/weekends">Find long weekends</a></div>
-    <div><h3>Train or flight?</h3><p class="mute">Compare door-to-door time, cost and daylight lost, and see when IRCTC bookings open.</p><a class="ghost" href="#/travel">Compare</a></div>
+    <div><h3>Long weekends</h3><p class="mute">See which holidays give you 4 or 5 days off for 1 or 2 days of leave.</p><a class="ghost" href="#/weekends">Find long weekends</a></div>
+    <div><h3>Your sites, your order</h3><p class="mute">Pick which flight, hotel and tour sites Raahi searches, in your order, and add keys for live prices and ratings.</p><a class="ghost" href="#/settings">Connectors</a></div>
     <div><h3>Split costs</h3><p class="mute">Track who paid what on a trip and settle up through UPI.</p><a class="ghost" href="#/split">Open splitter</a></div>
   </div></section>`;
 
+  const stops = [];
+  const drawChips = () => {
+    $('#chips').innerHTML = stops.length ? `<span class="small">Trip stops:</span> ${stops.map((p, i) => `<span class="chip">${esc(p.name)} <button type="button" data-rm="${i}" aria-label="Remove ${esc(p.name)}">x</button></span>`).join(' ')} <span class="small">Add more in the box, or press Plan trip.</span>` : '';
+  };
+  const where = $('#s-where');
+  attach(where, p => { if (tab === 'plan') { if (!stops.some(s => s.name === p.name)) stops.push(p); where.value = ''; delete where.dataset.place; drawChips(); } });
+  attach($('#s-from'), null); attach($('#s-to'), null);
+  $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { stops.splice(+b.dataset.rm, 1); drawChips(); } });
+  $$('[data-tab]').forEach(b => b.addEventListener('click', () => go(`#/?tab=${b.dataset.tab}`)));
+
+  $('#sf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      const d1 = $('#s-start').value, d2 = $('#s-end').value, n = +$('#s-n').value || 1;
+      if (tab === 'flights' || tab === 'trains') {
+        const [a, b] = await Promise.all([resolve($('#s-from')), resolve($('#s-to'))]);
+        if (!a || !b) { toast('Pick both places'); return; }
+        go(`#/travel?tab=${tab}&from=${encodeURIComponent(toParam(a))}&to=${encodeURIComponent(toParam(b))}&dep=${d1}${d2 ? '&ret=' + d2 : ''}&n=${n}`); return;
+      }
+      if (tab === 'plan' && where.value.trim()) { const p = await resolve(where); if (p && !stops.some(s => s.name === p.name)) stops.push(p); }
+      const p = tab === 'plan' ? stops[0] : await resolve(where);
+      if (!p) { toast('Type a destination'); where.focus(); return; }
+      const P = encodeURIComponent(toParam(p));
+      if (tab === 'explore') return go(`#/explore?p=${P}`);
+      if (tab === 'do') return go(`#/explore?p=${P}&tab=do`);
+      if (tab === 'stays') return go(`#/stays?p=${P}&in=${d1}&out=${d2}&n=${n}`);
+      if (d2 < d1) { toast('Leave date is before arrive date'); return; }
+      const ids = stops.map(s => slug(s.name));
+      const trip = {
+        id: S.uid(), title: `${stops.map(s => s.name).join(', ')} trip`, created: Date.now(),
+        dests: stops.map(s => ({ name: s.name, lat: s.lat, lng: s.lng, region: s.region, type: s.type, label: s.label })),
+        start: { date: d1, time: '10:00', town: ids[0], label: '' }, end: { date: d2, time: '18:00', town: ids[ids.length - 1], label: '' },
+        towns: ids, nights: [], events: [], travellers: n, pace: $('#s-pace').value, profileIds: [prof.id]
+      };
+      S.saveTrip(trip); go(`#/trip/${trip.id}/setup`);
+    } catch (err) { toast(`${err.message || 'Place search is busy'}. Try again in a minute.`); } finally { btn.disabled = false; }
+  });
+
   $('#sample').addEventListener('click', () => {
     const trip = {
-      id: S.uid(), packId: 'hadoti', title: 'Bundi wedding (sample)', created: Date.now(),
-      start: { date: '2027-02-20', time: '09:20', town: 'swm', label: 'Sawai Madhopur Jn by 12955' },
-      end: { date: '2027-02-24', time: '22:10', town: 'kota', label: 'Kota Jn by 12954' },
-      towns: ['swm', 'bundi', 'cor'], nights: ['swm', 'bundi', 'cor', 'bundi'],
-      routeNotes: ['Ranthambore first because the overnight train lands there.', 'Chittorgarh gets a night for the 7 PM light and sound show.', 'The wedding fixes Tuesday night in Bundi.'],
+      id: S.uid(), title: 'Bundi wedding (sample)', created: Date.now(),
+      dests: [
+        { name: 'Sawai Madhopur', lat: 26.0173, lng: 76.3526, region: 'Rajasthan, India', type: 'city', label: 'Sawai Madhopur, Rajasthan' },
+        { name: 'Bundi', lat: 25.4385, lng: 75.6372, region: 'Rajasthan, India', type: 'town', label: 'Bundi, Rajasthan' },
+        { name: 'Chittorgarh', lat: 24.8887, lng: 74.6269, region: 'Rajasthan, India', type: 'town', label: 'Chittorgarh, Rajasthan' }
+      ],
+      start: { date: '2027-02-20', time: '09:20', town: 'sawai-madhopur', label: 'Sawai Madhopur Jn by overnight train' },
+      end: { date: '2027-02-24', time: '22:10', town: 'bundi', label: 'Bundi by overnight train' },
+      towns: ['sawai-madhopur', 'bundi', 'chittorgarh'], nights: ['sawai-madhopur', 'bundi', 'chittorgarh', 'bundi'],
+      routeNotes: ['Ranthambore first because the overnight train lands at Sawai Madhopur.', 'Chittorgarh gets a night so the fort is not rushed.', 'The wedding fixes Tuesday night in Bundi.'],
       events: [{ id: S.uid(), title: 'Wedding', town: 'bundi', startDate: '2027-02-23', startTime: '17:00', endDate: '2027-02-24', endTime: '19:00', prepHrs: 2 }],
       outDate: '2027-02-19', retDate: '2027-02-24', travellers: 2, pace: 'medium', profileIds: [prof.id]
     };
     S.saveTrip(trip); go(`#/trip/${trip.id}`);
-  });
-  el.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { $('#s-pack').value = b.dataset.pick; $('#s-start').focus(); }));
-  $('#sf').addEventListener('submit', async e => {
-    e.preventDefault();
-    const packId = $('#s-pack').value;
-    if (packId === '__other') { go('#/about?want=pack'); return; }
-    const s = $('#s-start').value, en = $('#s-end').value;
-    if (en < s) { toast('Leave date is before arrive date'); return; }
-    const pack = await getPack(packId);
-    const loop = pack.loop || pack.towns.map(t => t.id);
-    const trip = {
-      id: S.uid(), packId, title: `${pack.name.split(':')[0]} trip`, created: Date.now(),
-      start: { date: s, time: '09:00', town: loop[0], label: '' },
-      end: { date: en, time: '20:00', town: loop[0], label: '' },
-      towns: loop.filter(id => pack.places.some(p => p.town === id && p.prio >= 2 && !p.onRoute)).slice(0, 3),
-      events: [], nights: [], travellers: +$('#s-n').value || 1, pace: $('#s-pace').value, profileIds: [prof.id]
-    };
-    S.saveTrip(trip);
-    go(`#/trip/${trip.id}/setup`);
   });
 }

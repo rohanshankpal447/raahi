@@ -1,6 +1,5 @@
 import * as S from '../store.js';
 import { esc, $, $$, toast, download, whyChip } from '../ui.js';
-import { getPack, listPacks } from '../packs.js';
 
 const Q_INTERESTS = { heritage: 'Forts, palaces, ruins', nature: 'Lakes, hills, waterfalls', wildlife: 'Safaris and birds', food: 'Local food', spiritual: 'Temples and rituals', adventure: 'Climbs and treks', shopping: 'Markets and crafts', photography: 'Sunrises and views', art: 'Murals, museums, craft villages' };
 
@@ -14,7 +13,7 @@ function quiz(el, p) {
     <div><h3>3. Famous icons or places locals love?</h3><div class="grid g3">${opt('gems', 'icons', 'Icons first', '', !p.gems)}${opt('gems', 'mix', 'A mix', '', false)}${opt('gems', 'gems', 'Hidden gems', '', p.gems)}</div></div>
     <div><h3>4. Pick up to four things you love</h3><div class="grid g3">${Object.entries(Q_INTERESTS).map(([k, l]) => `<label class="card row" style="cursor:pointer"><input type="checkbox" name="int" value="${k}" ${p.weights[k] >= 0.7 ? 'checked' : ''} style="width:auto;min-height:auto"> ${l}</label>`).join('')}</div><p class="small mute" id="qz-n"></p></div>
     <div><h3>5. Where do you like to sleep?</h3><div class="grid g3">${opt('budget', 'budget', 'Simple and clean', 'Guesthouses, homestays', p.budget === 'budget')}${opt('budget', 'mid', 'Comfortable', 'Good hotels, heritage havelis', p.budget === 'mid')}${opt('budget', 'premium', 'Special', 'Palaces, top resorts', p.budget === 'premium')}</div></div>
-    <div><h3>6. Food</h3><div class="grid g4">${['any', 'vegetarian', 'jain', 'vegan'].map(x => opt('diet', x, x[0].toUpperCase() + x.slice(1), '', p.diet === x)).join('')}</div></div>
+    <div><h3>6. Food</h3><div class="grid g4">${['any', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => opt('diet', x, x[0].toUpperCase() + x.slice(1), '', p.diet === x)).join('')}</div></div>
     <div><h3>7. Places you have already been (optional)</h3><textarea id="qz-vis" placeholder="Jaipur&#10;Udaipur">${esc((p.visited || []).join('\n'))}</textarea><p class="small mute">Raahi skips these when it plans.</p></div>
     <div class="row"><button class="btn" type="submit">Save my style</button><a class="ghost" href="#/profile">Edit in detail instead</a></div>
   </div></form>`;
@@ -37,12 +36,9 @@ function quiz(el, p) {
 export async function render(el, r = { query: {} }) {
   const p = S.active();
   if (r.query?.quiz) return quiz(el, p);
-  const packs = await listPacks();
-  const liked = [], skipped = [];
-  for (const meta of packs) {
-    const pack = await getPack(meta.id).catch(() => null);
-    pack?.places.forEach(x => { if (p.feedback[x.id] === 'like') liked.push(x.name); if (p.feedback[x.id] === 'skip') skipped.push(x.name); });
-  }
+  const names = p.feedbackNames || {};
+  const liked = Object.keys(p.feedback || {}).filter(k => p.feedback[k] === 'like').map(k => names[k] || k);
+  const skipped = Object.keys(p.feedback || {}).filter(k => p.feedback[k] === 'skip').map(k => names[k] || k);
   el.innerHTML = `
   <section class="band zone"><div class="wrap">
     <h1>${esc(p.name)}'s travel style</h1>
@@ -56,7 +52,7 @@ export async function render(el, r = { query: {} }) {
       <label class="f">UPI ID for settling up<input id="p-upi" value="${esc(p.upi || '')}" placeholder="name@okhdfcbank"></label>
       <label class="f">Pace<select id="p-pace">${['light', 'medium', 'intense'].map(x => `<option ${x === p.pace ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="f">Stay budget<select id="p-budget">${['budget', 'mid', 'premium'].map(x => `<option ${x === p.budget ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label class="f">Food<select id="p-diet">${['any', 'vegetarian', 'jain', 'vegan'].map(x => `<option ${x === p.diet ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+      <label class="f">Food<select id="p-diet">${['any', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => `<option ${x === p.diet ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
       <label class="row"><input type="checkbox" id="p-early" style="width:auto;min-height:auto" ${p.earlyRiser ? 'checked' : ''}> Happy to start before 7 AM (sunrise spots, morning safaris)</label>
       <label class="row"><input type="checkbox" id="p-gems" style="width:auto;min-height:auto" ${p.gems ? 'checked' : ''}> Prefer hidden gems over crowded icons</label>
       <h3>Interests ${whyChip(['Each stop scores higher when its categories match your interests. Must-sees still make the cut.'])}</h3>

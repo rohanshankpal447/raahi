@@ -21,26 +21,27 @@ Token figures are estimates for planning, not quotes.
 - [x] Splitter with UPI links and QR, settle-up, share link, CSV
 - [x] Long weekends 2027 with custom holidays
 - [x] Google My Maps CSV export, day route links
-- [x] Destination import through a Claude prompt
 - [x] Edit a plan: remove a stop, add a leftover to a chosen day, undo
 - [x] Weather per night's town (Open-Meteo forecast, or the same dates last year) and a per-person cost estimate
 - [x] Unit tests and a GitHub Actions check on every push
-- [x] Packs: Hadoti, Hampi and Badami, Kutch
 - [x] Rest days, split opening hours, travel-style quiz
-- [ ] More packs: Coorg, Spiti, Meghalaya, Konkan coast
 
-## Phase 2, live data
-- **Hotel prices with taxes on the first page:** needs a partner API. Apply to Agoda Partners, the Booking.com affiliate programme or an aggregator such as Travelpayouts. Terms and approval vary; check before building.
-- **Flight prices:** Skyscanner's API is partner-only. Aggregator affiliate APIs are the realistic route for an individual.
-- **Trains:** IRCTC has no open API; keep deep links and the booking-window calculator.
-- **Google ratings inside Raahi:** Google Places API with your own key and billing account. Google's terms require attribution and limit caching, so ratings must be fetched live, not stored in packs.
-- **Coupons and bank offers:** most sites show them only at checkout; a curated, dated offers list per site is the honest version.
-
-- **Weather:** Open-Meteo is free for non-commercial use. If Raahi earns money, switch to their paid plan with an API key.
+## Phase 2, live superapp (done in v2)
+- [x] Any destination, live: OpenStreetMap, Wikivoyage, Wikipedia; Google Places with a key
+- [x] Explore pages: sights, hidden gems, things to do, food, map, getting there
+- [x] Connectors page: sites on or off, in each user's order, keys, affiliate IDs
+- [x] Flights: nearest airports found automatically, recent fares with a Travelpayouts token
+- [x] Stays: live list and map, one tap to price on each site
+- [x] Tours: Klook, GetYourGuide, Viator, Tripadvisor links; Viator tours inside with a key; GetYourGuide widget with a partner ID
+- [x] Claude refines plans with the user's own key
+- [ ] Hotel room prices on the first page: needs an approved hotel partner account (Agoda, Booking.com or Travelpayouts hotels)
+- [ ] Coupons and bank offers: most sites reveal them only at checkout; a dated offers list per site is the honest version
+- [ ] Trains: IRCTC has no open API; keep links and booking windows
+- [ ] Weather: Open-Meteo is free for non-commercial use; switch to its paid plan if Raahi earns money
 
 ## Phase 3, sharing
 - Supabase (free tier) for sign-in, shared trips, shared expense groups that update live, and profile sync.
-- Netlify Function that calls the Claude API to build a destination pack on demand (your API key, paid per use).
+- Shared Google key in `js/config.js` so visitors get ratings without their own key (watch the monthly free allowance).
 
 ## Phase 4, stores
 - Capacitor wrapper, store listings, push reminders for booking windows.

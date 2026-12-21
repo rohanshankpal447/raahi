@@ -15,25 +15,6 @@ const yymmdd = s => s.slice(2).replace(/-/g, '');
 const ddmmyyyy = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
 const mmddyyyy = s => { const [y, m, d] = s.split('-'); return `${m}${d}${y}`; };
 
-export const flightSites = [
-  { id: 'sky', name: 'Skyscanner', url: f => `https://www.skyscanner.co.in/transport/flights/${f.from.toLowerCase()}/${f.to.toLowerCase()}/${yymmdd(f.dep)}/${f.ret ? yymmdd(f.ret) + '/' : ''}?adultsv2=${f.adults}&cabinclass=${f.cabin}&rtn=${f.ret ? 1 : 0}` },
-  { id: 'gf', name: 'Google Flights', url: f => `https://www.google.com/travel/flights?q=${q(`Flights from ${f.from} to ${f.to} on ${f.dep}${f.ret ? ' returning ' + f.ret : ''} ${f.adults} adults ${f.cabin}`)}` },
-  { id: 'mmt', name: 'MakeMyTrip', url: f => `https://www.makemytrip.com/flight/search?itinerary=${f.from}-${f.to}-${ddmmyyyy(f.dep)}${f.ret ? `_${f.to}-${f.from}-${ddmmyyyy(f.ret)}` : ''}&tripType=${f.ret ? 'R' : 'O'}&paxType=A-${f.adults}_C-0_I-0&intl=false&cabinClass=${f.cabin === 'business' ? 'B' : f.cabin === 'premiumeconomy' ? 'PE' : 'E'}` }
-];
-
-export const trainSites = [
-  { id: 'irctc', name: 'IRCTC (book)', url: () => 'https://www.irctc.co.in/nget/train-search' },
-  { id: 'g', name: 'Timetable search', url: t => `https://www.google.com/search?q=${q(`trains from ${t.from} to ${t.to}`)}` }
-];
-
-export const hotelSites = [
-  { id: 'agoda', name: 'Agoda', url: h => `https://www.agoda.com/search?textToSearch=${q(h.city)}&checkIn=${h.inD}&checkOut=${h.outD}&rooms=${h.rooms}&adults=${h.adults}` },
-  { id: 'booking', name: 'Booking.com', url: h => `https://www.booking.com/searchresults.html?ss=${q(h.city)}&checkin=${h.inD}&checkout=${h.outD}&group_adults=${h.adults}&no_rooms=${h.rooms}` },
-  { id: 'mmt', name: 'MakeMyTrip', url: h => `https://www.makemytrip.com/hotels/hotel-listing/?checkin=${mmddyyyy(h.inD)}&checkout=${mmddyyyy(h.outD)}&searchText=${q(h.city)}&roomStayQualifier=${h.adults}e0e` },
-  { id: 'airbnb', name: 'Airbnb', url: h => `https://www.airbnb.co.in/s/${q(h.city)}/homes?checkin=${h.inD}&checkout=${h.outD}&adults=${h.adults}` },
-  { id: 'gmaps', name: 'Google Maps hotels', url: h => maps(`hotels in ${h.city}`) }
-];
-
 export const upi = ({ vpa, name, amount, note }) =>
   `upi://pay?pa=${q(vpa)}&pn=${q(name)}&am=${Number(amount).toFixed(2)}&cu=INR&tn=${q(note || 'Trip settle up')}`;
 

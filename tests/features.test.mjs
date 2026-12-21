@@ -1,0 +1,132 @@
+// Run with: node --test tests/features.test.mjs  (no network: pure helpers only)
+// Trip map legs, restaurant filters, pasted itineraries and the Claude function's guards.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installMocks } from './fixtures/live-mocks.mjs';
+
+installMocks();
+const G = await import('../js/tripgeo.js');
+const F = await import('../js/live/food.js');
+const C = await import('../js/custom.js');
+const K = await import('../netlify/lib/claude-core.mjs');
+
+const fort = { lat: 25.4417, lng: 75.6376 }, baori = { lat: 25.4402, lng: 75.6423 }, falls = { lat: 25.3507, lng: 75.6029 };
+
+test('legs: walk, auto, cab and long trips, with reasons', () => {
+  const w = G.legInfo(fort, baori);
+  assert.equal(w.mode, 'Walk'); assert.equal(w.cost, 0); assert.ok(w.min >= 3 && w.min < 15);
+  const c = G.legInfo(fort, falls);
+  assert.equal(c.short, 'Cab'); assert.ok(c.cost >= 150); assert.ok(c.why.length);
+  const a = G.legInfo(fort, { lat: 25.465, lng: 75.66 });
+  assert.equal(a.short, 'Auto'); assert.ok(a.cost >= 40);
+  assert.equal(G.legInfo(fort, falls, { india: false }).cost, null);
+  assert.equal(G.legInfo(fort, { lat: 19.07, lng: 72.88 }).short, 'Long');
+  assert.equal(G.legInfo(fort, falls, { drive: { km: 120, hrs: 2.5 } }).min, 150);
+});
+
+test('restaurants picked in Eat become lunch or dinner in the plan', () => {
+  const plan = { days: [{ date: '2027-01-10', items: [{ s: 600, e: 700, kind: 'place', place: { id: 'p1' } }, { s: 780, e: 825, kind: 'meal', title: 'Lunch' }] }] };
+  const trip = { eats: [{ id: 'osm:n/1', name: 'Krishna', lat: 25.44, lng: 75.64, date: '2027-01-10', meal: 'lunch' }, { id: 'osm:n/2', name: 'Rooftop', lat: 25.44, lng: 75.64, date: '2027-01-10', meal: 'dinner', cuisine: ['indian'] }] };
+  G.applyEats(plan, trip);
+  const it = plan.days[0].items;
+  assert.equal(it[1].title, 'Lunch at Krishna'); assert.ok(it[1].place.eat);
+  assert.equal(it[2].title, 'Dinner at Rooftop'); assert.equal(it[2].s, 1200);
+  assert.equal(it.length, 3);
+});
+
+test('restaurants: OSM tags, filters by diet, distance, open now and rating', () => {
+  const r1 = F.fromOsm({ osm: 'node/1', lat: 25.4405, lng: 75.642, tags: { name: 'Krishna Pure Veg', amenity: 'restaurant', cuisine: 'indian;regional', opening_hours: 'Mo-Su 10:00-22:00' } });
+  const r2 = F.fromOsm({ osm: 'node/2', lat: 25.47, lng: 75.66, tags: { name: 'Meat Corner', amenity: 'fast_food', 'diet:vegetarian': 'no', opening_hours: 'Mo-Su 18:00-23:00' } });
+  const r3 = F.fromOsm({ osm: 'node/3', lat: 25.442, lng: 75.638, tags: { name: 'Cafe Lake', amenity: 'cafe', 'diet:vegetarian': 'yes', 'diet:jain': 'yes' } });
+  assert.equal(r1.veg, 'only'); assert.deepEqual(r1.cuisine, ['indian', 'regional']); assert.equal(r2.veg, 'no'); assert.equal(r3.veg, 'yes'); assert.ok(r3.jain);
+  const stops = [{ ...baori, name: 'Raniji ki Baori' }];
+  const noonIST = new Date('2027-01-10T06:30:00Z');
+  const near = F.filterFood([r1, r2, r3], { km: 1 }, stops, noonIST);
+  assert.deepEqual(near.map(x => x.name), ['Krishna Pure Veg', 'Cafe Lake']);
+  assert.equal(near[0].near, 'Raniji ki Baori');
+  assert.deepEqual(F.filterFood([r1, r2, r3], { veg: 'only' }, stops, noonIST).map(x => x.name), ['Krishna Pure Veg']);
+  assert.deepEqual(F.filterFood([r1, r2, r3], { veg: 'yes' }, stops, noonIST).map(x => x.name), ['Krishna Pure Veg', 'Cafe Lake']);
+  assert.deepEqual(F.filterFood([r1, r2, r3], { open: true }, stops, noonIST).map(x => x.name), ['Krishna Pure Veg']);
+  const g = { ...r1, id: 'g:1', src: 'Google', rating: 4.5, cuisine: [], veg: '' };
+  const merged = F.merge([g], [r1, r3]);
+  assert.equal(merged.length, 2); assert.equal(merged[0].veg, 'only'); assert.equal(merged[0].rating, 4.5);
+  assert.deepEqual(F.filterFood(merged, { rating: 4 }, stops).map(x => x.name), ['Krishna Pure Veg']);
+});
+
+test('pasted itinerary: days, towns, times, meals and travel legs', () => {
+  const p = C.parseItinerary(`Day 1 (24 Dec) Jaipur: Amber Fort 9am, Jal Mahal, lunch at LMB, Hawa Mahal 4pm, Chokhi Dhani dinner
+Day 2 - Drive to Pushkar. Brahma Temple, Pushkar Lake sunset
+Day 3: Udaipur - City Palace, boat ride on Lake Pichola, Bagore ki Haveli 7pm`, '2026-12-24');
+  assert.equal(p.days.length, 3);
+  assert.deepEqual(p.days.map(d => d.town), ['Jaipur', 'Pushkar', 'Udaipur']);
+  assert.deepEqual(p.days.map(d => d.date), ['2026-12-24', '2026-12-25', '2026-12-26']);
+  assert.deepEqual(p.days[0].stops.map(s => s.name), ['Amber Fort', 'Jal Mahal', 'LMB', 'Hawa Mahal', 'Chokhi Dhani']);
+  assert.equal(p.days[0].stops[0].time, 540); assert.equal(p.days[0].stops[2].kind, 'meal');
+  assert.deepEqual(p.days[1].stops.map(s => [s.name, s.note]), [['Brahma Temple', ''], ['Pushkar Lake', 'sunset']]);
+  assert.equal(p.days[2].stops[2].time, 19 * 60);
+  const g = C.parseItinerary('Goa\nFort Aguada, Calangute beach, dinner at Thalassa 8 pm\n\nOld Goa churches; Panjim walk', '2027-01-10');
+  assert.equal(g.days.length, 2); assert.equal(g.days[0].town, 'Goa'); assert.equal(g.days[1].town, 'Goa');
+  assert.equal(g.days[0].stops[2].name, 'Thalassa'); assert.equal(g.days[0].stops[2].time, 20 * 60);
+  assert.equal(C.parseTime('12 am'), 0); assert.equal(C.parseTime('19:45'), 1185); assert.equal(C.parseTime('Hall 3'), null);
+  assert.equal(C.parseDate('Dec 24', '2026-12-01'), '2026-12-24'); assert.equal(C.parseDate('3 Jan', '2026-12-20'), '2027-01-03');
+});
+
+test('pasted itinerary: estimated times and edits on the map', () => {
+  const t = C.fillTimes([{ ...fort, kind: 'place', time: 540 }, { ...baori, kind: 'place', time: null }, { ...falls, kind: 'meal', time: null, name: 'dinner place' }]);
+  assert.equal(t[0].at, 540); assert.ok(t[1].at > 540 + 90 && t[1].est); assert.equal(t[2].at, 1200);
+  const trip = C.newCustomTrip('', { days: [{ town: 'Bundi', date: '2027-01-10', stops: [{ name: 'A', kind: 'place' }, { name: 'B', kind: 'place' }] }, { town: 'Kota', date: '2027-01-11', stops: [] }] }, 'x1');
+  assert.equal(trip.title, 'Bundi, Kota trip'); assert.equal(trip.start.date, '2027-01-10');
+  const [a, b] = trip.custom.days[0].stops;
+  C.shiftStop(trip, 0, b.id, -1); assert.deepEqual(trip.custom.days[0].stops.map(s => s.name), ['B', 'A']);
+  C.moveStop(trip, 0, a.id, 1); assert.equal(trip.custom.days[1].stops[0].name, 'A');
+  C.removeStop(trip, 0, b.id); assert.equal(trip.custom.days[0].stops.length, 0);
+  C.addStop(trip, 1, { name: 'Lunch spot', kind: 'meal', time: 780 }); assert.equal(trip.custom.days[1].stops.length, 2);
+});
+
+test('Claude function: only fixed tasks, capped input, ids checked, no dashes', () => {
+  const r = K.TASKS.refine.build({ dest: 'Bundi', profile: { pace: 'zoom', interests: ['heritage'] }, places: [{ id: 'a', name: 'Fort' }, { id: 'b', name: 'Baori' }] });
+  assert.match(r.text, /pace medium/);
+  const out = K.TASKS.refine.clean({ places: [{ id: 'a', dur: 20, best: 'none', gem: true, skip: false, tip: 'Go early — monkeys' }, { id: 'zz', dur: 1, best: 'morning', gem: false, skip: false, tip: '' }], tips: ['a', 'b', 'c', 'd', 'e'] }, r.known);
+  assert.equal(out.places.length, 1); assert.equal(out.places[0].dur, 8); assert.equal(out.places[0].best, null); assert.equal(out.places[0].tip, 'Go early, monkeys'); assert.equal(out.tips.length, 4);
+  assert.throws(() => K.TASKS.ask.build({ question: '' }), K.BadInput);
+  const a = K.TASKS.ask.build({ question: 'Less walking please', days: [{ date: '2027-01-10', town: 'Bundi', items: [{ id: 'a', name: 'Fort', time: '09:00' }] }], options: [{ id: 'b', name: 'Baori' }] });
+  assert.match(a.text, /<question>Less walking please<\/question>/);
+  const ac = K.TASKS.ask.clean({ answer: 'Skip the fort.', remove: ['a', 'x'], add: [{ id: 'b', date: '2027-01-10' }, { id: 'b', date: '2030-01-01' }, { id: 'a', date: '2027-01-10' }], pace: 'light' }, a.known);
+  assert.deepEqual(ac.remove, ['a']); assert.deepEqual(ac.add, [{ id: 'b', date: '2027-01-10' }]); assert.equal(ac.pace, 'light');
+  const p = K.TASKS.parse.clean({ title: 'Trip', days: [{ town: 'Jaipur', date: 'soon', stops: [{ name: 'Amber Fort', time: '09:30', kind: 'place', note: '' }, { name: 'X', time: '25:00', kind: 'odd', note: '' }] }] }, {});
+  assert.equal(p.days[0].date, null); assert.equal(p.days[0].stops[0].time, 570); assert.equal(p.days[0].stops.length, 1);
+  assert.ok(Object.values(K.TASKS).every(t => t.schema.additionalProperties === false && t.maxTokens <= 4000));
+});
+
+test('Claude function: spend guards and allowed pages', () => {
+  let now = Date.parse('2027-01-10T10:00:00Z');
+  const lim = new K.Limiter({ perIpHour: 2, perDay: 3, now: () => now });
+  assert.equal(lim.take('a'), null); assert.equal(lim.take('a'), null);
+  assert.match(lim.take('a'), /this device/);
+  assert.equal(lim.take('b'), null); assert.match(lim.take('c'), /allowance for today/);
+  now += 864e5; assert.equal(lim.take('c'), null);
+  assert.ok(K.originOk('https://raahi-sai7.netlify.app'));
+  assert.ok(K.originOk('https://deploy-preview-1--raahi-sai7.netlify.app'));
+  assert.ok(!K.originOk('https://evil.example')); assert.ok(!K.originOk('')); assert.ok(!K.originOk('https://raahi-sai7.netlify.app.evil.com'));
+  assert.equal(K.usd('claude-haiku-5-5', 4000, 2000), 0.0014);
+});
+
+test('pasted places match the names found on the map', async () => {
+  const { nameScore } = await import('../js/live/findstops.js');
+  assert.equal(nameScore('Hawa Mahal', 'Hawa Mahal'), 1);
+  assert.ok(nameScore('Jal Mahal', 'Jal Mahal Restaurant') > 0.8);
+  assert.ok(nameScore('Lake Pichola', 'Pichola Lake') >= 0.6);
+  assert.equal(nameScore('LMB', 'Laxmi Mishthan Bhandar'), 0.75);
+  assert.ok(nameScore('City Palace', 'Palace Hotel') < 0.6);
+  const p = C.parseItinerary('Day 1 Jaipur: Amber Fort 9am, Chokhi Dhani dinner', '2027-01-10');
+  assert.equal(p.days[0].stops[1].note, 'dinner');
+  assert.equal(C.fillTimes(p.days[0].stops.map((s, i) => ({ ...s, lat: 26.98 + i * 0.1, lng: 75.85 })))[1].at, 1200);
+});
+
+test('each leg links to directions in the right mode and to a ride app', () => {
+  const a = { ...fort, name: 'Fort' }, b = { ...falls, name: 'Bhimlat Falls' };
+  const cab = G.legLinks(a, b, G.legInfo(a, b));
+  assert.match(cab.directions, /travelmode=driving/); assert.match(cab.uber, /dropoff\[nickname\]=Bhimlat%20Falls/);
+  const walk = G.legLinks(a, baori, G.legInfo(a, baori));
+  assert.match(walk.directions, /travelmode=walking/); assert.equal(walk.uber, undefined);
+});

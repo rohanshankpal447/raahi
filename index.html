@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Raahi trip planner</title>
-<meta name="claude:search" content="A trip planner web app for Indian travel: pick a destination and dates and it builds a day-by-day itinerary that explains each choice. It also compares trains and flights, searches hotels across booking sites, splits trip expenses with UPI payments and finds long weekends. Indigo and orange app with tabs, like a mix of a flight search site and a TripAdvisor trip plan.">
-<meta name="description" content="Plan Indian trips around your travel style: day-by-day itineraries that explain every choice, train and flight comparison, hotel search across sites, and a group expense splitter with UPI.">
+<meta name="claude:search" content="A travel superapp: search any place for a live day-by-day plan that explains each choice, Tripadvisor-style explore pages, flights and trains across your chosen sites with live fares, hotel search with map, tours from Klook, GetYourGuide and Viator, a UPI expense splitter and long weekends. Indigo and orange, with tabs like a flight search site.">
+<meta name="description" content="Plan any trip around your travel style with live places, hours and photos: day-by-day plans that explain every choice, flights, trains, stays and tours across the sites you choose, and a group expense splitter with UPI.">
 <meta name="theme-color" content="#2340a8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -21,11 +21,14 @@
   <a class="brand" href="#/">Raahi</a>
   <nav class="main" aria-label="Main">
     <a href="#/" data-r="home">Plan</a>
+    <a href="#/?tab=explore" data-r="explore">Explore</a>
     <a href="#/travel" data-r="travel">Flights and trains</a>
     <a href="#/stays" data-r="stays">Stays</a>
+    <a href="#/eat" data-r="eat">Eat</a>
     <a href="#/split" data-r="split">Split</a>
     <a href="#/weekends" data-r="weekends">Long weekends</a>
     <a href="#/profile" data-r="profile">Profile</a>
+    <a href="#/settings" data-r="settings">Connectors</a>
   </nav>
   <label class="who" for="who-sel"><span class="sr">Active traveller</span><select id="who-sel"></select></label>
 </header>

@@ -1,0 +1,106 @@
+// Place search (Photon, falling back to Nominatim), distances and sunrise or sunset times.
+import { parseYmd } from '../ui.js';
+import { relayJSON } from './net.js';
+
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+
+// Place search. Photon first (built for type-ahead), then Open-Meteo's city search.
+// Nominatim is used only for a submitted search, never per keystroke, as its usage policy asks.
+// A failed source is skipped for a few minutes, then tried again (public servers recover).
+const downUntil = { photon: 0, openmeteo: 0 };
+const isDown = k => Date.now() < downUntil[k];
+const markDown = k => { downUntil[k] = Date.now() + 3 * 60 * 1000; };
+const timeout = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+const PLACE_RANK = { city: 0, town: 0, village: 1, hamlet: 2, suburb: 2, national_park: 1, protected_area: 1, island: 1, county: 3, state_district: 3, administrative: 4, state: 5, country: 6 };
+const rank = p => PLACE_RANK[p.type] ?? 2;
+
+async function photon(text, limit) {
+  if (isDown('photon')) throw new Error('photon down');
+  try {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`, { signal: timeout(3500) });
+    if (!r.ok) throw new Error('photon');
+    const j = await r.json();
+    return (j.features || []).map(f => {
+      const p = f.properties || {}, [lng, lat] = f.geometry.coordinates;
+      const region = [p.state, p.country].filter(Boolean).join(', ');
+      return { name: p.name || p.city || text, label: [p.name, p.county !== p.name ? p.county : '', region].filter(Boolean).join(', '), lat, lng, region, country: p.country || '', type: p.osm_value || p.type || '' };
+    });
+  } catch (e) { markDown('photon'); throw e; }
+}
+
+async function openMeteo(text, limit) {
+  if (isDown('openmeteo')) throw new Error('open-meteo down');
+  let j;
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(text)}&count=${limit + 4}&language=en&format=json`, { signal: timeout(6000) });
+    if (!r.ok) throw new Error('open-meteo');
+    j = await r.json();
+  } catch (e) { markDown('openmeteo'); throw e; }
+  return (j.results || []).map(x => {
+    const fc = x.feature_code || '';
+    const type = /^PPL/.test(fc) ? (x.population > 300000 || fc === 'PPLC' ? 'city' : x.population > 3000 ? 'town' : 'village') : /^ADM/.test(fc) ? 'county' : fc === 'PRK' || fc === 'RESN' ? 'national_park' : /^(MT|MTS|HLL|PK)$/.test(fc) ? 'peak' : 'town';
+    const name = x.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const region = [x.admin1, x.country].filter(Boolean).join(', ');
+    return { name, label: [name, x.admin2, region].filter(Boolean).join(', '), lat: x.latitude, lng: x.longitude, region, country: x.country || '', type, pop: x.population || 0 };
+  }).sort((a, b) => b.pop - a.pop).slice(0, limit);
+}
+
+async function nominatim(text, limit) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=${limit}&q=${encodeURIComponent(text)}`, { signal: timeout(8000) });
+  if (!r.ok) throw new Error('Place search is busy, try again in a minute');
+  const j = await r.json();
+  return j.map(x => {
+    const a = x.address || {};
+    const region = [a.state, a.country].filter(Boolean).join(', ');
+    return { name: x.name || text, label: x.display_name, lat: +x.lat, lng: +x.lon, region, country: a.country || '', type: x.category === 'boundary' && x.type === 'administrative' ? 'administrative' : x.type || '' };
+  }).sort((a, b) => rank(a) - rank(b));
+}
+
+export async function searchPlaces(text, limit = 6, { typing = false } = {}) {
+  text = text.trim();
+  if (!text) return [];
+  try { const r = await photon(text, limit); if (r.length) return r; } catch { /* next source */ }
+  try { const r = await openMeteo(text, limit); if (r.length || typing) return r; } catch { if (typing) throw new Error('Place search is busy'); }
+  try { return await nominatim(text, limit); } catch (e) {
+    // Last try through Raahi's relay, for networks that cannot reach the map services directly.
+    const j = await relayJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`).catch(() => null);
+    if (!j?.features?.length) throw e;
+    return j.features.map(f => { const p = f.properties || {}, [lng, lat] = f.geometry.coordinates; const region = [p.state, p.country].filter(Boolean).join(', '); return { name: p.name || text, label: [p.name, region].filter(Boolean).join(', '), lat, lng, region, country: p.country || '', type: p.osm_value || '' }; });
+  }
+}
+
+export function km(a, b) {
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+// Time zone: India uses +5:30 everywhere; elsewhere approximate from longitude.
+export const tzHours = (lat, lng) => (lat > 6 && lat < 37.5 && lng > 68 && lng < 97.5) ? 5.5 : Math.round(lng / 15 * 2) / 2;
+
+// NOAA approximation; good to a few minutes.
+export function sunTimes(lat, lng, ymd) {
+  const d = parseYmd(ymd);
+  const n = Math.round((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+  const g = 2 * Math.PI / 365 * (n - 1);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const cosH = Math.cos(rad(90.833)) / (Math.cos(rad(lat)) * Math.cos(dec)) - Math.tan(rad(lat)) * Math.tan(dec);
+  const ha = deg(Math.acos(Math.max(-1, Math.min(1, cosH))));
+  const tz = tzHours(lat, lng) * 60;
+  const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  return { rise: hm(720 - 4 * (lng + ha) - eq + tz), set: hm(720 - 4 * (lng - ha) - eq + tz) };
+}
+
+export function sunTable(lat, lng, year = new Date().getFullYear()) {
+  const rise = [], set = [];
+  for (let m = 1; m <= 12; m++) { const t = sunTimes(lat, lng, `${year}-${String(m).padStart(2, '0')}-15`); rise.push(t.rise); set.push(t.set); }
+  return { rise, set };
+}
+
+// A place in a link: name|lat|lng|region|type
+export const toParam = p => [p.name, (+p.lat).toFixed(5), (+p.lng).toFixed(5), p.region || '', p.type || ''].map(x => String(x).replace(/\|/g, ' ')).join('|');
+export function fromParam(s) {
+  if (!s) return null;
+  const [name, lat, lng, region, type] = s.split('|');
+  return isFinite(+lat) && isFinite(+lng) && name ? { name, lat: +lat, lng: +lng, region: region || '', type: type || '', label: [name, region].filter(Boolean).join(', ') } : null;
+}
