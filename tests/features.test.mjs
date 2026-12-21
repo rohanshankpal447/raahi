@@ -239,3 +239,20 @@ test('food: stray one-word map entries rank below real restaurants', () => {
   assert.ok(F.foodScore({ ...base, name: 'chai' }) < F.foodScore({ ...base, name: 'Sahu Ki Chai' }));
   assert.ok(F.foodScore({ ...base, name: 'Кафе' }) < F.foodScore({ ...base, name: 'Noir Cafe' }));
 });
+
+test('day check: late for a fixed time, fort after sunset, golden hour, missing lunch', () => {
+  const stops = [
+    { name: 'Amber Fort', kind: 'place', at: 540, est: false },
+    { name: 'Hawa Mahal', kind: 'place', at: 600, est: false },
+    { name: 'Nahargarh Fort', kind: 'place', at: 990, est: true },
+    { name: 'Taragarh Fort', kind: 'place', at: 1140, est: true }
+  ];
+  const legs = [{ min: 30 }, { min: 20 }, { min: 40 }];
+  const out = C.dayCheck(stops, legs, { sunset: 1058 });
+  const t = out.map(x => x.text).join(' | ');
+  assert.match(t, /reach Hawa Mahal around 11:00, 60 min after the 10:00/);
+  assert.match(t, /Taragarh Fort is at 19:00, after sunset/);
+  assert.match(t, /Nahargarh Fort catches the golden hour/);
+  assert.match(t, /No lunch stop/);
+  assert.equal(C.dayCheck([{ name: 'Lake', kind: 'place', at: 600 }], []).length, 0);
+});

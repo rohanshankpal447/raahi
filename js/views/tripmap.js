@@ -8,7 +8,7 @@ import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
 import { tripWeather } from '../weather.js';
-import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder } from '../custom.js';
+import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder, dayCheck } from '../custom.js';
 import { locate } from '../live/findstops.js';
 import { findFood, filterFood } from '../live/food.js';
 import { mapsSearch } from '../connectors.js';
@@ -128,6 +128,7 @@ function draw(el, trip, M, r) {
         </div></details>
       </div>
       ${cur ? `<div class="legend small mute" aria-hidden="true"><span><i style="background:#1f9d55"></i>Free</span><span><i style="background:#2340a8"></i>Under Rs 200</span><span><i style="background:#ff6a13"></i>Under Rs 800</span><span><i style="background:#b3261e"></i>More</span><span><i class="thin"></i>Short ride</span><span><i class="thick"></i>Long ride</span></div>` : ''}
+      ${cur ? '<div id="dcheck" class="dcheck small" aria-live="polite"></div>' : ''}
       <div id="tmap" role="region" aria-label="Map of the trip"></div>
       <p class="small mute">${M.draggable && cur ? 'Drag a pin to correct its spot. Tap anywhere on the map to add a stop there. ' : ''}Pins are numbered in visiting order and arrows run in the direction of travel. Map data: OpenStreetMap.</p>
     </div>
@@ -178,7 +179,7 @@ function draw(el, trip, M, r) {
   if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else if (pts.length) map.setView(pts[0], 14);
   else { const t = trip.custom?.days.find(d => d.lat != null); map.setView(t ? [t.lat, t.lng] : [22.5, 79], t ? 12 : 4); }
 
-  if (cur) dayWeather(cur, M); else tripHolidays(M);
+  if (cur) { drawCheck(cur, null); dayWeather(cur, M); } else tripHolidays(M);
   if (cur && M.add) map.on('click', e => {
     L.popup().setLatLng(e.latlng).setContent(`<form class="tmpop" id="addhere"><label class="f small">Add a stop here<input id="addname" maxlength="80" placeholder="Name of the place" required></label><div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="submit">Add to ${esc(dayName(cur))}</button></div></form>`).openOn(map);
     setTimeout(() => {
@@ -429,6 +430,12 @@ async function showEssentials(cur, M, btn) {
   btn.disabled = false;
 }
 
+function drawCheck(cur, sunset) {
+  const box = document.getElementById('dcheck'); if (!box) return;
+  const items = dayCheck(cur.stops, cur.legs, { sunset });
+  box.innerHTML = items.length ? `<b>Day check</b><ul>${items.map(x => `<li class="dc-${x.level}">${esc(x.text)}</li>`).join('')}</ul>` : '';
+}
+
 // Public holidays that fall on the trip: expect crowds, closed offices and higher prices.
 async function tripHolidays(M) {
   const dates = M.days.map(d => d.date).filter(Boolean);
@@ -448,6 +455,7 @@ async function dayWeather(cur, M) {
     const p = cur.stops.find(s => s.kind !== 'stay') || cur.stops[0];
     const w = await tripWeather([{ date: cur.date, town: M.town(cur.i) || 'here', lat: p.lat, lng: p.lng }]);
     const x = w.rows[0]; if (!x || !document.getElementById('wxday')) return;
+    if (x.sunset) drawCheck(cur, toMin(x.sunset));
     box.innerHTML = `${Math.round(x.min)}° to ${Math.round(x.max)}°${x.rain != null ? w.mode === 'forecast' ? `, rain ${Math.round(x.rain)}%` : `, ${x.rain.toFixed(0)} mm rain` : ''}${x.sunrise ? `, sunrise ${esc(x.sunrise)}, sunset ${esc(x.sunset)}` : ''} ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for this day.' : 'More than 16 days away, so this is the same date last year from the Open-Meteo archive, not a forecast.'])}`;
   } catch { /* weather is a nice extra; the map works without it */ }
 }

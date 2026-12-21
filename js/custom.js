@@ -121,6 +121,37 @@ export function fillTimes(stops, india = true) {
   });
 }
 
+// A quick check of one day, no Claude needed: fixed times you cannot make, very long days, too much
+// time in rides, outdoor sights after sunset and a missing lunch. Each item is { level, text }.
+const OUTDOOR = /\b(fort|qila|garh|lake|sagar|talab|palace|mahal|garden|bagh|park|view ?point|baori|stepwell|ghat|dunes?|falls?|waterfall|tomb|ruins|zoo|sanctuary|safari)\b/i;
+const NIGHTOK = /\b(night|light|sound|show|aarti|dinner|bazaar|market|haveli|museum|sunset|dhani)\b/i;
+const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
+export function dayCheck(stops, legs = [], { sunset = null } = {}) {
+  const out = [], dur = s => s.dur ?? DUR[s.kind] ?? 90;
+  const real = stops.filter(s => s.kind !== 'stay' && s.kind !== 'travel' && s.at != null);
+  if (!real.length) return out;
+  for (let k = 1; k < stops.length; k++) {
+    const p = stops[k - 1], s = stops[k];
+    if (s.est || s.at == null || p.at == null || p.kind === 'stay') continue;
+    const arrive = p.at + dur(p) + (legs[k - 1]?.min || 0);
+    if (arrive > s.at + 10) out.push({ level: 'warn', text: `You would reach ${s.name} around ${hm(arrive)}, ${Math.round(arrive - s.at)} min after the ${hm(s.at)} you set. Cut time at ${p.name} or move a stop to another day.` });
+  }
+  const first = real[0].at, last = real[real.length - 1], span = last.at + dur(last) - first;
+  if (span > 12 * 60) out.push({ level: 'warn', text: `A long day: about ${Math.round(span / 60)} hours from ${real[0].name} to the end of ${last.name}.` });
+  const ride = legs.reduce((t, l) => t + (l.min || 0), 0);
+  if (ride > 240) out.push({ level: 'info', text: `About ${Math.round(ride / 6) / 10} hours in rides today. Shortest route may cut it, or split the day.` });
+  if (sunset != null) {
+    const late = real.filter(s => s.kind !== 'meal' && OUTDOOR.test(s.name) && !NIGHTOK.test(`${s.name} ${s.note || ''}`) && s.at > sunset + 15);
+    late.forEach(s => out.push({ level: 'warn', text: `${s.name} is at ${hm(s.at)}, after sunset (${hm(sunset)}). Forts, lakes and gardens often close or go dark by then.` }));
+    const golden = real.find(s => OUTDOOR.test(s.name) && s.at <= sunset - 30 && s.at + dur(s) >= sunset - 45);
+    if (golden) out.push({ level: 'good', text: `${golden.name} catches the golden hour before sunset at ${hm(sunset)}.` });
+  }
+  const meals = stops.filter(s => s.kind === 'meal' || /lunch/i.test(`${s.name} ${s.note || ''}`));
+  if (first <= 12 * 60 && last.at >= 15 * 60 && !meals.some(m => m.at != null && m.at >= 11 * 60 + 30 && m.at <= 15 * 60 + 30))
+    out.push({ level: 'info', text: 'No lunch stop between 12 and 3. Restaurants near these stops can add one.' });
+  return out;
+}
+
 // Edits used by the trip map. Each returns the same trip object, changed.
 export function removeStop(trip, di, id) { const d = trip.custom.days[di]; d.stops = d.stops.filter(s => s.id !== id); return trip; }
 export function moveStop(trip, di, id, to) {
