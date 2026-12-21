@@ -78,38 +78,42 @@ export async function locate(name, town) {
 }
 
 // Fills lat and lng on each day (its town) and each stop. Reports progress through onStep.
+// Towns first; then one OpenStreetMap request per town, all at once and capped at 20 seconds;
+// then the other sources for whatever is left, three places at a time.
 export async function findStops(trip, onStep = () => {}) {
+  const days = trip.custom.days;
   const towns = {};
-  const total = trip.custom.days.reduce((s, d) => s + d.stops.length, 0);
-  let done = 0, missed = 0;
-  for (const d of trip.custom.days) {
+  for (const d of days) {
     if (d.town && !(d.town in towns)) {
       onStep(`Finding ${d.town}`);
       const r = await searchPlaces(d.town, 1).catch(() => []);
-      towns[d.town] = r[0] ? { name: r[0].name, lat: r[0].lat, lng: r[0].lng, region: r[0].region } : null;
+      towns[d.town] = r[0] ? { name: d.town, lat: r[0].lat, lng: r[0].lng, region: r[0].region } : null;
     }
-    const t = towns[d.town] || null;
+    const t = towns[d.town];
     if (t) Object.assign(d, { lat: t.lat, lng: t.lng, region: t.region });
-    // One OpenStreetMap request finds most of the day's places by name.
-    let mapped = [];
-    const todo = d.stops.filter(s => s.lat == null);
-    if (t && todo.length) {
-      onStep(`Looking up ${d.town || 'the day'} on OpenStreetMap`);
-      mapped = await osm.named(t.lat, t.lng, todo.map(s => s.name)).catch(() => []);
-    }
-    for (const s of d.stops) {
-      done++;
-      if (s.lat != null) continue;
-      onStep(`Finding ${s.name} (${done} of ${total})`);
-      const m = best(s.name, mapped.map(e => ({ lat: e.lat, lng: e.lng, name: e.tags.name })), t, 0.6);
-      const hit = m ? { lat: m.lat, lng: m.lng, found: m.name } : await locate(s.name, t ? { ...t, name: d.town } : null);
-      if (hit) Object.assign(s, { lat: hit.lat, lng: hit.lng, approx: false, found: hit.found, url: hit.url || s.url });
-      else if (t) { const k = d.stops.indexOf(s); Object.assign(s, { lat: t.lat + 0.004 * Math.cos(k), lng: t.lng + 0.004 * Math.sin(k), approx: true }); missed++; }
-      else missed++;
-    }
   }
+  const cap = (p, ms) => Promise.race([p.catch(() => []), new Promise(r => setTimeout(() => r([]), ms))]);
+  onStep('Looking up your places on OpenStreetMap');
+  const byTown = {};
+  await Promise.all(Object.entries(towns).filter(([, t]) => t).map(async ([name, t]) => {
+    const names = days.filter(d => d.town === name).flatMap(d => d.stops.filter(s => s.lat == null).map(s => s.name));
+    byTown[name] = names.length ? (await cap(osm.named(t.lat, t.lng, names), 20000)).map(e => ({ lat: e.lat, lng: e.lng, name: e.tags.name })) : [];
+  }));
+  const todo = days.flatMap(d => d.stops.filter(s => s.lat == null).map(s => ({ s, d })));
+  let done = 0, missed = 0;
+  const one = async ({ s, d }) => {
+    const t = towns[d.town] || null;
+    const m = best(s.name, byTown[d.town] || [], t, 0.6);
+    const hit = m ? { lat: m.lat, lng: m.lng, found: m.name } : await locate(s.name, t);
+    onStep(`Found ${++done} of ${todo.length} places`);
+    if (hit) Object.assign(s, { lat: hit.lat, lng: hit.lng, approx: false, found: hit.found, url: hit.url || s.url });
+    else if (t) { const k = d.stops.indexOf(s); Object.assign(s, { lat: t.lat + 0.004 * Math.cos(k), lng: t.lng + 0.004 * Math.sin(k), approx: true }); missed++; }
+    else missed++;
+  };
+  const queue = [...todo];
+  await Promise.all([1, 2, 3].map(async () => { while (queue.length) await one(queue.shift()); }));
   // A day without a town borrows the first located stop, so the map still centres on it.
-  trip.custom.days.forEach(d => { if (d.lat == null) { const s = d.stops.find(x => x.lat != null && !x.approx); if (s) Object.assign(d, { lat: s.lat, lng: s.lng }); } });
-  trip.custom.india = trip.custom.days.some(d => /india/i.test(d.region || '')) || !trip.custom.days.some(d => d.region);
+  days.forEach(d => { if (d.lat == null) { const s = d.stops.find(x => x.lat != null && !x.approx); if (s) Object.assign(d, { lat: s.lat, lng: s.lng }); } });
+  trip.custom.india = days.some(d => /india/i.test(d.region || '')) || !days.some(d => d.region);
   return { missed };
 }

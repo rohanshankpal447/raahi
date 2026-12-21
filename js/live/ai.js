@@ -4,13 +4,19 @@
 import { cfg } from '../connectors.js';
 import * as S from '../store.js';
 
-let st = null;
+// A yes is kept for the session; a no is checked again after a minute (a cold function can fail once).
+let st = null, stAt = 0;
 export async function serverStatus() {
-  if (st) return st;
-  try {
-    const r = await fetch('/api/claude', { headers: { accept: 'application/json' } });
-    st = r.ok && /json/.test(r.headers.get('content-type') || '') ? await r.json() : { enabled: false };
-  } catch { st = { enabled: false }; }
+  if (st && (st.enabled || Date.now() - stAt < 60e3)) return st;
+  for (let a = 0; a < 2; a++) {
+    try {
+      const r = await fetch('/api/claude', { headers: { accept: 'application/json' }, cache: 'no-store' });
+      if (r.ok && /json/.test(r.headers.get('content-type') || '')) { st = await r.json(); break; }
+      if (r.status === 404) { st = { enabled: false }; break; }
+    } catch { /* try once more */ }
+    st = { enabled: false };
+  }
+  stAt = Date.now();
   return st;
 }
 export const aiOn = async () => S.settings().ai !== false && ((await serverStatus()).enabled || !!cfg().keys.claude);

@@ -110,3 +110,15 @@ test('Claude function: spend guards and allowed pages', () => {
   assert.ok(!K.originOk('https://evil.example')); assert.ok(!K.originOk('')); assert.ok(!K.originOk('https://raahi-sai7.netlify.app.evil.com'));
   assert.equal(K.usd('claude-haiku-5-5', 4000, 2000), 0.0014);
 });
+
+test('pasted places match the names found on the map', async () => {
+  const { nameScore } = await import('../js/live/findstops.js');
+  assert.equal(nameScore('Hawa Mahal', 'Hawa Mahal'), 1);
+  assert.ok(nameScore('Jal Mahal', 'Jal Mahal Restaurant') > 0.8);
+  assert.ok(nameScore('Lake Pichola', 'Pichola Lake') >= 0.6);
+  assert.equal(nameScore('LMB', 'Laxmi Mishthan Bhandar'), 0.75);
+  assert.ok(nameScore('City Palace', 'Palace Hotel') < 0.6);
+  const p = C.parseItinerary('Day 1 Jaipur: Amber Fort 9am, Chokhi Dhani dinner', '2027-01-10');
+  assert.equal(p.days[0].stops[1].note, 'dinner');
+  assert.equal(C.fillTimes(p.days[0].stops.map((s, i) => ({ ...s, lat: 26.98 + i * 0.1, lng: 75.85 })))[1].at, 1200);
+});

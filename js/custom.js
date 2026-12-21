@@ -87,7 +87,8 @@ export function parseItinerary(text, startDate) {
         return;
       }
       const kind = STAY.test(p) ? 'stay' : MEAL.test(p) ? 'meal' : 'place';
-      const note = (p.match(/\b(sunrise|sunset|evening show|light show|boat ride|safari|aarti|trek|hike|walk|shopping|show)\b/i) || [])[0] || '';
+      const mealWord = kind === 'meal' ? (p.match(/\b(breakfast|brunch|lunch|dinner|supper)\b/i) || [])[0] : '';
+      const note = mealWord ? mealWord.toLowerCase() : (p.match(/\b(sunrise|sunset|evening show|light show|boat ride|safari|aarti|trek|hike|walk|shopping|show)\b/i) || [])[0] || '';
       let name = cleanName(p);
       if (kind === 'meal') name = name.replace(/\b(for\s+)?(breakfast|brunch|lunch|dinner|supper)\b/gi, ' ').replace(/\s+/g, ' ').trim();
       if (note) name = name.replace(new RegExp(`\\s+${note}$`, 'i'), '').trim();
@@ -113,7 +114,7 @@ export function fillTimes(stops, india = true) {
     const leg = prev && s.lat != null && prev.lat != null ? legInfo(prev, s, { india }) : null;
     let t = s.time;
     if (t == null) t = cur + (leg ? leg.min : 0);
-    if (s.kind === 'meal' && s.time == null && /dinner|supper/i.test(s.name + ' ' + (s.note || ''))) t = Math.max(t, 20 * 60);
+    if (s.kind === 'meal' && s.time == null && /dinner|supper/i.test(`${s.name} ${s.note || ''}`)) t = Math.max(t, 20 * 60);
     cur = t + (s.dur ?? DUR[s.kind] ?? 90);
     prev = s;
     return { ...s, at: t, est: s.time == null };
