@@ -76,6 +76,8 @@ test('a town builds live from mocked sources, merged and explained', async () =>
   assert.ok(byName('Chauth Mata Temple').cat.includes('spiritual'));
   assert.ok(!t.places.some(p => /railway station|Teej|^Bundi$/.test(p.name)), 'non-sights filtered out');
   assert.ok(fort.src.includes('Wikipedia'));
+  const tiger = byName('Ramgarh Vishdhari Tiger Reserve');
+  assert.ok(tiger && tiger.kind === 'safari' && tiger.permit, 'far reserve from Wikidata becomes a safari');
   const n = calls.length; await buildTown(bundi); assert.equal(calls.length, n, 'second build comes from cache');
 });
 

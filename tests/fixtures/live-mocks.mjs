@@ -54,21 +54,27 @@ const bind = (label, key, code, lng, lat, links) => ({ itemLabel: { value: label
 export const wdAir = { results: { bindings: [bind('Jaipur International Airport', 'iata', 'JAI', 75.8122, 26.8242, 30), bind('Kota Airport', 'iata', 'KTU', 75.8456, 25.16, 6), bind('Maharana Pratap Airport', 'iata', 'UDR', 73.8961, 24.6177, 20)] } };
 export const wdRail = { results: { bindings: [bind('Bundi railway station', 'code', 'BUDI', 75.6466, 25.4227, 4), bind('Kota Junction', 'code', 'KOTA', 75.88, 25.21, 12)] } };
 
+export const wdSights = { results: { bindings: [
+  { article: { value: 'https://en.wikipedia.org/wiki/Ramgarh_Vishdhari_Tiger_Reserve' }, desc: { value: 'Tiger reserve in Rajasthan, India' }, links: { value: '8' }, loc: { value: 'Point(75.55 25.58)' } },
+  { article: { value: 'https://en.wikipedia.org/wiki/Taragarh_Fort,_Bundi' }, desc: { value: 'Fort and palace in Rajasthan, India' }, links: { value: '9' }, loc: { value: 'Point(75.6378 25.4419)' } },
+  { article: { value: 'https://en.wikipedia.org/wiki/Bundi' }, desc: { value: 'City in Rajasthan, India' }, links: { value: '60' }, loc: { value: 'Point(75.6372 25.4385)' } }
+] } };
+
 export function installMocks() {
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url); calls.push(u);
-    const ok = body => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
+    const ok = body => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
     if (u.includes('overpass')) {
       const b = decodeURIComponent(init.body || '');
       return ok(b.includes('aerodrome') ? { elements: overpassHubs.elements.filter(e => e.tags.aeroway) } : b.includes('"railway"="station"') ? { elements: overpassHubs.elements.filter(e => e.tags.railway) } : b.includes('guest_house') ? overpassStays : overpassSights);
     }
     if (u.includes('wikivoyage') && u.includes('list=search')) return ok(wvSearch);
     if (u.includes('wikivoyage') && u.includes('action=parse')) return ok(wvParse);
+    if (u.includes('query.wikidata.org')) { const d = decodeURIComponent(u); return ok(d.includes('P238') ? wdAir : d.includes('P5696') ? wdRail : wdSights); }
     if (u.includes('wikipedia.org') && u.includes('list=geosearch')) return ok(wpGeo);
     if (u.includes('wikipedia.org') && u.includes('description')) return ok(wpProps);
     if (u.includes('wikipedia.org')) return ok(wikiSummaries);
-    if (u.includes('query.wikidata.org')) return ok(decodeURIComponent(u).includes('P238') ? wdAir : wdRail);
     if (u.includes('photon')) return ok({ features: [{ geometry: { coordinates: [75.6372, 25.4385] }, properties: { name: 'Bundi', state: 'Rajasthan', country: 'India', osm_value: 'town' } }] });
     return { ok: false, status: 404, json: async () => ({}) };
   };

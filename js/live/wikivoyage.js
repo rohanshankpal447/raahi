@@ -1,12 +1,14 @@
+import { getJSON } from './net.js';
+
 // Wikivoyage (CC BY-SA): find a destination's article and read its See, Do and Eat listings.
 const API = 'https://en.wikivoyage.org/w/api.php';
 const SKIP = /^(get in|get around|sleep|connect|stay safe|stay healthy|cope|go next|talk|understand|respect|drink|buy|eat)$/i;
 
 export async function article(name) {
-  const s = await (await fetch(`${API}?action=query&list=search&srsearch=${encodeURIComponent(name)}&srlimit=1&format=json&origin=*`)).json();
+  const s = await getJSON(`${API}?action=query&list=search&srsearch=${encodeURIComponent(name)}&srlimit=1&format=json&origin=*`);
   const title = s.query?.search?.[0]?.title;
   if (!title) return null;
-  const p = await (await fetch(`${API}?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json&formatversion=2&redirects=1&origin=*`)).json();
+  const p = await getJSON(`${API}?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json&formatversion=2&redirects=1&origin=*`);
   return p.parse ? { title: p.parse.title, wikitext: p.parse.wikitext, url: `https://en.wikivoyage.org/wiki/${encodeURIComponent(p.parse.title.replace(/ /g, '_'))}` } : null;
 }
 

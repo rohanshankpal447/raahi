@@ -1,12 +1,13 @@
+import { getJSON } from './net.js';
+
 // Wikidata: airports with IATA codes and Indian railway stations with their codes, near a point.
 const SPARQL = 'https://query.wikidata.org/sparql?format=json&query=';
 const point = s => { const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(s || ''); return m ? { lng: +m[1], lat: +m[2] } : null; };
 const kmTo = (a, b) => { const r = d => d * Math.PI / 180; const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(h)); };
 
 async function run(q) {
-  const r = await fetch(SPARQL + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
-  if (!r.ok) throw new Error('Wikidata ' + r.status);
-  return (await r.json()).results?.bindings || [];
+  const j = await getJSON(SPARQL + encodeURIComponent(q), { max: 2, timeout: 25000, init: { headers: { Accept: 'application/sparql-results+json' } } });
+  return j.results?.bindings || [];
 }
 const around = (lat, lng, km) => `SERVICE wikibase:around { ?item wdt:P625 ?loc . bd:serviceParam wikibase:center "Point(${lng} ${lat})"^^geo:wktLiteral . bd:serviceParam wikibase:radius "${km}" . }`;
 
@@ -25,4 +26,21 @@ export async function hubs(lat, lng) {
   const airports = pack(air, 'iata', 12).slice(0, 3).map(a => ({ name: a.name, iata: a.code, km: a.km }));
   const stations = pack(rail, 'code', 3).slice(0, 3).map(s => ({ name: s.name, code: s.code, km: s.km }));
   return { airports, stations };
+}
+
+// Notable places with an English Wikipedia article in a wider circle than Wikipedia's 10 km search.
+export async function sights(lat, lng, km = 25) {
+  const rows = await run(`SELECT ?item ?article ?desc ?image ?loc ?links WHERE { ${around(lat, lng, km)}
+    ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> .
+    ?item wikibase:sitelinks ?links . FILTER(?links >= 2)
+    OPTIONAL { ?item schema:description ?desc FILTER(lang(?desc) = "en") }
+    OPTIONAL { ?item wdt:P18 ?image } } ORDER BY DESC(?links) LIMIT 120`);
+  const seen = new Set();
+  return rows.map(b => {
+    const p = point(b.loc?.value), url = b.article?.value || '';
+    const title = decodeURIComponent(url.split('/wiki/')[1] || '').replace(/_/g, ' ');
+    const file = (b.image?.value || '').split('/Special:FilePath/')[1];
+    return { title, desc: b.desc?.value || '', links: +(b.links?.value || 0), lat: p?.lat, lng: p?.lng, url,
+      photo: file ? `https://commons.wikimedia.org/wiki/Special:FilePath/${file}?width=480` : '' };
+  }).filter(x => x.title && x.lat != null && !seen.has(x.title) && seen.add(x.title));
 }

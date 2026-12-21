@@ -98,6 +98,7 @@ function scoreCand(c) {
   let s = 0;
   if (c.wikidata || c.wikipedia) s += 1;
   if (c.wpLength) s += Math.min(1.2, c.wpLength / 8000);
+  else if (c.links) s += Math.min(1.2, c.links / 12);
   if (c.wv) s += c.wvType === 'see' ? 1.6 : 1.2;
   if (c.tags?.tourism === 'attraction') s += 0.4;
   if (/castle|fort|palace/.test(c.tags?.historic || '')) s += 0.4;
@@ -115,13 +116,14 @@ export async function buildTown(town, onStep = () => {}) {
   onStep(`Reading Wikipedia, Wikivoyage and OpenStreetMap for ${town.name}`);
   const useG = googleKey() && isOn('maps', 'googleplaces');
   const budget = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
-  const [wpn, o, art, g1, g2, hub] = await Promise.allSettled([
-    isOn('maps', 'wikivoyage') ? wiki.nearby(town.lat, town.lng, radius) : Promise.resolve([]),
+  const [wpn, o, art, g1, g2, hub, wds] = await Promise.allSettled([
+    isOn('maps', 'wikivoyage') ? wiki.nearby(town.lat, town.lng, 10000) : Promise.resolve([]),
     isOn('maps', 'osm') && !osmDown() ? budget(osm.sights(town.lat, town.lng, Math.min(radius, 15000)), 12000).catch(e => { osmFailed(); throw e; }) : Promise.reject(new Error('skipped')),
     isOn('maps', 'wikivoyage') ? wv.article(town.name) : Promise.resolve(null),
     useG ? gp.textSearch(`top tourist attractions in ${town.name} ${town.region || ''}`, town) : Promise.resolve([]),
     useG ? gp.textSearch(`hidden gems and local favourite places in ${town.name}`, town) : Promise.resolve([]),
-    wd.hubs(town.lat, town.lng).catch(() => budget(osm.hubs(town.lat, town.lng), 20000))
+    wd.hubs(town.lat, town.lng).catch(() => budget(osm.hubs(town.lat, town.lng), 20000)),
+    isOn('maps', 'wikivoyage') ? wd.sights(town.lat, town.lng, Math.round(radius / 1000)) : Promise.resolve([])
   ]);
   const notes = [];
   const cands = [];
@@ -133,6 +135,12 @@ export async function buildTown(town, onStep = () => {}) {
     if (findMatch(name, x.lat, x.lng)) return;
     cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, wpLength: x.length, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
   });
+  if (wds.status === 'fulfilled') wds.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
+    const name = cleanTitle(x.title, town.name);
+    const m = cands.find(c => c.wikipedia === x.title) || findMatch(name, x.lat, x.lng);
+    if (m) { m.links = x.links; m.photo ||= x.photo; m.desc ||= x.desc; return; }
+    cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, links: x.links, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
+  });
   const osmOk = o.status === 'fulfilled' && o.value.length > 0;
   if (o.status === 'fulfilled') o.value.forEach(e => {
     const t = e.tags, name = t['name:en'] || t.name;
@@ -140,7 +148,7 @@ export async function buildTown(town, onStep = () => {}) {
     if (m) { m.tags = { ...t, ...m.tags }; m.wikidata ||= t.wikidata || ''; m.ohText ||= t.opening_hours || ''; m.fee ||= t.fee || t.charge || ''; m.web ||= t.website || t['contact:website'] || ''; m.src.push('OpenStreetMap'); return; }
     cands.push({ name, lat: e.lat, lng: e.lng, tags: t, wikidata: t.wikidata || '', wikipedia: (t.wikipedia || '').startsWith('en:') ? t.wikipedia.slice(3) : '', ohText: t.opening_hours || '', fee: t.fee || t.charge || '', web: t.website || t['contact:website'] || '', src: ['OpenStreetMap'] });
   });
-  if (wpn.status !== 'fulfilled' && !osmOk) notes.push('Wikipedia and OpenStreetMap did not answer: places may be thin. Try again in a minute.');
+  if (wpn.status !== 'fulfilled' && wds.status !== 'fulfilled' && !osmOk) notes.push('Wikipedia and OpenStreetMap did not answer: places may be thin. Try again in a minute.');
 
   let wvUrl = '';
   let wvEat = [];
