@@ -75,7 +75,7 @@ export async function render(el, r) {
   </div></section>
   <section class="band"><div class="wrap" id="eat-body">${ctx ? '' : '<p class="mute">Search a place, or open a day of your trip, to see food around it.</p>'}</div></section>`;
 
-  const saveDiet = () => { const p = S.active(); p.diet = $('#diet').value; p.avoid = $('#avoid').value.trim(); S.upsertProfile(p); return p; };
+  const saveDiet = () => { const p = S.active(); p.diet = $('#diet').value; p.dietSet = true; p.avoid = $('#avoid').value.trim(); S.upsertProfile(p); return p; };
   $('#diet', el).addEventListener('change', () => { saveDiet(); if (ctx) results($('#eat-body', el), ctx, S.active(), q); toast('Diet saved to your travel style'); });
   $('#avoid', el).addEventListener('change', saveDiet);
   attach($('#eat-where', el), null);

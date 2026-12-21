@@ -414,9 +414,9 @@ async function showFood(cur, M, btn) {
   const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
   // Ask the diet once, before the first search, so the pins suit the traveller.
   const box = document.getElementById('essout');
-  if (!S.active().diet) {
+  if (!S.active().dietSet && (S.active().diet || 'any') === 'any') {
     if (box) box.innerHTML = `<div class="essbox"><h3>What do you eat?</h3><p class="small mute">Raahi shows places that suit it, and remembers it for every trip.</p><div class="row" style="gap:6px">${DIETS.map(([v, l]) => `<button class="ghost sm" type="button" data-diet="${v}">${esc(l)}</button>`).join('')}</div></div>`;
-    box?.querySelectorAll('[data-diet]').forEach(b => b.addEventListener('click', () => { const p = S.active(); p.diet = b.dataset.diet; S.upsertProfile(p); box.innerHTML = ''; showFood(cur, M, btn); }));
+    box?.querySelectorAll('[data-diet]').forEach(b => b.addEventListener('click', () => { const p = S.active(); p.diet = b.dataset.diet; p.dietSet = true; S.upsertProfile(p); box.innerHTML = ''; showFood(cur, M, btn); }));
     box?.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'nearest' });
     return;
   }
