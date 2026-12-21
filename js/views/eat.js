@@ -137,7 +137,8 @@ async function results(box, ctx, prof, q) {
     </div></article>`;
   const paint = () => {
     const rows = list();
-    $('#cnt').textContent = `${rows.length} of ${data.rows.length} places match${f.veg === 'only' ? ' (pure vegetarian)' : ''}`;
+    $('#cnt').innerHTML = `${rows.length} of ${data.rows.length} places match${f.veg === 'only' ? ' (pure vegetarian)' : ''}${f.veg === 'only' && rows.length < 6 && data.rows.length > rows.length ? '. Few places are tagged pure veg on the map. <button class="linkish small" id="vegwide" type="button">Show all places, veg ones first</button>' : ''}`;
+    $('#vegwide')?.addEventListener('click', () => { const sel = $('#fv'); sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); });
     const top = picks ? picks.map(p => [rows.find(x => x.id === p.id) || filterFood(data.rows.filter(x => x.id === p.id), {}, ctx.stops)[0], p.why]).filter(([x]) => x) : [];
     const shown = new Set(top.map(([x]) => x.id));
     $('#eat-list').innerHTML = (top.map(([x, w]) => card(x, w)).join('') + rows.filter(x => !shown.has(x.id)).slice(0, 60).map(x => card(x)).join('')) || `<p class="mute">Nothing matches these filters. ${f.veg ? 'Many pure vegetarian places are not tagged on the map yet: try Veg options, a wider distance, or the live searches below.' : 'Widen the distance or clear a filter.'}</p>`;
