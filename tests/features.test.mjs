@@ -272,3 +272,11 @@ test('day check: crowd and opening hour tips', () => {
   assert.match(t, /Amber Fort at 12:00 meets the midday crowds/);
   assert.match(t, /Sadar Bazaar open around 11/);
 });
+
+test('air quality labels', async () => {
+  const W = await import('../js/weather.js');
+  assert.equal(W.aqiLabel(40).level, 'good');
+  assert.match(W.aqiLabel(180).text, /mask/);
+  assert.match(W.aqiLabel(320).text, /N95/);
+  assert.equal(W.aqiLabel(null), null);
+});

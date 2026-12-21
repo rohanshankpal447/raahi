@@ -42,3 +42,18 @@ export async function tripWeather(points) {
   rows.sort((a, b) => a.date.localeCompare(b.date));
   return { mode, rows };
 }
+
+// Air quality for one day from Open-Meteo (free, no key; about 5 days ahead). The day's worst hour
+// on the US AQI scale, in daytime hours, with a plain label. null when out of range or unavailable.
+export const aqiLabel = v => v == null ? null : v <= 50 ? { text: 'good air', level: 'good' } : v <= 100 ? { text: 'moderate air', level: 'ok' } : v <= 150 ? { text: 'air unhealthy for kids, elders and asthma', level: 'warn' } : v <= 200 ? { text: 'unhealthy air, carry a mask', level: 'warn' } : { text: 'very poor air, wear an N95 outdoors', level: 'bad' };
+export async function dayAir(lat, lng, date) {
+  if (!date || diffDays(today(), date) < 0 || diffDays(today(), date) > 4) return null;
+  const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${(+lat).toFixed(3)}&longitude=${(+lng).toFixed(3)}&hourly=us_aqi&timezone=auto&start_date=${date}&end_date=${date}`;
+  let j;
+  try { const r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }); if (!r.ok) throw new Error('aqi'); j = await r.json(); }
+  catch { try { j = await relayJSON(url, { timeout: 15000 }); } catch { return null; } }
+  const v = (j?.hourly?.us_aqi || []).filter((x, i) => x != null && i >= 8 && i <= 20);
+  if (!v.length) return null;
+  const max = Math.round(Math.max(...v));
+  return { aqi: max, ...aqiLabel(max) };
+}

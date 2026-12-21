@@ -3,7 +3,7 @@
 // straight from each browser and the services' fair-use limits are respected. Answers are cached.
 import { originOk } from '../lib/claude-core.mjs';
 
-const HOSTS = ['photon.komoot.io', 'overpass-api.de', 'overpass.kumi.systems', 'maps.mail.ru', 'overpass.private.coffee', 'nominatim.openstreetmap.org', 'geocoding-api.open-meteo.com', 'api.open-meteo.com', 'archive-api.open-meteo.com'];
+const HOSTS = ['photon.komoot.io', 'overpass-api.de', 'overpass.kumi.systems', 'maps.mail.ru', 'overpass.private.coffee', 'nominatim.openstreetmap.org', 'geocoding-api.open-meteo.com', 'api.open-meteo.com', 'archive-api.open-meteo.com', 'air-quality-api.open-meteo.com'];
 const env = k => (globalThis.Netlify?.env?.get?.(k) ?? process.env[k]);
 const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
 let lastNominatim = 0;

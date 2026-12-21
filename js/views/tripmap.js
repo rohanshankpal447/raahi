@@ -7,7 +7,7 @@ import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy,
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
-import { tripWeather } from '../weather.js';
+import { tripWeather, dayAir } from '../weather.js';
 import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder, dayCheck } from '../custom.js';
 import { locate } from '../live/findstops.js';
 import { findFood, filterFood } from '../live/food.js';
@@ -469,5 +469,6 @@ async function dayWeather(cur, M) {
     const x = w.rows[0]; if (!x || !document.getElementById('wxday')) return;
     if (x.sunset) drawCheck(cur, toMin(x.sunset));
     box.innerHTML = `${Math.round(x.min)}° to ${Math.round(x.max)}°${x.rain != null ? w.mode === 'forecast' ? `, rain ${Math.round(x.rain)}%` : `, ${x.rain.toFixed(0)} mm rain` : ''}${x.sunrise ? `, sunrise ${esc(x.sunrise)}, sunset ${esc(x.sunset)}` : ''} ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for this day.' : 'More than 16 days away, so this is the same date last year from the Open-Meteo archive, not a forecast.'])}`;
+    dayAir(p.lat, p.lng, cur.date).then(a => { const b2 = document.getElementById('wxday'); if (a && b2) b2.insertAdjacentHTML('beforeend', ` <span class="aqi aqi-${a.level}">AQI ${a.aqi}, ${esc(a.text)}</span>`); }).catch(() => {});
   } catch { /* weather is a nice extra; the map works without it */ }
 }
