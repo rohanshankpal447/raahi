@@ -22,7 +22,7 @@ export function attach(input, onPick, opts = {}) {
     if (v.length < 2) { close(); return; }
     timer = setTimeout(async () => {
       const my = ++seq;
-      try { const r = await searchPlaces(v, 6); if (my !== seq) return; items = r.filter(p => !/^(house|street|road|residential|bus_stop)$/.test(p.type)); idx = -1; draw(); }
+      try { const r = await searchPlaces(v, 6, { typing: true }); if (my !== seq) return; items = r.filter(p => !/^(house|street|road|residential|bus_stop)$/.test(p.type)); idx = -1; draw(); }
       catch { if (my === seq) { items = []; box.innerHTML = '<p class="small mute" style="padding:8px 12px;margin:0">Place search is offline: check your connection</p>'; box.hidden = false; } }
     }, 280);
   });

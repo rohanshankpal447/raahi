@@ -1,13 +1,15 @@
 // OpenStreetMap through the Overpass API: named sights and places to stay around a point.
-// Two public servers: if the first is busy, the second answers.
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// Public Overpass servers: the first one that answers is remembered for the rest of the session.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+let best = 0;
 
 async function overpass(ql) {
   let j = null;
-  for (const url of OVERPASS) {
+  for (let k = 0; k < OVERPASS.length && !j; k++) {
+    const i = (best + k) % OVERPASS.length;
     try {
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      if (r.ok) { j = await r.json(); break; }
+      const r = await fetch(OVERPASS[i], { method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined });
+      if (r.ok) { j = await r.json(); best = i; } // a server error page is not JSON, so it falls through
     } catch { /* try the next server */ }
   }
   if (!j) throw new Error('OpenStreetMap is busy, try again in a minute');

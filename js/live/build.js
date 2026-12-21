@@ -49,12 +49,12 @@ export function classify(name, tags = {}, gtypes = []) {
   const has = re => re.test(n);
   const r = { cat: [], dur: 1, best: null, kind: null, why: '' };
   const add = c => { if (!r.cat.includes(c)) r.cat.push(c); };
-  if (has(/national park|tiger reserve|wildlife sanctuary|safari|bird sanctuary/) || t.boundary === 'protected_area' && /^(2|4)$/.test(t.protect_class || '') || g.includes('national_park')) {
+  if (has(/national park|tiger reserve|sanctuary|safari|wildlife|reserve forest|\breserve$/) || t.boundary === 'protected_area' && /^(2|4)$/.test(t.protect_class || '') || g.includes('national_park')) {
     add('wildlife'); add('nature'); r.dur = 3.5;
     if (!has(/bird/)) { r.kind = 'safari'; r.slots = [['06:30', '10:00'], ['14:30', '18:00']]; r.permit = true; r.why = 'Drive times shown are typical park slots: confirm on the official booking site'; return r; }
     else { r.best = 'morning'; r.dur = 2.5; r.why = 'Birds are most active early'; }
   } else if (t.tourism === 'zoo' || g.includes('zoo')) { add('wildlife'); r.dur = 2; r.best = 'morning'; }
-  if (has(/fort|garh|qila|kila|castle/) || /castle|fort/.test(t.historic || '')) { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 2); r.best ||= 'morning'; r.why ||= 'Forts are hot and shadeless by noon: go early'; }
+  if (has(/fort|qila|kila|castle|\bdurg\b/) || /^\w+garh$/i.test(name.trim()) || /castle|fort/.test(t.historic || '')) { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 2); r.best ||= 'morning'; r.why ||= 'Forts are hot and shadeless by noon: go early'; }
   if (has(/palace|mahal|haveli|niwas/) || t.historic === 'palace') { add('heritage'); add('art'); r.dur = Math.max(r.dur, 1.5); }
   if (has(/stepwell|baori|baoli|bawdi|vav\b|kund/) || t.historic === 'stepwell') { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 0.75); }
   if (/ruins|archaeological_site|monument|memorial|tomb|city_gate/.test(t.historic || '') || has(/ruins|chhatri|cenotaph|tomb|memorial|gate|darwaza|pol\b|stupa/)) { add('heritage'); r.dur = Math.max(r.dur, 1); }
@@ -204,7 +204,7 @@ export async function buildTown(town, onStep = () => {}) {
       airports: hub.status === 'fulfilled' ? hub.value.airports : [], stations: hub.status === 'fulfilled' ? hub.value.stations : [] },
     places: [...places, ...meals], wv: wvUrl, notes, built: today()
   };
-  if (places.length) cachePut(key, out);
+  if (places.length && !notes.length) cachePut(key, out); // a partial result is not kept, so the next visit tries again
   return out;
 }
 
