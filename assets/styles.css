@@ -31,7 +31,7 @@ p{margin:.4em 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* header */
-.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:8px max(4vw,16px);background:var(--ind);color:#fff}
+.top{position:sticky;top:0;z-index:1200;display:flex;align-items:center;gap:14px;padding:8px max(4vw,16px);background:var(--ind);color:#fff}
 .brand{font-family:"Yatra One",Georgia,serif;font-size:26px;color:#fff;text-decoration:none;flex:none}
 nav.main{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none}
 nav.main a{flex:none;color:#fff;text-decoration:none;padding:10px 12px;border-radius:999px;white-space:nowrap;font-weight:500;font-size:15px}
@@ -244,3 +244,35 @@ table.cmp tr.best td{background:light-dark(#fff4ec,#3a2310)}
 .tmside .chip{margin-left:4px}
 label.f > button.why{justify-self:start;margin:0}
 .leglinks{display:inline-flex;gap:8px;margin-left:6px;font-size:13px}
+details.more{position:relative}
+details.more>summary{list-style:none;cursor:pointer}
+details.more>summary::-webkit-details-marker{display:none}
+details.more .menu{position:absolute;z-index:20;top:calc(100% + 6px);right:0;min-width:210px;display:grid;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #0003;padding:6px}
+details.more .menu a,details.more .menu button{display:block;text-align:left;padding:9px 12px;border-radius:8px;background:none;border:0;color:var(--ink);font:inherit;font-size:14.5px;text-decoration:none;cursor:pointer}
+details.more .menu a:hover,details.more .menu button:hover{background:var(--zone)}
+.starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.starts a{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.starts a:hover{border-color:var(--acc)}
+.starts b{display:block;font-size:17px;margin-bottom:2px}
+/* Packing list */
+.progress{height:8px;border-radius:99px;background:var(--line,#e3e6f3);overflow:hidden;margin-top:10px;max-width:420px}
+.progress i{display:block;height:100%;background:var(--ok,#1f9d55);transition:width .3s}
+.packg{margin-bottom:12px}
+.packi{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line,#e3e6f3);cursor:pointer}
+.packg h3+.packi{border-top:0}
+.packi input{width:auto;min-height:auto;margin-top:4px}
+.packi input:checked+span b{text-decoration:line-through;opacity:.6}
+.askbox{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#e3e6f3)}
+.askbox textarea{width:100%;margin:6px 0}
+.askbox #mout p{margin:8px 0}
+.tripcard{display:flex;flex-direction:column;gap:8px}
+.tripcard .tc-main{text-decoration:none;color:inherit}
+.tripcard .tc-acts{gap:6px;flex-wrap:wrap;margin-top:auto}
+.budget{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line,#e3e6f3)}
+.budget table{width:100%;border-collapse:collapse;margin-top:6px}
+.budget th,.budget td{text-align:left;padding:4px 6px 4px 0;vertical-align:top}
+.budget td:nth-child(2){white-space:nowrap;font-weight:600}
+/* Narrow screens: actions drop under the text instead of squeezing it */
+@media (max-width:560px){.settle{grid-template-columns:1fr}.settle>.row{flex-wrap:wrap;gap:6px}}
+.tmbar{position:relative;z-index:1100}
+.tmbar details.more .menu{left:0;right:auto;z-index:1100}

@@ -6,6 +6,7 @@ import * as S from './store.js';
 
 const q = encodeURIComponent;
 const yymmdd = s => s.slice(2).replace(/-/g, '');
+const slug = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/ (junction|jn|city|cantt|railway station|station)\b/g, '').trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const ddmmyyyy = s => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
 const mmddyyyy = s => { const [y, m, d] = s.split('-'); return `${m}${d}${y}`; };
 
@@ -29,6 +30,8 @@ export const PROVIDERS = {
     { id: 'skyscanner', name: 'Skyscanner', kind: 'link', url: f => `https://www.skyscanner.co.in/transport/flights/${f.from.toLowerCase()}/${f.to.toLowerCase()}/${yymmdd(f.dep)}/${f.ret ? yymmdd(f.ret) + '/' : ''}?adultsv2=${f.adults}&cabinclass=${f.cabin}&rtn=${f.ret ? 1 : 0}` },
     { id: 'googleflights', name: 'Google Flights', kind: 'link', url: f => `https://www.google.com/travel/flights?q=${q(`Flights from ${f.from} to ${f.to} on ${f.dep}${f.ret ? ' returning ' + f.ret : ''} ${f.adults} adults`)}` },
     { id: 'makemytrip', name: 'MakeMyTrip', kind: 'link', url: f => `https://www.makemytrip.com/flight/search?itinerary=${f.from}-${f.to}-${ddmmyyyy(f.dep)}${f.ret ? `_${f.to}-${f.from}-${ddmmyyyy(f.ret)}` : ''}&tripType=${f.ret ? 'R' : 'O'}&paxType=A-${f.adults}_C-0_I-0&intl=false&cabinClass=E` },
+    { id: 'ixigo', name: 'ixigo', kind: 'link', url: f => `https://www.ixigo.com/search/result/flight?from=${f.from}&to=${f.to}&date=${ddmmyyyy(f.dep).replace(/\//g, '')}${f.ret ? `&returnDate=${ddmmyyyy(f.ret).replace(/\//g, '')}` : ''}&adults=${f.adults}&children=0&infants=0&class=e` },
+    { id: 'cleartrip', name: 'Cleartrip', kind: 'link', url: f => `https://www.cleartrip.com/flights/results?adults=${f.adults}&childs=0&infants=0&class=Economy&depart_date=${ddmmyyyy(f.dep)}${f.ret ? `&return_date=${ddmmyyyy(f.ret)}` : ''}&from=${f.from}&to=${f.to}&intl=n` },
     { id: 'travelpayouts', name: 'Cheapest fares (Aviasales data)', kind: 'live', needs: 'travelpayouts' }
   ],
   stays: [
@@ -47,6 +50,7 @@ export const PROVIDERS = {
   ],
   trains: [
     { id: 'irctc', name: 'IRCTC', kind: 'link', url: () => 'https://www.irctc.co.in/nget/train-search' },
+    { id: 'redbus', name: 'redBus (buses)', kind: 'link', url: t => `https://www.redbus.in/bus-tickets/${slug(t.from)}-to-${slug(t.to)}` },
     { id: 'timetable', name: 'Timetable search', kind: 'link', url: t => `https://www.google.com/search?q=${q(`trains from ${t.from} to ${t.to}`)}` }
   ],
   maps: [
@@ -56,7 +60,7 @@ export const PROVIDERS = {
     { id: 'wikivoyage', name: 'Wikivoyage and Wikipedia', kind: 'live' }
   ],
   ai: [
-    { id: 'claude', name: 'Claude refines plans', kind: 'live', needs: 'claude' }
+    { id: 'claude', name: 'Claude refines plans', kind: 'live', needs: 'claude', site: true }
   ]
 };
 

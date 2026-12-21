@@ -190,17 +190,20 @@ function itinerary(el, trip, pack, r) {
     <div class="nightbar">${nightsBar}</div>
     <div class="row noprint" style="margin-top:14px">
       <a class="btn" href="#/map/${esc(trip.id)}?day=0">Trip map</a>
-      <a class="ghost" href="#/trip/${esc(trip.id)}/setup">Edit setup</a>
-      <button class="ghost" id="csv" type="button">Google My Maps file</button>
-      <button class="ghost" id="share" type="button">Copy share link</button>
-      <button class="ghost" id="print" type="button">Print</button>
-      <a class="ghost" href="#/stays?trip=${esc(trip.id)}">Find stays</a>
-      <a class="ghost" href="#/explore?trip=${esc(trip.id)}">Explore</a>
-      <a class="ghost" href="#/travel?trip=${esc(trip.id)}">Flights and trains</a>
-      <span id="ai-slot"></span>
       <a class="ghost" href="#/eat?trip=${esc(trip.id)}&day=0">Eat</a>
-      <a class="ghost" href="#/split?trip=${esc(trip.id)}">Split costs</a>
-      <button class="ghost" id="del" type="button">Delete</button>
+      <span id="ai-slot"></span>
+      <a class="ghost" href="#/trip/${esc(trip.id)}/setup">Edit setup</a>
+      <a class="ghost" href="#/stays?trip=${esc(trip.id)}">Stays</a>
+      <a class="ghost" href="#/travel?trip=${esc(trip.id)}">Flights and trains</a>
+      <details class="more"><summary class="ghost">More</summary><div class="menu">
+        <a href="#/pack/${esc(trip.id)}">Packing list</a>
+        <a href="#/explore?trip=${esc(trip.id)}">Explore the area</a>
+        <a href="#/split?trip=${esc(trip.id)}">Split costs</a>
+        <button id="csv" type="button">Google My Maps file</button>
+        <button id="share" type="button">Copy share link</button>
+        <button id="print" type="button">Print</button>
+        <button id="del" type="button">Delete trip</button>
+      </div></details>
     </div>
   </div></section>
 
@@ -368,7 +371,8 @@ function myMapsCsv(plan, pack) {
 async function setupClaude(trip, pack, prof, plan, rerender) {
   if (!(await aiOn())) return;
   const slot = document.getElementById('ai-slot'); if (!slot) return;
-  slot.innerHTML = `<button class="ghost" id="ai" type="button">${trip.ai ? 'Refine again with Claude' : 'Refine with Claude'}</button>`;
+  slot.innerHTML = `<a class="ghost" href="#ask" id="ask-jump">Ask Claude</a> <button class="ghost" id="ai" type="button">${trip.ai ? 'Refine again with Claude' : 'Refine with Claude'}</button>`;
+  $('#ask-jump').addEventListener('click', e => { e.preventDefault(); document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); });
   const run = async btn => {
     if (btn) { btn.disabled = true; btn.textContent = 'Asking Claude'; }
     try { await aiRefine(trip, pack, prof); rerender('Claude reviewed durations, best times and tips for your style'); }

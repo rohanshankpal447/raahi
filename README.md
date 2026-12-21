@@ -7,10 +7,15 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Live, not preloaded**: type any town, city or park on earth. Places, opening hours, photos and traveller picks are fetched live from OpenStreetMap, Wikivoyage and Wikipedia, plus Google ratings and reviews when you add a key.
 - **Planner**: day-by-day itinerary from that live data and your profile. Every choice has a **Why** chip that explains it.
 - **Explore**: Tripadvisor-style pages with top sights, hidden gems, things to do, food, a map and how to get there.
-- **Flights and trains**: nearest airports and stations found automatically, one search opened on your flight sites, recent fares inside the app with a Travelpayouts token, IRCTC booking windows, and a time, cost and daylight comparison of every mode.
+- **Flights, trains and buses**: nearest airports and stations found automatically, one search opened on your flight sites (Skyscanner, Google Flights, MakeMyTrip, ixigo, Cleartrip), redBus for buses, recent fares inside the app with a Travelpayouts token, IRCTC booking windows, and a time, cost and daylight comparison of every mode.
 - **Stays**: live list and map of hotels and guesthouses, sortable, with one tap to price each on Agoda, Booking.com, MakeMyTrip, Airbnb or Google Hotels.
 - **Connectors**: pick which sites Raahi uses, their order, your keys and your affiliate IDs.
 - **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. "Loved it" and "Not for me" adjust the next plan.
+- **Trip map**: numbered pins in visiting order, animated arrows sized by ride time and coloured by cost, Uber, Ola and Google directions for each leg, weather with sunrise and sunset, a Play button, and edits right on the map.
+- **Map my own itinerary**: paste any plan (notes, an agent's mail, a chat) and get the same map; Shortest route reorders a day without moving timed stops or meals; Ask Claude suggests stops to add or drop.
+- **Eat**: diet first (vegetarian, Jain, vegan, eggs fine) and allergies, restaurants near each day's stops or Near me now, filters, and Claude's picks; one tap makes a place lunch or dinner.
+- **Packing list**: built from each day's weather and the places on the plan, ticked off as you pack; Claude can tailor it.
+- **Take it with you**: add every stop to your calendar (.ics), copy the plan for WhatsApp, or send it to Google My Maps.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
 - **Long weekends**: holidays plus your own, with the fewest leave days to join them.
 - Works offline once opened, and installs to the home screen.
@@ -72,14 +77,14 @@ To give every visitor Google data without their own key, put a referrer-restrict
 
 ## 7. Claude for every visitor (site owner pays)
 
-Raahi asks Claude to tune each new plan, answer "Ask Claude about this trip", pick restaurants and read pasted itineraries. It runs in the Netlify function `netlify/functions/claude.mjs`, so the key never reaches a browser.
+Raahi asks Claude to tune each new plan, answer "Ask Claude about this trip" (planned or pasted), pick restaurants, tailor packing lists and read pasted itineraries. It runs in the Netlify function `netlify/functions/claude.mjs`, so the key never reaches a browser.
 
 1. In the Anthropic Console (console.anthropic.com), create an API key and set a **monthly spend limit** under Billing. That limit is the hard cap.
 2. In Netlify: **Site configuration > Environment variables**, add `ANTHROPIC_API_KEY` with that key (scope: Functions).
-3. Optional variables: `CLAUDE_MODEL` (default `claude-haiku-5-5`), `CLAUDE_DAILY_LIMIT` (default 400 requests a day), `CLAUDE_PER_DEVICE_HOUR` (default 20), `CLAUDE_ALLOWED_HOSTS` (default `raahi-sai7.netlify.app`; deploy previews of it are allowed too).
+3. Optional variables: `CLAUDE_MODEL` (default `claude-haiku-5-5`), `CLAUDE_DAILY_LIMIT` (default 400 requests a day for the whole site), `CLAUDE_DAILY_USD` (default 1, a site-wide dollar cap a day, counted in Netlify Blobs), `CLAUDE_PER_DEVICE_HOUR` (default 20), `CLAUDE_ALLOWED_HOSTS` (default `raahi-sai7.netlify.app`; deploy previews of it are allowed too).
 4. Redeploy. Without the key, the site works as before and the Claude buttons stay hidden.
 
-Rough cost per answer with Claude Haiku 5.5: about $0.001 to $0.003. The function also caps input and output size, caches repeated questions for six hours, and only answers pages of this site.
+Rough cost per answer with Claude Haiku 5.5: about $0.001 to $0.003, never more than about $0.0025 because output is capped at 4,000 tokens. With the defaults the site stops at $1 or 400 answers a day, whichever comes first, so at most about $30 a month. The function also caps input and output size, caches repeated questions for six hours, and only answers pages of this site.
 
 ## Project layout
 
@@ -98,6 +103,8 @@ netlify/functions/      Partner API relay (Travelpayouts, Viator) and the Claude
 netlify/lib/            Claude task rules and spend guards (tested offline)
 js/tripgeo.js           Trip map legs (mode, time, cost) and restaurant meals in the plan
 js/custom.js            Reads a pasted itinerary into days and stops
+js/pack.js              Packing list from weather and places
+js/ics.js               Calendar file for a trip
 data/holidays-2027.json Gazetted holidays
 tests/                  Unit and live-data tests with mocked APIs
 docs/                   Roadmap and live data notes

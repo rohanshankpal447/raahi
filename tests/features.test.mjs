@@ -130,3 +130,76 @@ test('each leg links to directions in the right mode and to a ride app', () => {
   const walk = G.legLinks(a, baori, G.legInfo(a, baori));
   assert.match(walk.directions, /travelmode=walking/); assert.equal(walk.uber, undefined);
 });
+
+test('Claude function: a site-wide daily cap in requests and dollars', async () => {
+  let now = Date.parse('2027-01-10T10:00:00Z');
+  const b = new K.DayBudget({ store: K.memoryStore(), perDay: 3, usdPerDay: 0.005, now: () => now });
+  assert.equal(await b.take(), null); await b.spend(0.002);
+  assert.equal(await b.take(), null); await b.spend(0.004);
+  assert.match(await b.take(), /allowance for today/);
+  now += 864e5;
+  assert.equal(await b.take(), null);
+  const c = new K.DayBudget({ store: K.memoryStore(), perDay: 2, usdPerDay: 5, now: () => now });
+  await c.take(); await c.take(); assert.match(await c.take(), /allowance/);
+});
+
+const I = await import('../js/ics.js');
+const P = await import('../js/pack.js');
+const CN = await import('../js/connectors.js');
+
+test('calendar file: one timed event per stop, stays left out, text escaped', () => {
+  const ics = I.tripIcs('Raj, trip', [{ date: '2027-01-20', stops: [{ name: 'Your stay', kind: 'stay', at: null }, { name: 'Amber Fort, Jaipur', at: 540, lat: 26.98, lng: 75.85 }, { name: 'Lunch', at: 780, kind: 'meal', lat: 26.9, lng: 75.8 }] }], new Date('2026-12-21T00:00:00Z'));
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 2);
+  assert.match(ics, /DTSTART:20270120T090000\r\n/); assert.match(ics, /SUMMARY:Amber Fort\\, Jaipur/);
+  assert.match(ics, /DTSTART:20270120T130000\r\nDTEND:20270120T140000/);
+  assert.ok(ics.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75));
+});
+
+test('packing list follows weather and places', () => {
+  const l = P.packList({ days: [{ max: 24, min: 6, rain: 60, rainMode: 'pct', stops: ['Birla Mandir', 'Ranthambore safari'] }], prof: { diet: 'jain' } });
+  const all = l.groups.flatMap(g => g.items.map(i => i.item)).join(' | ');
+  assert.match(all, /jacket/i); assert.match(all, /umbrella/i); assert.match(all, /Scarf/); assert.match(all, /Neutral/); assert.match(all, /dry snacks/);
+  const hot = P.packList({ days: [{ max: 38, min: 26, stops: ['Beach'] }] });
+  assert.doesNotMatch(hot.groups.flatMap(g => g.items.map(i => i.item)).join(' '), /jacket/i);
+});
+
+test('Claude packing task checks its input and cleans dashes', () => {
+  assert.throws(() => K.TASKS.pack.build({ days: [] }), /No days/);
+  const b = K.TASKS.pack.build({ days: [{ date: '2027-01-20', town: 'Jaipur', max: 24, min: 8, stops: ['Amber Fort'] }], profile: { pace: 'light' } });
+  assert.match(b.text, /Amber Fort/);
+  const out = K.TASKS.pack.clean({ groups: [{ name: 'Clothes', items: [{ item: 'Fleece \u2014 light', why: 'Cold mornings' }, { item: '', why: 'x' }] }], tip: 'Layers' });
+  assert.equal(out.groups[0].items.length, 1); assert.doesNotMatch(out.groups[0].items[0].item, /\u2014/);
+});
+
+test('bus and ride connectors build working links', () => {
+  const rb = CN.PROVIDERS.trains.find(p => p.id === 'redbus');
+  assert.equal(rb.url({ from: 'Jaipur Junction', to: 'Udaipur City' }), 'https://www.redbus.in/bus-tickets/jaipur-to-udaipur');
+  const ix = CN.PROVIDERS.flights.find(p => p.id === 'ixigo');
+  assert.match(ix.url({ from: 'BOM', to: 'JAI', dep: '2027-01-20', adults: 2 }), /from=BOM&to=JAI&date=20012027&adults=2/);
+  const a = { lat: 25.44, lng: 75.64, name: 'Fort' }, b = { lat: 25.3, lng: 75.6, name: 'Falls' };
+  assert.match(G.legLinks(a, b, G.legInfo(a, b)).ola, /drop_name=Falls/);
+  assert.equal(G.legLinks(a, b, G.legInfo(a, b), { india: false }).ola, undefined);
+});
+
+test('shortest order keeps timed stops and meals in place and cuts distance', () => {
+  const mk = (name, lat, lng, extra = {}) => ({ id: name, name, lat, lng, time: null, kind: 'place', ...extra });
+  const trip = { custom: { days: [{ stops: [mk('Hotel', 26.90, 75.80), mk('Far', 26.99, 75.85), mk('Near', 26.91, 75.80), mk('Mid', 26.95, 75.82), mk('Lunch', 26.92, 75.81, { kind: 'meal' }), mk('Late', 26.80, 75.70), mk('Next', 26.89, 75.79)] }] } };
+  const r = C.bestOrder(trip, 0);
+  const names = trip.custom.days[0].stops.map(s => s.name);
+  assert.deepEqual(names.slice(0, 4), ['Hotel', 'Near', 'Mid', 'Far']);
+  assert.equal(names[4], 'Lunch'); assert.ok(r.after < r.before);
+});
+
+test('Claude on a pasted itinerary only adds to real days and drops real stops', () => {
+  const b = K.TASKS.mapask.build({ question: 'Is day 1 too packed?', days: [{ town: 'Jaipur', stops: [{ id: 'a1', name: 'Amber Fort' }] }, { town: 'Udaipur', stops: [] }] });
+  const out = K.TASKS.mapask.clean({ answer: 'Fine \u2014 mostly', add: [{ day: 2, name: 'Sajjangarh', why: 'Sunset' }, { day: 5, name: 'Nowhere', why: 'x' }], remove: ['a1', 'zz'] }, b.known);
+  assert.deepEqual(out.add.map(a => a.day), [2]); assert.deepEqual(out.remove, ['a1']); assert.doesNotMatch(out.answer, /\u2014/);
+});
+
+test('trip budget adds stays, food, rides and tickets', async () => {
+  const B = await import('../js/budget.js');
+  const days = [{ stops: [{ kind: 'place' }, { kind: 'meal', eat: true }], legs: [{ cost: 100 }] }, { stops: [{ kind: 'place' }], legs: [{ cost: 50 }] }];
+  const r = B.tripBudget({ days, travellers: 3, band: 'mid' });
+  assert.equal(r.nights, 1); assert.equal(r.rooms, 2);
+  assert.equal(r.total, 2 * 4500 + 2 * 3 * 1200 + 150 + 2 * 3 * 150);
+});
