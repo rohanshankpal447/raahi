@@ -70,8 +70,10 @@ export function named(lat, lng, names, radius = 30000) {
   return overpass(`[out:json][timeout:25];(${parts.join('')});out tags center 300;`);
 }
 
-// ATMs, pharmacies, hospitals, fuel, toilets and police near a point. Many have no name, so none is required.
-export function essentials(lat, lng, radius = 3000, limit = 400) {
-  const a = `(around:${radius},${lat},${lng})`;
-  return overpass(`[out:json][timeout:25];(nwr["amenity"~"^(atm|pharmacy|hospital|clinic|doctors|fuel|toilets|police)$"]${a};nwr["amenity"="bank"]["atm"="yes"]${a};);out tags center ${limit};`, false);
+// ATMs, pharmacies, hospitals, fuel, toilets and police within a short walk or ride of each point.
+// Many have no name, so none is required. One small circle per stop keeps the query light.
+export function essentials(points, radius = 2000, limit = 500) {
+  const pts = points.slice(0, 12).map(p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}`);
+  const parts = pts.map(p => `nwr["amenity"~"^(atm|pharmacy|hospital|clinic|fuel|toilets|police)$"](around:${radius},${p});`).join('');
+  return overpass(`[out:json][timeout:25];(${parts});out tags center ${limit};`, false);
 }

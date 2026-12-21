@@ -408,11 +408,9 @@ async function showEssentials(cur, M, btn) {
   if (essLayer) { map.removeLayer(essLayer); essLayer = null; btn.textContent = 'ATMs, pharmacies, hospitals'; if (box) box.innerHTML = ''; return; }
   const stops = cur.stops.filter(s => s.kind !== 'travel' && s.lat != null);
   if (!stops.length) return;
-  const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
-  const spread = Math.max(...stops.map(s => kmBetween(s, c)));
   btn.disabled = true; btn.textContent = 'Finding essentials';
   try {
-    const els = await osmEssentials(c.lat, c.lng, Math.round(Math.min(12, spread + 2) * 1000));
+    const els = await osmEssentials(stops, 2000);
     const near = nearestEssentials(els, stops);
     essLayer = L.layerGroup().addTo(map);
     const dir = r => `https://www.google.com/maps/dir/?api=1&destination=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`;
