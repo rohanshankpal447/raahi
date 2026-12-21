@@ -1,6 +1,6 @@
 // Rule-based itinerary engine. Every placement carries the reasons it was made,
 // so the UI can show a "Why" chip next to each choice.
-import { addDays, diffDays, weekday, toMin, toHM, parseYmd, WD } from './ui.js';
+import { addDays, diffDays, weekday, toMin, toHM, parseYmd, WD, fmtDay } from './ui.js';
 
 const PACE = {
   light: { start: '08:30', end: '19:30', cap: 300, travelStart: '08:30', label: 'light' },
@@ -94,6 +94,8 @@ export function buildPlan(pack, trip, prof) {
   const done = {};               // place id -> times scheduled
   const lastFail = {};           // place id -> reason it did not fit
   const visited = (prof.visited || []).map(s => s.toLowerCase());
+  const pins = trip.pins || {};
+  const skips = new Set(trip.skip || []);
   const days = [];
 
   const month = parseYmd(trip.start.date).getMonth() + 1;
@@ -104,6 +106,7 @@ export function buildPlan(pack, trip, prof) {
     const m = parseYmd(date).getMonth() + 1;
     if (p.closedMonths?.includes(m)) return `Closed in ${['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m]}`;
     if (p.seasonMonths && !p.seasonMonths.includes(m)) return 'Out of season (worth it only in ' + p.seasonMonths.map(x => ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x]).join(', ') + ')';
+    if (skips.has(p.id)) return 'You removed this from the trip';
     if (p.closed?.includes(weekday(date))) return `Closed on ${WD[weekday(date)]}`;
     if (visited.some(v => p.name.toLowerCase().includes(v) || v === p.town)) return 'You have been here before';
     if (prof.feedback?.[p.id] === 'skip') return 'You marked this "not for me" earlier';
@@ -159,21 +162,27 @@ export function buildPlan(pack, trip, prof) {
     const all = pack.places.filter(p => p.town === town && !p.onRoute && remaining(p))
       .map(p => ({ p, sc: score(p, prof) })).sort((a, b) => b.sc - a.sc);
     // Pass 1 books time-critical stops (fixed slots, sunrise, sunset) so flexible ones flow around them.
-    const cands = [...all.filter(x => timed(x.p) && (x.p.prio >= 2 || (x.p.gem && prof.gems))), ...all.filter(x => !(timed(x.p) && (x.p.prio >= 2 || (x.p.gem && prof.gems))))];
+    const pinnedHere = x => pins[x.p.id] === dayCtx.date;
+    const pinnedElse = x => pins[x.p.id] && pins[x.p.id] !== dayCtx.date;
+    const key = x => timed(x.p) && (x.p.prio >= 2 || (x.p.gem && prof.gems));
+    const rest = all.filter(x => !pinnedHere(x) && !pinnedElse(x));
+    // Your own additions first, then time-critical stops, then everything else by score.
+    const cands = [...all.filter(pinnedHere), ...rest.filter(key), ...rest.filter(x => !key(x))];
     for (const { p } of cands) {
       if (!remaining(p)) continue;
-      if (opts.morningOnly && !(p.slots || p.slotsByMonth || ['sunrise', 'morning'].includes(p.best) || p.prio >= 3)) continue;
-      if (opts.morningOnly && p.prio < 2 && !(p.gem && prof.gems && p.best === 'sunrise')) continue;
+      const mine = pins[p.id] === dayCtx.date;
+      if (!mine && opts.morningOnly && !(p.slots || p.slotsByMonth || ['sunrise', 'morning'].includes(p.best) || p.prio >= 3)) continue;
+      if (!mine && opts.morningOnly && p.prio < 2 && !(p.gem && prof.gems && p.best === 'sunrise')) continue;
       const bad = usable(p, dayCtx.date);
       if (bad) { lastFail[p.id] = bad; continue; }
       const isMeal = p.kind === 'meal' || p.kind === 'show';
-      if (!isMeal && dayCtx.used + p.dur * 60 > pace.cap && p.prio < 3) { lastFail[p.id] = `Your ${pace.label} pace caps the day at about ${pace.cap / 60} h of sights`; continue; }
+      if (!mine && !isMeal && dayCtx.used + p.dur * 60 > pace.cap && p.prio < 3) { lastFail[p.id] = `Your ${pace.label} pace caps the day at about ${pace.cap / 60} h of sights`; continue; }
       const r = place(dayCtx, p, ws, we);
       if (!r) continue;
       if (!isMeal) dayCtx.used += r.e - r.s;
       done[p.id] = (done[p.id] || 0) + 1;
-      const why = [interestReason(p, prof), p.prio === 3 ? `Must-see in ${nameOf(pack, town)}` : '', p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', ...r.why, p.why].filter(Boolean);
-      dayCtx.items.push({ s: r.s, e: r.e, kind: p.kind === 'safari' ? 'safari' : p.kind === 'meal' ? 'meal' : 'place', title: p.name, place: p, why });
+      const why = [mine ? 'You added this to this day' : '', interestReason(p, prof), p.prio === 3 ? `Must-see in ${nameOf(pack, town)}` : '', p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', ...r.why, p.why].filter(Boolean);
+      dayCtx.items.push({ s: r.s, e: r.e, kind: p.kind === 'safari' ? 'safari' : p.kind === 'meal' ? 'meal' : 'place', title: p.name, place: p, why, pinned: mine });
     }
   }
 
@@ -271,10 +280,12 @@ export function buildPlan(pack, trip, prof) {
   }
 
   const chosen = new Set([...nights, trip.start.town, trip.end.town]);
-  const leftovers = pack.places.filter(p => chosen.has(p.town) && !done[p.id] && (p.prio >= 2 || (p.gem && prof.gems)))
+  Object.entries(pins).forEach(([id, d]) => { if (!done[id]) lastFail[id] = `You added this to ${fmtDay(d)}, but it did not fit that day: ${lastFail[id] || 'you are not in that town then'}`; });
+  const removed = pack.places.filter(p => skips.has(p.id));
+  const leftovers = pack.places.filter(p => chosen.has(p.town) && !done[p.id] && !skips.has(p.id) && (p.prio >= 2 || (p.gem && prof.gems) || pins[p.id]))
     .filter(p => !days.some(d => d.gapIdeas.some(g => g.id === p.id)))
     .map(p => ({ place: p, why: lastFail[p.id] || usable(p, trip.start.date) || 'Lower priority for your interests than what was planned' }));
-  return { days, leftovers };
+  return { days, leftovers, removed };
 }
 
 export const PACES = PACE;

@@ -24,6 +24,7 @@ export async function render(el, r) {
       <label>Pace<select id="s-pace">${['light', 'medium', 'intense'].map(p => `<option ${p === prof.pace ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
       <div class="go"><button class="btn" type="submit">Plan trip</button></div>
     </form>
+    <p class="small" style="margin-top:12px"><button class="ghost" id="sample" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">See a sample: Bundi wedding with Ranthambore and Chittorgarh</button></p>
   </div></section>
 
   ${trips.length ? `<section class="band"><div class="wrap">
@@ -46,6 +47,18 @@ export async function render(el, r) {
     <div><h3>Split costs</h3><p class="mute">Track who paid what on a trip and settle up through UPI.</p><a class="ghost" href="#/split">Open splitter</a></div>
   </div></section>`;
 
+  $('#sample').addEventListener('click', () => {
+    const trip = {
+      id: S.uid(), packId: 'hadoti', title: 'Bundi wedding (sample)', created: Date.now(),
+      start: { date: '2027-02-20', time: '09:20', town: 'swm', label: 'Sawai Madhopur Jn by 12955' },
+      end: { date: '2027-02-24', time: '22:10', town: 'kota', label: 'Kota Jn by 12954' },
+      towns: ['swm', 'bundi', 'cor'], nights: ['swm', 'bundi', 'cor', 'bundi'],
+      routeNotes: ['Ranthambore first because the overnight train lands there.', 'Chittorgarh gets a night for the 7 PM light and sound show.', 'The wedding fixes Tuesday night in Bundi.'],
+      events: [{ id: S.uid(), title: 'Wedding', town: 'bundi', startDate: '2027-02-23', startTime: '17:00', endDate: '2027-02-24', endTime: '19:00', prepHrs: 2 }],
+      outDate: '2027-02-19', retDate: '2027-02-24', travellers: 2, pace: 'medium', profileIds: [prof.id]
+    };
+    S.saveTrip(trip); go(`#/trip/${trip.id}`);
+  });
   el.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { $('#s-pack').value = b.dataset.pick; $('#s-start').focus(); }));
   $('#sf').addEventListener('submit', async e => {
     e.preventDefault();

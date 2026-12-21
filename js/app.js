@@ -39,7 +39,7 @@ async function render() {
     const mod = await loader();
     main.innerHTML = '';
     await mod.render(main, r);
-    main.focus({ preventScroll: true });
+    $('#view').focus({ preventScroll: true });
     if (!r.query.keepScroll) scrollTo(0, 0);
   } catch (e) {
     console.error(e);

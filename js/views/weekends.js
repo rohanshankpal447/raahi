@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, addDays, weekday, fmtDay, loadJSON, today, toast, whyChip } from '../ui.js';
+import { esc, $, addDays, weekday, fmtDay, loadJSON, today, toast, whyChip, fresh } from '../ui.js';
 
 // For each holiday, find the longest run of days off for 0, 1, 2 or 3 days of leave.
 export function longWeekends(holidays, maxLeave = 2) {
@@ -30,6 +30,7 @@ export function longWeekends(holidays, maxLeave = 2) {
 }
 
 export async function render(el) {
+  el = fresh(el);
   const data = await loadJSON('data/holidays-2027.json');
   const extra = S.holidaysExtra();
   const all = [...data.list, ...extra].sort((a, b) => a.date.localeCompare(b.date));

@@ -22,6 +22,9 @@ Token figures are estimates for planning, not quotes.
 - [x] Long weekends 2027 with custom holidays
 - [x] Google My Maps CSV export, day route links
 - [x] Destination import through a Claude prompt
+- [x] Edit a plan: remove a stop, add a leftover to a chosen day, undo
+- [x] Weather per night's town (Open-Meteo forecast, or the same dates last year) and a per-person cost estimate
+- [x] Unit tests and a GitHub Actions check on every push
 - [ ] More packs: Hampi, Spiti, Meghalaya, Kutch, Coorg
 
 ## Phase 2, live data
@@ -30,6 +33,8 @@ Token figures are estimates for planning, not quotes.
 - **Trains:** IRCTC has no open API; keep deep links and the booking-window calculator.
 - **Google ratings inside Raahi:** Google Places API with your own key and billing account. Google's terms require attribution and limit caching, so ratings must be fetched live, not stored in packs.
 - **Coupons and bank offers:** most sites show them only at checkout; a curated, dated offers list per site is the honest version.
+
+- **Weather:** Open-Meteo is free for non-commercial use. If Raahi earns money, switch to their paid plan with an API key.
 
 ## Phase 3, sharing
 - Supabase (free tier) for sign-in, shared trips, shared expense groups that update live, and profile sync.

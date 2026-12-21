@@ -1,5 +1,6 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toast, whyChip, download, csvRow, enc, dec, copy } from '../ui.js';
+import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh } from '../ui.js';
+import { tripWeather } from '../weather.js';
 import { getPack } from '../packs.js';
 import { suggestRoute, buildPlan, legBetween, PACES } from '../engine.js';
 import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
@@ -143,6 +144,7 @@ function setup(el, trip, pack) {
 
 /* ---------- itinerary ---------- */
 function itinerary(el, trip, pack, r) {
+  el = fresh(el);
   const prof = travellerProfile(trip);
   const plan = buildPlan(pack, trip, prof);
   const nightsBar = trip.nights.map((n, i) => {
@@ -176,16 +178,34 @@ function itinerary(el, trip, pack, r) {
     <div class="grid" style="gap:8px">${alarms.map(a => `<div class="settle"><span><b>${esc(a.what)}</b><br><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip acc">Open now</span>' : `<span class="chip">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}${a.url ? `<a class="ghost sm" href="${esc(a.url)}" target="_blank" rel="noopener">Open</a>` : ''}</span></div>`).join('')}</div>
   </div></div></section>` : ''}
 
+  <section class="band" style="padding-bottom:0"><div class="wrap grid g2">
+    <div class="card" id="wx"><h3>Weather</h3><p class="small mute">Loading weather for your towns and dates.</p></div>
+    ${costCard(trip, pack, plan, prof)}
+  </div></section>
+
   <section class="band"><div class="wrap">
     <div class="daytabs noprint">${dayLinks}</div>
     ${plan.days.map((d, i) => dayCard(d, i, pack, prof, trip)).join('')}
-    ${plan.leftovers.length ? `<div class="left"><h3>Did not make the cut</h3><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}</li>`).join('')}</ul>
-    <p class="small mute">Change pace, add a night or untick a town in setup to bring these in.</p></div>` : ''}
+    ${plan.leftovers.length ? `<div class="left"><h3>Did not make the cut</h3><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}
+      <label class="noprint"><span class="sr">Add ${esc(l.place.name)} to a day</span><select data-pin="${esc(l.place.id)}" style="width:auto;min-height:34px;padding:2px 8px;font-size:14px;margin-left:6px"><option value="">Add to a day</option>${plan.days.map((d, i) => `<option value="${esc(d.date)}">Day ${i + 1}, ${esc(fmtDay(d.date))}, ${esc(townName(pack, d.to))}</option>`).join('')}</select></label></li>`).join('')}</ul>
+    <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></div>` : ''}
+    ${plan.removed?.length ? `<p class="small mute noprint" style="margin-top:12px">Removed from this trip: ${plan.removed.map(p => `${esc(p.name)} <button class="ghost sm" data-restore="${esc(p.id)}" type="button">Restore</button>`).join(' ')}</p>` : ''}
     ${pack.tips?.length ? `<div class="card" style="margin-top:18px"><h3>Good to know</h3><ul class="clean">${pack.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="small mute">Pack updated ${esc(pack.updated || '')}. Sources: ${esc((pack.sources || []).join('; '))}</p></div>` : ''}
   </div></section>`;
 
   $$('.daytabs button', el).forEach(b => b.addEventListener('click', () => document.getElementById('day' + b.dataset.day)?.scrollIntoView({ behavior: 'smooth' })));
+  const rerender = msg => { S.saveTrip(trip); if (msg) toast(msg); render(el, { ...r, query: { keepScroll: 1 } }); };
+  el.addEventListener('change', e => {
+    const s = e.target.closest('select[data-pin]'); if (!s || !s.value) return;
+    trip.pins = { ...(trip.pins || {}), [s.dataset.pin]: s.value }; rerender(`Added to ${fmtDay(s.value)}`);
+  });
   el.addEventListener('click', e => {
+    const sk = e.target.closest('[data-skip]');
+    if (sk) { trip.skip = [...new Set([...(trip.skip || []), sk.dataset.skip])]; if (trip.pins) delete trip.pins[sk.dataset.skip]; rerender('Removed from this trip'); return; }
+    const up = e.target.closest('[data-unpin]');
+    if (up) { delete trip.pins[up.dataset.unpin]; rerender('Back to the automatic plan'); return; }
+    const rs = e.target.closest('[data-restore]');
+    if (rs) { trip.skip = (trip.skip || []).filter(x => x !== rs.dataset.restore); rerender('Restored'); return; }
     const b = e.target.closest('[data-fb]'); if (!b) return;
     const place = pack.places.find(p => p.id === b.dataset.id); if (!place) return;
     const me = S.active();
@@ -197,6 +217,48 @@ function itinerary(el, trip, pack, r) {
   $('#share').addEventListener('click', () => { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); });
   $('#print').addEventListener('click', () => print());
   $('#del').addEventListener('click', () => { if (confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); } });
+  loadWeather(trip, pack, plan);
+}
+
+async function loadWeather(trip, pack, plan) {
+  const box = $('#wx'); if (!box) return;
+  const points = plan.days.map(d => { const t = pack.towns.find(x => x.id === d.to) || pack.towns[0]; return { date: d.date, town: t.name, lat: t.lat, lng: t.lng }; });
+  try {
+    const w = await tripWeather(points);
+    if (!$('#wx')) return;
+    box.innerHTML = `<h3>Weather ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for each night\'s town.' : 'Your dates are more than 16 days away, so this shows the same dates last year from the Open-Meteo archive. It is history, not a forecast.'])}</h3>
+      <p class="small mute">${w.mode === 'forecast' ? 'Forecast' : 'Same dates last year, for a feel of the season'}</p>
+      <div class="scroll"><table><thead><tr><th>Day</th><th>Town</th><th class="num">Low</th><th class="num">High</th><th class="num">${w.mode === 'forecast' ? 'Rain chance' : 'Rain'}</th></tr></thead><tbody>
+      ${w.rows.map(x => `<tr><td>${esc(fmtDay(x.date))}</td><td>${esc(x.town)}</td><td class="num">${Math.round(x.min)}°</td><td class="num">${Math.round(x.max)}°</td><td class="num">${x.rain == null ? '' : w.mode === 'forecast' ? Math.round(x.rain) + '%' : (+x.rain).toFixed(1) + ' mm'}</td></tr>`).join('')}</tbody></table></div>
+      ${w.rows.some(x => x.min < 12) ? '<p class="small">Cold mornings: pack a fleece for early starts and open vehicles.</p>' : ''}`;
+  } catch (e) {
+    box.innerHTML = '<h3>Weather</h3><p class="small mute">Weather could not be loaded right now. Try again later.</p>';
+  }
+}
+
+function costCard(trip, pack, plan, prof) {
+  const c = pack.costs || { cabDay: 3200, suvDay: 4400, foodDay: 1000, entriesDay: 250 };
+  const n = Math.max(1, trip.travellers || 1);
+  const band = { budget: 'budget', mid: 'mid', premium: 'upper' }[prof.budget] || 'mid';
+  const [lo, hi] = pack.bands?.[band] || [3000, 6000];
+  const hosted = trip.nights.filter((x, i) => { const d = addDays(trip.start.date, i); return (trip.events || []).some(e => d >= e.startDate && d < e.endDate); }).length;
+  const paidNights = trip.nights.length - (trip.hostsCoverEvent === false ? 0 : hosted);
+  const days = plan.days.length;
+  const fees = plan.days.flatMap(d => d.items).filter(x => x.place?.fee).reduce((s, x) => s + x.place.fee, 0);
+  const lines = [
+    ['Stays', paidNights * Math.ceil(n / 2) * ((lo + hi) / 2) / n, `${paidNights} paid night${paidNights === 1 ? '' : 's'}, ${band} band, 2 a room${hosted ? '; event nights assumed covered by hosts' : ''}`],
+    ['Cab with driver', days * (n > 4 ? c.suvDay : c.cabDay) / n, `${days} days, ${n > 4 ? 'SUV' : 'sedan'}, split ${n} ways`],
+    ['Permits and shows', fees, 'Fees listed in the pack for planned stops'],
+    ['Other entries', days * c.entriesDay, 'Monument tickets and guides, rough'],
+    ['Food', days * c.foodDay, `${days} days`]
+  ];
+  const best = pack.compare?.rows?.find(x => x.best);
+  if (best && (prof.home || '').toLowerCase() === (pack.compare.from || '').toLowerCase()) lines.push(['Getting there and back', best.cost, `${best.mode}, typical`]);
+  const total = lines.reduce((s, l) => s + l[1], 0), mx = Math.max(...lines.map(l => l[1]), 1);
+  return `<div class="card"><h3>Cost per person ${whyChip([c.note || 'Estimates for planning, not quotes.', 'Change travellers, budget or pace to see this move.'])}</h3>
+    <p style="margin:0"><b style="font-size:28px">${inr(total)}</b> <span class="mute">each, ${inr(total * n)} for ${n}</span></p>
+    <div class="grid" style="gap:6px;margin-top:8px">${lines.map(([l, v, note]) => `<div class="mb" title="${esc(note)}"><span>${esc(l)}</span><div class="bar"><i style="width:${Math.max(2, v / mx * 100)}%"></i></div><span>${inr(v)}</span></div>`).join('')}</div>
+    <p class="small mute">Estimate only. Log real spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p></div>`;
 }
 
 function dayCard(d, i, pack, prof, trip) {
@@ -213,6 +275,7 @@ function dayCard(d, i, pack, prof, trip) {
 }
 
 function item(it, prof) {
+  const pin = it.pinned ? `<span class="chip acc">Added by you</span> <button class="ghost sm noprint" data-unpin="${esc(it.place.id)}" type="button">Undo</button>` : '';
   const p = it.place;
   const end = it.e >= 1440 ? 'late' : toHM(it.e);
   const time = it.s === it.e ? toHM(it.s) : `${toHM(it.s)}<br><span class="small mute">to ${end}</span>`;
@@ -224,9 +287,9 @@ function item(it, prof) {
   const fb = p ? prof.feedback?.[p.id] : null;
   return `<li><time>${time}</time><div>
     <span class="it-k k-${esc(it.kind)}"></span><span class="it-t">${p ? `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title)}</span>${whyChip(it.why)}
-    ${chips ? `<div class="row" style="gap:6px;margin-top:4px">${chips}</div>` : ''}
+    ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}
-    ${p ? `<div class="fb noprint"><button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button></div>` : ''}
+    ${p ? `<div class="fb noprint"><button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div>` : ''}
   </div></li>`;
 }
 

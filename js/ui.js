@@ -2,6 +2,8 @@
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (sel, root = document) => root.querySelector(sel);
+// Swap a container for an empty copy so delegated listeners never pile up across re-renders.
+export function fresh(el) { const n = el.cloneNode(false); el.replaceWith(n); return n; }
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 export const inr = v => '₹' + Math.round(v).toLocaleString('en-IN');

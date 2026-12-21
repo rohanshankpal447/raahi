@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, toast, copy } from '../ui.js';
+import { esc, $, toast, copy, fresh } from '../ui.js';
 import { validatePack } from '../packs.js';
 
 export const packPrompt = (dest, notes) => `Build a Raahi destination pack as one JSON object for: ${dest}.
@@ -20,6 +20,7 @@ Format (keys and meaning):
 Rules: include 15 to 30 places and at least 4 hidden gems; never invent hotels, trains or fees you cannot verify; mark estimates in tips; no en or em dashes. Reply with the JSON only.`;
 
 export async function render(el, r) {
+  el = fresh(el);
   el.innerHTML = `
   <section class="band zone"><div class="wrap"><h1>How Raahi works</h1>
     <p>Raahi is a free, static web app: everything runs in your browser and your data stays on your device. It installs as an app from the browser menu.</p></div></section>

@@ -1,37 +1,10 @@
 import * as S from '../store.js';
-import { esc, $, $$, inr, today, toast, copy, enc, dec, download, whyChip } from '../ui.js';
+import { esc, $, $$, inr, today, toast, copy, enc, dec, download, whyChip, fresh } from '../ui.js';
 import { upi } from '../links.js';
 import { go } from '../app.js';
+import { balances, settleUp, round2 } from '../money.js';
 
 const CATS = ['Travel', 'Stay', 'Food', 'Tickets', 'Safari', 'Shopping', 'Other'];
-const round2 = n => Math.round(n * 100) / 100;
-
-export function balances(g) {
-  const net = Object.fromEntries(g.members.map(m => [m.id, 0]));
-  g.expenses.forEach(x => {
-    net[x.paidBy] = (net[x.paidBy] || 0) + x.amount;
-    const owed = x.mode === 'exact' ? x.shares : Object.fromEntries(x.among.map(id => [id, x.amount / x.among.length]));
-    Object.entries(owed).forEach(([id, v]) => net[id] = (net[id] || 0) - v);
-  });
-  (g.settlements || []).forEach(s => { net[s.from] += s.amount; net[s.to] -= s.amount; });
-  Object.keys(net).forEach(k => net[k] = round2(net[k]));
-  return net;
-}
-
-// Fewest transfers: repeatedly match the biggest debtor with the biggest creditor.
-export function settleUp(net) {
-  const debt = Object.entries(net).filter(([, v]) => v < -0.5).map(([id, v]) => ({ id, v: -v })).sort((a, b) => b.v - a.v);
-  const cred = Object.entries(net).filter(([, v]) => v > 0.5).map(([id, v]) => ({ id, v })).sort((a, b) => b.v - a.v);
-  const out = [];
-  while (debt.length && cred.length) {
-    const d = debt[0], c = cred[0], amt = round2(Math.min(d.v, c.v));
-    out.push({ from: d.id, to: c.id, amount: amt });
-    d.v = round2(d.v - amt); c.v = round2(c.v - amt);
-    if (d.v < 0.5) debt.shift(); if (c.v < 0.5) cred.shift();
-    debt.sort((a, b) => b.v - a.v); cred.sort((a, b) => b.v - a.v);
-  }
-  return out;
-}
 
 export async function render(el, r) {
   if (r.id === 'import') {
@@ -67,6 +40,7 @@ function list(el, r) {
 }
 
 function group(el, g, r) {
+  el = fresh(el);
   const name = id => g.members.find(m => m.id === id)?.name || '?';
   const net = balances(g), plan = settleUp(net);
   const total = g.expenses.reduce((s, x) => s + x.amount, 0);
