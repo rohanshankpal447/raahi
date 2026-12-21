@@ -10,7 +10,9 @@ const routes = {
   split: () => import('./views/split.js'),
   weekends: () => import('./views/weekends.js'),
   profile: () => import('./views/profile.js'),
-  about: () => import('./views/about.js')
+  about: () => import('./views/about.js'),
+  explore: () => import('./views/explore.js'),
+  settings: () => import('./views/settings.js')
 };
 
 export function parseHash() {
@@ -33,7 +35,8 @@ async function render() {
   hidePop();
   const r = parseHash();
   const main = $('#view');
-  $$('nav.main a').forEach(a => a.classList.toggle('on', (a.dataset.r === 'home' ? '' : a.dataset.r) === r.route || (a.dataset.r === 'home' && r.route === 'trip')));
+  const cur = r.route === '' ? (r.query.tab === 'explore' ? 'explore' : 'home') : r.route === 'trip' ? 'home' : r.route;
+  $$('nav.main a').forEach(a => a.classList.toggle('on', a.dataset.r === cur));
   const loader = routes[r.route] || routes[''];
   try {
     const mod = await loader();

@@ -1,0 +1,50 @@
+// OpenStreetMap through the Overpass API: named sights and places to stay around a point.
+// Two public servers: if the first is busy, the second answers.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+
+async function overpass(ql) {
+  let j = null;
+  for (const url of OVERPASS) {
+    try {
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      if (r.ok) { j = await r.json(); break; }
+    } catch { /* try the next server */ }
+  }
+  if (!j) throw new Error('OpenStreetMap is busy, try again in a minute');
+  return (j.elements || []).map(e => ({ osm: `${e.type}/${e.id}`, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, tags: e.tags || {} }))
+    .filter(e => e.lat && e.tags.name);
+}
+
+export function sights(lat, lng, radius = 12000, limit = 600) {
+  const a = `(around:${radius},${lat},${lng})`;
+  return overpass(`[out:json][timeout:25];(
+    nwr["tourism"~"^(attraction|museum|viewpoint|gallery|zoo|theme_park)$"]["name"]${a};
+    nwr["historic"~"^(castle|fort|monument|ruins|archaeological_site|palace|memorial|city_gate|tomb|temple|stepwell)$"]["name"]${a};
+    nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"]${a};
+    nwr["waterway"="waterfall"]["name"]${a};
+    nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"]["wikidata"]${a};
+    nwr["amenity"="place_of_worship"]["name"]["wikidata"]${a};
+    nwr["boundary"~"^(protected_area|national_park)$"]["name"]["wikidata"]${a};
+  );out tags center ${limit};`);
+}
+
+export function stays(lat, lng, radius = 7000, limit = 80) {
+  const a = `(around:${radius},${lat},${lng})`;
+  return overpass(`[out:json][timeout:25];(nwr["tourism"~"^(hotel|guest_house|hostel|resort|motel|apartment|camp_site)$"]["name"]${a};);out tags center ${limit};`);
+}
+
+// Nearest airports with an IATA code and nearest railway stations, for flight and train links.
+export async function hubs(lat, lng) {
+  const [air, rail] = await Promise.all([
+    overpass(`[out:json][timeout:25];nwr["aeroway"="aerodrome"]["iata"](around:220000,${lat},${lng});out tags center 40;`),
+    overpass(`[out:json][timeout:25];nwr["railway"="station"]["name"](around:35000,${lat},${lng});out tags center 300;`)
+  ]);
+  const els = [...air, ...rail];
+  const d = e => Math.hypot(e.lat - lat, (e.lng - lng) * Math.cos(lat * Math.PI / 180)) * 111;
+  const airports = els.filter(e => e.tags.aeroway === 'aerodrome' && /^[A-Z]{3}$/.test(e.tags.iata || '') && !/military|air force|naval/i.test(e.tags.name + (e.tags['aerodrome:type'] || '')))
+    .map(e => ({ name: e.tags['name:en'] || e.tags.name, iata: e.tags.iata, km: Math.round(d(e)) })).sort((a, b) => a.km - b.km).slice(0, 3);
+  const stations = els.filter(e => e.tags.railway === 'station' && !/metro|monorail|subway/i.test((e.tags.station || '') + (e.tags.network || '')))
+    .map(e => ({ name: e.tags['name:en'] || e.tags.name, code: e.tags['railway:ref'] || e.tags.ref || '', km: Math.round(d(e)) }))
+    .sort((a, b) => (b.code ? 1 : 0) - (a.code ? 1 : 0) || a.km - b.km).slice(0, 3);
+  return { airports, stations };
+}

@@ -6,7 +6,7 @@ import { suggestRoute, buildPlan } from '../js/engine.js';
 import { balances, settleUp } from '../js/money.js';
 import { longWeekends } from '../js/views/weekends.js';
 
-const pack = JSON.parse(fs.readFileSync(new URL('../data/packs/hadoti.json', import.meta.url)));
+const pack = JSON.parse(fs.readFileSync(new URL('./fixtures/hadoti.json', import.meta.url)));
 const prof = { name: 'Test', pace: 'medium', earlyRiser: true, gems: true, visited: [], feedback: {},
   weights: { heritage: .7, nature: .6, wildlife: .5, food: .6, spiritual: .5, adventure: .5, shopping: .5, photography: .5, art: .5 } };
 const trip = () => ({
@@ -65,20 +65,18 @@ test('long weekends: Republic Day 2027 needs one leave for four days', () => {
   assert.equal(w.start, '2027-01-23'); assert.equal(w.days, 4); assert.equal(w.leave, 1);
 });
 
-test('every pack parses and has required fields', () => {
-  const index = JSON.parse(fs.readFileSync(new URL('../data/packs/index.json', import.meta.url)));
-  for (const meta of index) {
-    const p = JSON.parse(fs.readFileSync(new URL('../' + meta.file, import.meta.url)));
-    assert.ok(p.id && p.towns.length && p.places.length, meta.id);
+test('engine fixtures parse and have required fields', () => {
+  for (const id of ['hadoti', 'hampi', 'kutch']) {
+    const p = JSON.parse(fs.readFileSync(new URL(`./fixtures/${id}.json`, import.meta.url)));
+    assert.ok(p.id && p.towns.length && p.places.length, id);
     const towns = new Set(p.towns.map(t => t.id));
-    p.places.forEach(x => assert.ok(towns.has(x.town), `${meta.id}: ${x.id} has unknown town`));
-    const text = JSON.stringify(p);
-    assert.ok(!/[\u2013\u2014]/.test(text), `${meta.id}: contains an en or em dash`);
+    p.places.forEach(x => assert.ok(towns.has(x.town), `${id}: ${x.id} has unknown town`));
+    assert.ok(!/[\u2013\u2014]/.test(JSON.stringify(p)), `${id}: contains an en or em dash`);
   }
 });
 
 test('Hampi pack plans a 3-day trip with Pattadakal on the road', () => {
-  const hp = JSON.parse(fs.readFileSync(new URL('../data/packs/hampi.json', import.meta.url)));
+  const hp = JSON.parse(fs.readFileSync(new URL('./fixtures/hampi.json', import.meta.url)));
   const t = { start: { date: '2027-01-23', time: '12:45', town: 'hpt' }, end: { date: '2027-01-26', time: '13:40', town: 'hpt' }, towns: ['hampi', 'badami'], events: [] };
   t.nights = suggestRoute(hp, t, prof).nights;
   const plan = buildPlan(hp, t, prof);
@@ -97,7 +95,7 @@ test('a rest day keeps fixed items only and the sights move elsewhere', () => {
 });
 
 test('Kutch: split opening hours, closed days and an early move to the departure town', () => {
-  const kp = JSON.parse(fs.readFileSync(new URL('../data/packs/kutch.json', import.meta.url)));
+  const kp = JSON.parse(fs.readFileSync(new URL('./fixtures/kutch.json', import.meta.url)));
   const t = { start: { date: '2027-01-23', time: '08:30', town: 'bhuj' }, end: { date: '2027-01-26', time: '20:15', town: 'bhuj' }, towns: ['bhuj', 'dhordo', 'mandvi'], events: [] };
   t.nights = suggestRoute(kp, t, prof).nights;
   const plan = buildPlan(kp, t, prof);

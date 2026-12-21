@@ -160,3 +160,43 @@ dialog::backdrop{background:rgba(10,14,40,.55)}
 @media print{.top,.foot,.fb,button.why,.noprint{display:none!important}body{background:#fff;color:#000}}
 .g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 @media(max-width:760px){.g21{grid-template-columns:minmax(0,1fr)}}
+
+/* v2: live superapp */
+.hero .tabs button{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.hero .tabs button[aria-selected=true],.hero .tabs button.on{background:#fff;color:var(--ind);border-color:#fff}
+.search[data-mode] > label{display:none}
+.search[data-mode=plan] :is(.m-where,.m-d1,.m-d2,.m-n,.m-pace),
+.search[data-mode=explore] .m-where,.search[data-mode=do] .m-where,
+.search[data-mode=stays] :is(.m-where,.m-d1,.m-d2,.m-n),
+.search[data-mode=flights] :is(.m-from,.m-to,.m-d1,.m-d2,.m-n),
+.search[data-mode=trains] :is(.m-from,.m-to,.m-d1){display:grid}
+.stopchips{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.stopchips .chip{background:#fff;color:var(--ind)}
+.stopchips .chip button{border:0;background:none;cursor:pointer;font-weight:700;color:var(--ind);min-height:auto;padding:0 2px}
+.ac{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;color:#141a3a;border:1px solid #d6dbef;border-radius:12px;box-shadow:0 10px 30px rgba(20,26,58,.18);overflow:hidden;max-height:320px;overflow-y:auto}
+.ac button{display:grid;width:100%;text-align:left;border:0;background:none;padding:9px 12px;cursor:pointer;min-height:44px;color:inherit;font:inherit}
+.ac button span{font-size:12.5px;color:#5a6182;font-weight:500}
+.ac button:hover,.ac button.on{background:#eef1fb}
+.it-ph{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:start}
+.it-ph img{width:76px;height:76px;object-fit:cover;border-radius:10px;background:var(--zone)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:grid;grid-template-rows:auto 1fr}
+.pcard img,.pcard .noph{width:100%;height:170px;object-fit:cover;display:block;background:var(--zone)}
+.pcard .noph{display:grid;place-items:center;font-size:42px;font-weight:700;color:var(--mute)}
+.pc-b{padding:12px 14px;display:grid;gap:6px;align-content:start}
+.pc-b h3{margin:0;font-size:17px}
+.pc-b p{margin:0}
+.xhero{position:relative;color:#fff;padding:clamp(30px,6vw,72px) 0;background:linear-gradient(rgba(16,24,70,.62),rgba(16,24,70,.78)),var(--ph,none) center/cover no-repeat,var(--ind)}
+.xhero h1,.xhero a:not(.btn):not(.ghost){color:#fff}
+.ghost.onph{color:#fff;border-color:rgba(255,255,255,.6)}
+.tabs .tabl{border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-weight:600;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
+.tabs .tabl.on{background:var(--ind);color:#fff;border-color:var(--ind)}
+.filt{gap:12px;margin-bottom:14px;align-items:flex-end}
+.filt .f{min-width:150px}
+a.card.prov{text-decoration:none;color:inherit}
+a.card.prov:hover{border-color:var(--acc)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table.cmp{border-collapse:collapse;width:100%;min-width:640px;background:var(--card)}
+table.cmp th,table.cmp td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.cmp tr.best td{background:light-dark(#fff4ec,#3a2310)}
+.btn.sm{min-height:32px;padding:3px 12px;font-size:13.5px}

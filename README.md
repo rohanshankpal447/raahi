@@ -2,20 +2,20 @@
 
 **Live:** https://raahi-sai7.netlify.app
 
-A free, installable web app for planning Indian trips around your own travel style.
+A free, installable travel superapp: search any place, plan around your own style, and open flights, stays and tours on the sites you choose.
 
-- **Planner**: day-by-day itinerary built from a destination pack and your profile. Every choice has a **Why** chip that explains it.
-- **Profiles that learn**: pace, early starts, budget, interests and places already visited. "Loved it" and "Not for me" adjust the next plan. Several travellers blend into one style.
-- **Flights and trains**: one search, opened on Skyscanner, Google Flights or MakeMyTrip; IRCTC booking-window calculator with calendar reminders; train vs flight vs car comparison.
-- **Stays**: search one site or all (Agoda, Booking.com, MakeMyTrip, Airbnb, Google Maps); curated stays per town in list or map view, sortable, with Google rating links.
-- **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes, share link for friends.
-- **Long weekends**: 2027 holidays plus your own, with the fewest leave days to join them.
-- **Destinations so far**: Hadoti (Bundi, Ranthambore, Chittorgarh), Hampi and Badami, Kutch.
-- **Edit any plan**: remove a stop, add one to a chosen day, or make a day a rest day; the planner rebuilds around you.
-- **Google My Maps export**: one CSV of every planned stop, ready to import into a shareable map.
+- **Live, not preloaded**: type any town, city or park on earth. Places, opening hours, photos and traveller picks are fetched live from OpenStreetMap, Wikivoyage and Wikipedia, plus Google ratings and reviews when you add a key.
+- **Planner**: day-by-day itinerary from that live data and your profile. Every choice has a **Why** chip that explains it.
+- **Explore**: Tripadvisor-style pages with top sights, hidden gems, things to do, food, a map and how to get there.
+- **Flights and trains**: nearest airports and stations found automatically, one search opened on your flight sites, recent fares inside the app with a Travelpayouts token, IRCTC booking windows, and a time, cost and daylight comparison of every mode.
+- **Stays**: live list and map of hotels and guesthouses, sortable, with one tap to price each on Agoda, Booking.com, MakeMyTrip, Airbnb or Google Hotels.
+- **Connectors**: pick which sites Raahi uses, their order, your keys and your affiliate IDs.
+- **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. "Loved it" and "Not for me" adjust the next plan.
+- **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
+- **Long weekends**: holidays plus your own, with the fewest leave days to join them.
 - Works offline once opened, and installs to the home screen.
 
-No build step, no server, no paid services. Plain HTML, CSS and JavaScript modules.
+No build step and no frameworks. Plain HTML, CSS and JavaScript modules, plus one tiny Netlify Function that relays partner API calls.
 
 ---
 
@@ -48,7 +48,7 @@ Open http://localhost:8000. (Opening `index.html` directly from the file system 
 ## 4. Let Claude edit the live site
 
 1. In claude.ai go to **Settings > Connectors**, connect **GitHub**, and give the Claude GitHub App access to the `raahi` repository.
-2. In any Claude chat: "Attach my raahi repo and add a Hampi destination pack." Claude commits to a branch or to `main`; Netlify publishes it.
+2. In any Claude chat: "Attach my raahi repo and add a currency converter to Stays." Claude commits to a branch or to `main`; Netlify publishes it.
 3. For hands-off work on your own PC, use Claude Code in this folder; `CLAUDE.md` tells it the project rules.
 
 ## 5. Install it as an app
@@ -57,9 +57,18 @@ Open http://localhost:8000. (Opening `index.html` directly from the file system 
 - **iPhone (Safari):** open the site, Share, **Add to Home Screen**.
 - **Desktop (Chrome or Edge):** the install icon in the address bar, or the **Install app** button in the footer.
 
-## 6. Add destinations
+## 6. Switch on live prices and ratings (optional)
 
-Open **How this works > Add a destination**, copy the prompt, paste it into Claude, and paste the JSON reply back. That pack is saved in your browser. To publish it for everyone, ask Claude to save it to `data/packs/` and list it in `data/packs/index.json`. The format is in `docs/PACK_FORMAT.md`.
+Open **Connectors** on the site and paste any of these. Keys stay in your browser and are left out of backups.
+
+| Key | What it adds | Where to get it |
+|---|---|---|
+| Google Maps API key | Ratings, reviews, hours, photos, hidden gems | Google Cloud console: enable Maps JavaScript API and Places API (New), restrict the key to `https://raahi-sai7.netlify.app/*` |
+| Travelpayouts token | Recent flight fares inside Raahi | travelpayouts.com, free sign-up |
+| Viator partner key | Tours with prices and ratings | Viator affiliate programme |
+| Claude API key | Claude reviews durations, timing and tips | console.anthropic.com |
+
+To give every visitor Google data without their own key, put a referrer-restricted key in `js/config.js`.
 
 ## Project layout
 
@@ -67,22 +76,22 @@ Open **How this works > Add a destination**, copy the prompt, paste it into Clau
 index.html              App shell
 assets/styles.css       All styles
 js/app.js               Router and header
-js/store.js             Profiles, trips, groups (browser storage)
+js/config.js            Site-wide browser-safe settings (Google key, affiliate IDs)
+js/connectors.js        Every outside site and API, grouped, in each user's order
+js/store.js             Profiles, trips, groups, settings (browser storage)
 js/engine.js            Itinerary engine with reasons
-js/links.js             Deep links: maps, flights, trains, hotels, UPI, calendar
-js/packs.js             Destination pack loader and checker
+js/live/                Live data: geocoding, OpenStreetMap, Wikivoyage, Wikipedia, Google, Claude, partners
+js/legacy.js            Opens trips made before the live switch
 js/views/*.js           One file per page
-data/packs/*.json       Destination packs
+netlify/functions/      Partner API relay (Travelpayouts, Viator)
 data/holidays-2027.json Gazetted holidays
-manifest.webmanifest    Install details
-sw.js                   Offline cache
-netlify.toml            Hosting settings
-docs/                   Roadmap and pack format
+tests/                  Unit and live-data tests with mocked APIs
+docs/                   Roadmap and live data notes
 ```
 
 ## Honest limits
 
-- Prices are not fetched into the app yet; links open each site with your search filled in. See `docs/ROADMAP.md` for the partner APIs that would add live prices.
-- Data stays in one browser. Use **Profile > Download backup** before switching devices. Shared expense groups travel as links, not live sync.
-- Map pins marked approximate are close but not exact; the Google Maps links search by name.
-- Timings, fees and rules in packs change. Each pack has an `updated` date and sources.
+- Hotel room prices need an approved hotel partner account; until then each stay opens on the booking sites with your dates filled in. Flight fares and tours come in with the keys above.
+- Smaller places often have no published opening hours. Raahi assumes typical hours and says so in the Why chip.
+- Mode comparisons without keys are rough estimates from distance.
+- Data stays in one browser. Use **Profile > Download backup** before switching devices.

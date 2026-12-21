@@ -37,9 +37,10 @@ export function whyChip(reasons, label = 'Why') {
   return `<button class="why" type="button" data-why="${esc(JSON.stringify(list))}">${esc(label)}</button>`;
 }
 
-let popFor = null;
+let popFor = null, shownAt = 0;
 function showPop(btn) {
   const pop = $('#pop');
+  shownAt = Date.now();
   const list = JSON.parse(btn.dataset.why || '[]');
   pop.innerHTML = '<b>Why this choice</b>' + (list.length > 1 ? '<ul>' + list.map(r => `<li>${esc(r)}</li>`).join('') + '</ul>' : `<span>${esc(list[0] || '')}</span>`);
   pop.style.display = 'block';
@@ -53,7 +54,8 @@ export function hidePop() { const p = $('#pop'); if (p) p.style.display = 'none'
 export function initWhy() {
   document.addEventListener('click', e => {
     const b = e.target.closest('button.why');
-    if (b) { e.stopPropagation(); popFor === b ? hidePop() : showPop(b); return; }
+    // A click right after hover or focus opened it keeps it open; a second click closes it.
+    if (b) { e.stopPropagation(); popFor === b && Date.now() - shownAt > 400 ? hidePop() : showPop(b); return; }
     hidePop();
   });
   document.addEventListener('mouseover', e => { const b = e.target.closest('button.why'); if (b && matchMedia('(hover:hover)').matches) showPop(b); });

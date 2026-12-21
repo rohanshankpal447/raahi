@@ -10,12 +10,14 @@ Owner: Rohan. Static PWA hosted on Netlify from this repo's `main` branch.
 - Every planner decision must carry a reason string so the UI can show a Why chip.
 - When you add a JS or data file, add it to the `SHELL` list in `sw.js` and bump `CACHE`.
 
-## Destination packs
-- Format: `docs/PACK_FORMAT.md`. Register new packs in `data/packs/index.json`.
-- Verify opening hours, fees, permit windows and train timings with a web search; put sources in `sources` and set `updated`.
-- Mark approximate coordinates with `"approx": true`.
+## Live data
+- No preloaded destination data. Places come from `js/live/` at runtime; see `docs/LIVE_DATA.md`.
+- New outside sites go in `js/connectors.js` (link providers) or `js/live/` (data sources). Keyed partner calls go through `netlify/functions/proxy.mjs`, which must allowlist the host.
+- Never put secret keys in the repo. `js/config.js` holds only browser-safe values (referrer-restricted Google key, affiliate IDs).
+- When a value is assumed rather than fetched (hours, durations, costs), say so in the reason string.
+- Tests mock every network call: `node --test tests/engine.test.mjs tests/live.test.mjs`.
 
 ## Before committing
-1. `python3 -m http.server 8000` and open each route: `#/`, a trip, `#/travel`, `#/stays`, `#/split`, `#/weekends`, `#/profile`, `#/about`.
+1. `python3 -m http.server 8000` and open each route: `#/` (every search tab), a trip, `#/explore`, `#/travel`, `#/stays`, `#/settings`, `#/split`, `#/weekends`, `#/profile`, `#/about`.
 2. No console errors; no horizontal scroll at 390 px wide.
 3. Prefer committing to `dev` and opening a pull request; merge to `main` in batches (Netlify free plan counts production deploys).

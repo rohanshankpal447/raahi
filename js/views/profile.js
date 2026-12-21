@@ -1,6 +1,5 @@
 import * as S from '../store.js';
 import { esc, $, $$, toast, download, whyChip } from '../ui.js';
-import { getPack, listPacks } from '../packs.js';
 
 const Q_INTERESTS = { heritage: 'Forts, palaces, ruins', nature: 'Lakes, hills, waterfalls', wildlife: 'Safaris and birds', food: 'Local food', spiritual: 'Temples and rituals', adventure: 'Climbs and treks', shopping: 'Markets and crafts', photography: 'Sunrises and views', art: 'Murals, museums, craft villages' };
 
@@ -37,12 +36,9 @@ function quiz(el, p) {
 export async function render(el, r = { query: {} }) {
   const p = S.active();
   if (r.query?.quiz) return quiz(el, p);
-  const packs = await listPacks();
-  const liked = [], skipped = [];
-  for (const meta of packs) {
-    const pack = await getPack(meta.id).catch(() => null);
-    pack?.places.forEach(x => { if (p.feedback[x.id] === 'like') liked.push(x.name); if (p.feedback[x.id] === 'skip') skipped.push(x.name); });
-  }
+  const names = p.feedbackNames || {};
+  const liked = Object.keys(p.feedback || {}).filter(k => p.feedback[k] === 'like').map(k => names[k] || k);
+  const skipped = Object.keys(p.feedback || {}).filter(k => p.feedback[k] === 'skip').map(k => names[k] || k);
   el.innerHTML = `
   <section class="band zone"><div class="wrap">
     <h1>${esc(p.name)}'s travel style</h1>

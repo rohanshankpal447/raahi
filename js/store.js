@@ -4,7 +4,7 @@
 const KEY = 'raahi.v1';
 const INTERESTS = ['heritage', 'nature', 'wildlife', 'food', 'spiritual', 'adventure', 'shopping', 'photography', 'art'];
 
-const blank = () => ({ profiles: [], activeProfile: null, trips: [], groups: [], holidaysExtra: [], customPacks: [] });
+const blank = () => ({ profiles: [], activeProfile: null, trips: [], groups: [], holidaysExtra: [], settings: {} });
 
 let db = load();
 
@@ -64,6 +64,7 @@ export function learn(profile, place, verdict) {
     if (c in profile.weights) profile.weights[c] = Math.max(0, Math.min(1, +(profile.weights[c] + step).toFixed(2)));
   });
   profile.feedback[place.id] = verdict;
+  (profile.feedbackNames ||= {})[place.id] = place.name;
   upsertProfile(profile);
 }
 
@@ -103,19 +104,20 @@ export function deleteGroup(id) { db.groups = db.groups.filter(g => g.id !== id)
 export const holidaysExtra = () => db.holidaysExtra;
 export function setHolidaysExtra(list) { db.holidaysExtra = list; save(); }
 
-export const customPacks = () => db.customPacks;
-export function saveCustomPack(pack) {
-  const i = db.customPacks.findIndex(x => x.id === pack.id);
-  if (i >= 0) db.customPacks[i] = pack; else db.customPacks.push(pack);
-  save();
-}
-export function deleteCustomPack(id) { db.customPacks = db.customPacks.filter(p => p.id !== id); save(); }
+// Per-user connector settings: provider order, switches, keys and partner IDs.
+export const settings = () => (db.settings ||= {});
+export function saveSettings(next) { db.settings = next; save(); }
 
-export function exportAll() { return JSON.stringify(db, null, 2); }
+
+// Backups leave out API keys, so a shared backup file never leaks them.
+export function exportAll() { return JSON.stringify({ ...db, settings: { ...(db.settings || {}), keys: {} } }, null, 2); }
 export function importAll(json) {
   const data = JSON.parse(json);
   if (!data || !Array.isArray(data.profiles)) throw new Error('Not a Raahi backup');
-  db = Object.assign(blank(), data); save();
+  const keys = db.settings?.keys || {};
+  db = Object.assign(blank(), data);
+  db.settings = { ...(db.settings || {}), keys: { ...keys, ...(data.settings?.keys || {}) } };
+  save();
 }
 
 export { INTERESTS };
