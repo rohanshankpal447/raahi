@@ -270,7 +270,7 @@ function stayCard(trip, M) {
     const avg = r2.pts.reduce((t, x) => t + kmBetween(near, x), 0) / r2.pts.length;
     const inD = r2.days[0].date, outD = r2.days[r2.days.length - 1].date;
     const out = outD ? addDays(outD, 1) : '';
-    const p = `${`Near ${near.name}`.replace(/\|/g, ' ')}|${near.lat.toFixed(5)}|${near.lng.toFixed(5)}|${(r2.town || '').replace(/\|/g, ' ')}`;
+    const p = `${`${near.name}${r2.town ? `, ${r2.town}` : ''}`.replace(/\|/g, ' ')}|${near.lat.toFixed(5)}|${near.lng.toFixed(5)}`;
     return `<li><b>${esc(r2.town || `Day ${r2.days[0].i + 1}`)}</b>: stay near ${esc(near.name)}, about ${avg.toFixed(1)} km on average to that town's stops. <a href="#/stays?p=${encodeURIComponent(p)}${inD ? `&in=${inD}&out=${out}` : ''}&n=${trip.travellers || 2}">See stays there</a></li>`;
   });
   return rows.length ? `<div class="budget"><h3>Where to stay ${whyChip(['The middle of each town\'s stops, so rides each day stay short.', 'Opens Stays with your dates; compare prices on your booking sites.'])}</h3><ul class="small" style="padding-left:18px;margin:6px 0">${rows.join('')}</ul></div>` : '';
