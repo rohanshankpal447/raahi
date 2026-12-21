@@ -3,7 +3,7 @@
 // cost) with mode, time and rough cost, a Play button that walks the day, and edits on the map:
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays } from '../ui.js';
+import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
@@ -15,8 +15,10 @@ import { mapsSearch } from '../connectors.js';
 import { tripIcs } from '../ics.js';
 import { tripBudget } from '../budget.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
+import { essentials as osmEssentials } from '../live/osm.js';
+import { ESS, EMERGENCY, nearestEssentials } from '../essentials.js';
 
-let map = null, layer = null, foodLayer = null, timer = null, foodRows = [];
+let map = null, layer = null, foodLayer = null, essLayer = null, timer = null, foodRows = [];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DAYCOL = ['#2340a8', '#ff6a13', '#0c7a4a', '#8a3ffc', '#b3261e', '#0b7285', '#a0522d'];
 // Legs coloured by what the ride costs; width grows with minutes on the road.
@@ -114,8 +116,9 @@ function draw(el, trip, M, r) {
         ${cur ? `<button class="btn" id="play" type="button">Play ${esc(dayName(cur))}</button>
         <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
         <button class="ghost sm" id="eatnear" type="button">Restaurants near these stops</button>
+        <button class="ghost sm" id="ess" type="button">ATMs, pharmacies, hospitals</button>
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
-        <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
+        <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute" id="holi" aria-live="polite"></span><span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
         <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
         <details class="more"><summary class="ghost sm">Save or share</summary><div class="menu">
           <button id="ics" type="button">Add every stop to my calendar</button>
@@ -131,6 +134,7 @@ function draw(el, trip, M, r) {
     <aside class="card tmside" aria-label="Stops in order">
       ${!cur && M.india && M.custom ? budgetCard(trip, M) : ''}
       ${!cur && M.custom ? stayCard(trip, M) : ''}
+      <div id="essout" aria-live="polite"></div>
       ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
@@ -138,7 +142,7 @@ function draw(el, trip, M, r) {
   </div></section>`;
 
   if (map) { map.remove(); map = null; }
-  foodLayer = null;
+  foodLayer = null; essLayer = null;
   if (timer) { cancelAnimationFrame(timer); timer = null; }
   if (!window.L) { $('#tmap').innerHTML = '<p class="mute" style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return; }
   map = L.map('tmap', { zoomControl: true });
@@ -174,7 +178,7 @@ function draw(el, trip, M, r) {
   if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else if (pts.length) map.setView(pts[0], 14);
   else { const t = trip.custom?.days.find(d => d.lat != null); map.setView(t ? [t.lat, t.lng] : [22.5, 79], t ? 12 : 4); }
 
-  if (cur) dayWeather(cur, M);
+  if (cur) dayWeather(cur, M); else tripHolidays(M);
   if (cur && M.add) map.on('click', e => {
     L.popup().setLatLng(e.latlng).setContent(`<form class="tmpop" id="addhere"><label class="f small">Add a stop here<input id="addname" maxlength="80" placeholder="Name of the place" required></label><div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="submit">Add to ${esc(dayName(cur))}</button></div></form>`).openOn(map);
     setTimeout(() => {
@@ -208,6 +212,7 @@ function draw(el, trip, M, r) {
     if (t.id === 'ics') { download(`${trip.title.replace(/[^\w ]+/g, '')}.ics`, tripIcs(trip.title, M.days), 'text/calendar'); toast('Calendar file saved. Open it to add every stop to your calendar.'); return; }
     if (t.id === 'csv') { download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, [csvRow(['Name', 'Latitude', 'Longitude', 'Day', 'Time', 'Description']), ...M.days.flatMap(d => d.stops.map(s => csvRow([s.name, s.lat, s.lng, `Day ${d.i + 1}`, s.at != null ? toHM(s.at) : '', s.note || ''])))].join('\n'), 'text/csv'); return; }
     if (t.id === 'eatnear') return showFood(cur, M, t);
+    if (t.id === 'ess') return showEssentials(cur, M, t);
     if (t.id === 'del' && confirm('Delete this itinerary?')) { S.deleteTrip(trip.id); location.hash = '#/'; return; }
     if (t.id === 'mask') return askClaude(trip, M, cur, t, save);
     const ma = t.closest('[data-madd]');
@@ -395,6 +400,45 @@ async function showFood(cur, M, btn) {
     btn.textContent = 'Hide restaurants';
   } catch (e) { toast(e.message || 'Restaurant search is busy'); btn.textContent = 'Restaurants near these stops'; }
   btn.disabled = false;
+}
+
+async function showEssentials(cur, M, btn) {
+  const box = document.getElementById('essout');
+  if (essLayer) { map.removeLayer(essLayer); essLayer = null; btn.textContent = 'ATMs, pharmacies, hospitals'; if (box) box.innerHTML = ''; return; }
+  const stops = cur.stops.filter(s => s.kind !== 'travel' && s.lat != null);
+  if (!stops.length) return;
+  const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
+  const spread = Math.max(...stops.map(s => kmBetween(s, c)));
+  btn.disabled = true; btn.textContent = 'Finding essentials';
+  try {
+    const els = await osmEssentials(c.lat, c.lng, Math.round(Math.min(12, spread + 2) * 1000));
+    const near = nearestEssentials(els, stops);
+    essLayer = L.layerGroup().addTo(map);
+    const dir = r => `https://www.google.com/maps/dir/?api=1&destination=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`;
+    const rows = [];
+    for (const kind of ESS) {
+      const list = near[kind.k] || [];
+      list.forEach(r => L.marker([r.lat, r.lng], { icon: L.divIcon({ className: '', html: `<span class="pin ess" style="--ec:${kind.col}">${kind.short}</span>`, iconSize: [26, 20], iconAnchor: [13, 10] }), title: r.name })
+        .bindPopup(`<div class="tmpop"><b>${esc(r.name)}</b><br><span class="small">${esc(kind.label)}${r.open24 ? ' · open 24 hours' : ''}${r.emergency ? ' · emergency' : ''}</span><br><span class="small mute">${r.km.toFixed(1)} km from ${esc(r.near)}</span><p class="small"><a href="${esc(dir(r))}" target="_blank" rel="noopener">Directions</a></p></div>`, { maxWidth: 240 }).addTo(essLayer));
+      if (list[0]) rows.push(`<li><b>${esc(kind.label)}:</b> <a href="${esc(dir(list[0]))}" target="_blank" rel="noopener">${esc(list[0].name)}</a>, ${list[0].km < 0.1 ? 'right at' : `${list[0].km.toFixed(1)} km from`} ${esc(list[0].near)}${list[0].open24 ? ', 24 hours' : ''}</li>`);
+    }
+    if (box) box.innerHTML = `<div class="essbox"><h3>Essentials near Day ${cur.i + 1}</h3>${rows.length ? `<ul class="small">${rows.join('')}</ul>` : '<p class="small mute">None mapped within 3 km of these stops.</p>'}${M.india ? `<p class="small">${EMERGENCY.india.map(([n, x]) => `${esc(n)} <a href="tel:${x}">${x}</a>`).join(' · ')}</p>` : '<p class="small">Emergency: <a href="tel:112">112</a> works across the EU and on most mobile phones.</p>'}<p class="small mute">From OpenStreetMap. Hours are not always mapped, so call ahead at night.</p></div>`;
+    toast(rows.length ? 'Nearest ATM, pharmacy, hospital and more are on the map.' : 'Nothing mapped nearby');
+    btn.textContent = 'Hide essentials';
+  } catch (e) { toast(e.message || 'Map search is busy'); btn.textContent = 'ATMs, pharmacies, hospitals'; }
+  btn.disabled = false;
+}
+
+// Public holidays that fall on the trip: expect crowds, closed offices and higher prices.
+async function tripHolidays(M) {
+  const dates = M.days.map(d => d.date).filter(Boolean);
+  if (!dates.length || !M.india) return;
+  try {
+    const data = await loadJSON('data/holidays-2027.json');
+    const hits = data.list.filter(h => dates.includes(h.date));
+    const box = document.getElementById('holi');
+    if (box && hits.length) box.innerHTML = `<b>Holiday on your trip:</b> ${hits.map(h => `${esc(h.name)} (Day ${dates.indexOf(h.date) + 1})`).join(', ')}. Expect crowds at big sights and book rides and tables early. `;
+  } catch { /* optional */ }
 }
 
 // The day's weather where its first stop is: forecast within 16 days, else the same date last year.

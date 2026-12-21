@@ -4,7 +4,7 @@ import { relayJSON } from './net.js';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let best = 0;
 
-async function overpass(ql) {
+async function overpass(ql, needName = true) {
   let j = null;
   const direct = async i => {
     try {
@@ -19,7 +19,7 @@ async function overpass(ql) {
   for (let k = 1; k < OVERPASS.length && !j; k++) j = await direct((best + k) % OVERPASS.length);
   if (!j) throw new Error('OpenStreetMap is busy, try again in a minute');
   return (j.elements || []).map(e => ({ osm: `${e.type}/${e.id}`, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, tags: e.tags || {} }))
-    .filter(e => e.lat && e.tags.name);
+    .filter(e => e.lat && (!needName || e.tags.name));
 }
 
 export function sights(lat, lng, radius = 12000, limit = 600) {
@@ -68,4 +68,10 @@ export function named(lat, lng, names, radius = 30000) {
   const parts = [...new Set(names.map(clean).filter(n => n.length > 2))].slice(0, 25).map(n => `nwr["name"~"${n}",i](around:${radius},${lat},${lng});`);
   if (!parts.length) return Promise.resolve([]);
   return overpass(`[out:json][timeout:25];(${parts.join('')});out tags center 300;`);
+}
+
+// ATMs, pharmacies, hospitals, fuel, toilets and police near a point. Many have no name, so none is required.
+export function essentials(lat, lng, radius = 3000, limit = 400) {
+  const a = `(around:${radius},${lat},${lng})`;
+  return overpass(`[out:json][timeout:25];(nwr["amenity"~"^(atm|pharmacy|hospital|clinic|doctors|fuel|toilets|police)$"]${a};nwr["amenity"="bank"]["atm"="yes"]${a};);out tags center ${limit};`, false);
 }

@@ -113,6 +113,9 @@ export function foodScore(r, diet = 'any') {
   if (r.cuisine?.some(c => LOCAL.test(c))) s += 0.6;
   s += r.kind === 'Restaurant' ? 0.3 : r.kind === 'Fast food' ? -0.5 : 0;
   if (r.hoursText || r.web) s += 0.2;
+  // Names that are only a word like "chai" or "salon", or not in Latin script, are often stray map entries.
+  if (/^(chai|tea|cafe|café|coffee|samosa|restaurant|hotel|dhaba|food|snacks|salon|kitchen)$/i.test((r.name || '').trim())) s -= 1.2;
+  if (r.name && !/[a-z]/i.test(r.name)) s -= 0.8;
   return Math.round(s * 100) / 100;
 }
 

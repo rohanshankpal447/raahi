@@ -214,3 +214,28 @@ test('Best for you puts a pure veg place first for a vegetarian, and a closed on
   assert.equal(out[0].id, 'b');
   assert.ok(F.foodScore({ veg: 'only', km: 0.2, open: false }, 'vegetarian') < F.foodScore({ veg: 'only', km: 0.2, open: true }, 'vegetarian'));
 });
+
+test('essentials: nearest ATM, pharmacy and hospital per kind, unnamed ones labelled', async () => {
+  const E = await import('../js/essentials.js');
+  const stops = [{ name: 'Fort', ...fort }];
+  const els = [
+    { lat: fort.lat + 0.001, lng: fort.lng, tags: { amenity: 'atm', operator: 'SBI' } },
+    { lat: fort.lat + 0.0011, lng: fort.lng, tags: { amenity: 'atm' } },
+    { lat: fort.lat + 0.01, lng: fort.lng, tags: { amenity: 'pharmacy', name: 'Jan Aushadhi' } },
+    { lat: fort.lat + 0.005, lng: fort.lng, tags: { amenity: 'hospital', name: 'District Hospital', emergency: 'yes' } },
+    { lat: fort.lat + 0.2, lng: fort.lng, tags: { amenity: 'fuel', name: 'Too far' } },
+    { lat: fort.lat, lng: fort.lng, tags: { amenity: 'bench' } }
+  ];
+  const n = E.nearestEssentials(els, stops);
+  assert.equal(n.atm.length, 1, 'two ATMs a few metres apart count once');
+  assert.equal(n.atm[0].name, 'SBI');
+  assert.equal(n.pharmacy[0].near, 'Fort');
+  assert.ok(n.hospital[0].emergency);
+  assert.equal(n.fuel, undefined);
+});
+
+test('food: stray one-word map entries rank below real restaurants', () => {
+  const base = { kind: 'Cafe', cuisine: [], km: 0.3 };
+  assert.ok(F.foodScore({ ...base, name: 'chai' }) < F.foodScore({ ...base, name: 'Sahu Ki Chai' }));
+  assert.ok(F.foodScore({ ...base, name: 'Кафе' }) < F.foodScore({ ...base, name: 'Noir Cafe' }));
+});
