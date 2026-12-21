@@ -122,3 +122,11 @@ test('pasted places match the names found on the map', async () => {
   assert.equal(p.days[0].stops[1].note, 'dinner');
   assert.equal(C.fillTimes(p.days[0].stops.map((s, i) => ({ ...s, lat: 26.98 + i * 0.1, lng: 75.85 })))[1].at, 1200);
 });
+
+test('each leg links to directions in the right mode and to a ride app', () => {
+  const a = { ...fort, name: 'Fort' }, b = { ...falls, name: 'Bhimlat Falls' };
+  const cab = G.legLinks(a, b, G.legInfo(a, b));
+  assert.match(cab.directions, /travelmode=driving/); assert.match(cab.uber, /dropoff\[nickname\]=Bhimlat%20Falls/);
+  const walk = G.legLinks(a, baori, G.legInfo(a, baori));
+  assert.match(walk.directions, /travelmode=walking/); assert.equal(walk.uber, undefined);
+});

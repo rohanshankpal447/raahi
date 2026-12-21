@@ -243,3 +243,4 @@ table.cmp tr.best td{background:light-dark(#fff4ec,#3a2310)}
 .tmleg{border-left-color:var(--lc,var(--line))}
 .tmside .chip{margin-left:4px}
 label.f > button.why{justify-self:start;margin:0}
+.leglinks{display:inline-flex;gap:8px;margin-left:6px;font-size:13px}

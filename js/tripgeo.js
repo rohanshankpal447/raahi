@@ -88,3 +88,14 @@ export function applyEats(plan, trip) {
   });
   return plan;
 }
+
+// Links for one leg: Google Maps directions in the right mode, and a ride app with both ends filled.
+export function legLinks(a, b, leg) {
+  const ll = p => `${(+p.lat).toFixed(6)},${(+p.lng).toFixed(6)}`;
+  const mode = leg.short === 'Walk' ? 'walking' : leg.short === 'Long' ? 'transit' : 'driving';
+  const out = { directions: `https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=${mode}` };
+  if (['Auto', 'Cab', 'Taxi'].includes(leg.short)) {
+    out.uber = `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${(+a.lat).toFixed(6)}&pickup[longitude]=${(+a.lng).toFixed(6)}&dropoff[latitude]=${(+b.lat).toFixed(6)}&dropoff[longitude]=${(+b.lng).toFixed(6)}&dropoff[nickname]=${encodeURIComponent(b.name || '')}`;
+  }
+  return out;
+}
