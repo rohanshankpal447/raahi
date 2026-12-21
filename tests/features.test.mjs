@@ -130,3 +130,15 @@ test('each leg links to directions in the right mode and to a ride app', () => {
   const walk = G.legLinks(a, baori, G.legInfo(a, baori));
   assert.match(walk.directions, /travelmode=walking/); assert.equal(walk.uber, undefined);
 });
+
+test('Claude function: a site-wide daily cap in requests and dollars', async () => {
+  let now = Date.parse('2027-01-10T10:00:00Z');
+  const b = new K.DayBudget({ store: K.memoryStore(), perDay: 3, usdPerDay: 0.005, now: () => now });
+  assert.equal(await b.take(), null); await b.spend(0.002);
+  assert.equal(await b.take(), null); await b.spend(0.004);
+  assert.match(await b.take(), /allowance for today/);
+  now += 864e5;
+  assert.equal(await b.take(), null);
+  const c = new K.DayBudget({ store: K.memoryStore(), perDay: 2, usdPerDay: 5, now: () => now });
+  await c.take(); await c.take(); assert.match(await c.take(), /allowance/);
+});

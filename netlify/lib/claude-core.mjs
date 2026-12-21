@@ -174,3 +174,27 @@ export function originOk(origin, allowed = ['raahi-sai7.netlify.app']) {
   try { h = new URL(origin).hostname; } catch { return false; }
   return allowed.some(a => h === a || h.endsWith('--' + a)) || h === 'localhost' || h === '127.0.0.1';
 }
+
+// Site-wide daily cap on Claude requests and dollars, kept in a shared store (Netlify Blobs) so every
+// copy of the function counts against the same total. store: { get(key, { type: 'json' }), setJSON(key, v) }.
+export const memoryStore = () => { const m = new Map(); return { get: async k => m.get(k) ?? null, setJSON: async (k, v) => { m.set(k, v); } }; };
+export class DayBudget {
+  constructor({ store, perDay = 400, usdPerDay = 1, now = () => Date.now() }) { Object.assign(this, { store, perDay, usdPerDay, now }); }
+  key() { return 'day-' + new Date(this.now()).toISOString().slice(0, 10); }
+  // Reserves one request, or says why not. Counting before the call keeps bursts from overshooting much.
+  async take() {
+    const k = this.key();
+    const d = (await this.store.get(k, { type: 'json' })) || { n: 0, usd: 0 };
+    if (d.n >= this.perDay || d.usd >= this.usdPerDay) return 'The site has used its Claude allowance for today. Plans still work without it, and Claude is back tomorrow.';
+    d.n++;
+    await this.store.setJSON(k, d);
+    return null;
+  }
+  async spend(usd) {
+    const k = this.key();
+    const d = (await this.store.get(k, { type: 'json' })) || { n: 0, usd: 0 };
+    d.usd = +(d.usd + usd).toFixed(5);
+    await this.store.setJSON(k, d);
+    return d;
+  }
+}

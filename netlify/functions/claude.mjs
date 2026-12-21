@@ -5,10 +5,25 @@
 // The hard money cap is the monthly spend limit set in the Anthropic Console.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
-import { TASKS, SYSTEM, MODEL_DEFAULT, BadInput, Limiter, originOk, usd } from '../lib/claude-core.mjs';
+import { getStore } from '@netlify/blobs';
+import { TASKS, SYSTEM, MODEL_DEFAULT, BadInput, Limiter, DayBudget, memoryStore, originOk, usd } from '../lib/claude-core.mjs';
 
 const env = k => (globalThis.Netlify?.env?.get?.(k) ?? process.env[k]);
 const limiter = new Limiter({ perIpHour: +env('CLAUDE_PER_DEVICE_HOUR') || 20, perDay: +env('CLAUDE_DAILY_LIMIT') || 400 });
+// Shared daily cap: requests and US dollars across every copy of this function. Falls back to memory off Netlify.
+let budget = null;
+function dayBudget() {
+  if (budget) return budget;
+  const mem = memoryStore();
+  let blobs = null;
+  try { blobs = getStore('raahi-claude'); } catch { /* not on Netlify */ }
+  const store = {
+    get: (k, o) => (blobs ? blobs.get(k, o).catch(() => mem.get(k)) : mem.get(k)),
+    setJSON: async (k, v) => { await mem.setJSON(k, v); if (blobs) await blobs.setJSON(k, v).catch(() => null); }
+  };
+  budget = new DayBudget({ store, perDay: +env('CLAUDE_DAILY_LIMIT') || 400, usdPerDay: +env('CLAUDE_DAILY_USD') || 1 });
+  return budget;
+}
 const cache = new Map();
 let client = null;
 
@@ -37,7 +52,7 @@ export default async (req, context) => {
   if (hit && Date.now() - hit.at < 6 * 3600e3) return json(200, { ...hit.out, cached: true });
 
   const ip = context?.ip || req.headers.get('x-nf-client-connection-ip') || 'unknown';
-  const stop = limiter.take(ip);
+  const stop = limiter.take(ip) || await dayBudget().take().catch(() => null);
   if (stop) return json(429, { error: stop });
 
   client ||= new Anthropic({ apiKey: key, maxRetries: 1, timeout: 50000 });
@@ -60,6 +75,7 @@ export default async (req, context) => {
           const parsed = msg.parsed_output ?? JSON.parse(text);
           const u = msg.usage || {};
           out = { result: task.clean(parsed, built.known), usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, usd: usd(model, u.input_tokens || 0, u.output_tokens || 0) }, model };
+          await dayBudget().spend(out.usage.usd).catch(() => null);
           cache.set(ck, { at: Date.now(), out });
           if (cache.size > 300) cache.delete(cache.keys().next().value);
         }

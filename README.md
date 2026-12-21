@@ -76,10 +76,10 @@ Raahi asks Claude to tune each new plan, answer "Ask Claude about this trip", pi
 
 1. In the Anthropic Console (console.anthropic.com), create an API key and set a **monthly spend limit** under Billing. That limit is the hard cap.
 2. In Netlify: **Site configuration > Environment variables**, add `ANTHROPIC_API_KEY` with that key (scope: Functions).
-3. Optional variables: `CLAUDE_MODEL` (default `claude-haiku-5-5`), `CLAUDE_DAILY_LIMIT` (default 400 requests a day), `CLAUDE_PER_DEVICE_HOUR` (default 20), `CLAUDE_ALLOWED_HOSTS` (default `raahi-sai7.netlify.app`; deploy previews of it are allowed too).
+3. Optional variables: `CLAUDE_MODEL` (default `claude-haiku-5-5`), `CLAUDE_DAILY_LIMIT` (default 400 requests a day for the whole site), `CLAUDE_DAILY_USD` (default 1, a site-wide dollar cap a day, counted in Netlify Blobs), `CLAUDE_PER_DEVICE_HOUR` (default 20), `CLAUDE_ALLOWED_HOSTS` (default `raahi-sai7.netlify.app`; deploy previews of it are allowed too).
 4. Redeploy. Without the key, the site works as before and the Claude buttons stay hidden.
 
-Rough cost per answer with Claude Haiku 5.5: about $0.001 to $0.003. The function also caps input and output size, caches repeated questions for six hours, and only answers pages of this site.
+Rough cost per answer with Claude Haiku 5.5: about $0.001 to $0.003, never more than about $0.003 because output is capped. With the defaults the site stops at $1 or 400 answers a day, whichever comes first, so at most about $30 a month. The function also caps input and output size, caches repeated questions for six hours, and only answers pages of this site.
 
 ## Project layout
 
