@@ -3,7 +3,7 @@
 // cost) with mode, time and rough cost, a Play button that walks the day, and edits on the map:
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow } from '../ui.js';
+import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
@@ -130,6 +130,7 @@ function draw(el, trip, M, r) {
     </div>
     <aside class="card tmside" aria-label="Stops in order">
       ${!cur && M.india && M.custom ? budgetCard(trip, M) : ''}
+      ${!cur && M.custom ? stayCard(trip, M) : ''}
       ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
@@ -252,6 +253,27 @@ async function askClaude(trip, M, cur, btn, save) {
       <p class="small mute">${j.cached ? 'Saved answer, no cost.' : `Cost about $${j.usage.usd.toFixed(4)}.`}</p>`;
   } catch (e) { out.innerHTML = `<p class="small">${esc(e.message || 'Claude is not available right now')}</p>`; }
   btn.disabled = false;
+}
+
+// Where to sleep: for each run of days in one town, the middle of those days' stops and the stop nearest it.
+function stayCard(trip, M) {
+  const runs = [];
+  M.days.forEach(d => {
+    const town = d.title || M.town(d.i) || '';
+    const pts = d.stops.filter(x => x.lat != null && x.kind !== 'travel');
+    const last = runs[runs.length - 1];
+    if (last && last.town === town) { last.days.push(d); last.pts.push(...pts); } else runs.push({ town, days: [d], pts: [...pts] });
+  });
+  const rows = runs.filter(r2 => r2.pts.length).map(r2 => {
+    const c = { lat: r2.pts.reduce((t, x) => t + x.lat, 0) / r2.pts.length, lng: r2.pts.reduce((t, x) => t + x.lng, 0) / r2.pts.length };
+    const near = r2.pts.reduce((b, x) => (kmBetween(c, x) < kmBetween(c, b) ? x : b), r2.pts[0]);
+    const avg = r2.pts.reduce((t, x) => t + kmBetween(near, x), 0) / r2.pts.length;
+    const inD = r2.days[0].date, outD = r2.days[r2.days.length - 1].date;
+    const out = outD ? addDays(outD, 1) : '';
+    const p = `${`Near ${near.name}`.replace(/\|/g, ' ')}|${near.lat.toFixed(5)}|${near.lng.toFixed(5)}|${(r2.town || '').replace(/\|/g, ' ')}`;
+    return `<li><b>${esc(r2.town || `Day ${r2.days[0].i + 1}`)}</b>: stay near ${esc(near.name)}, about ${avg.toFixed(1)} km on average to that town's stops. <a href="#/stays?p=${encodeURIComponent(p)}${inD ? `&in=${inD}&out=${out}` : ''}&n=${trip.travellers || 2}">See stays there</a></li>`;
+  });
+  return rows.length ? `<div class="budget"><h3>Where to stay ${whyChip(['The middle of each town\'s stops, so rides each day stay short.', 'Opens Stays with your dates; compare prices on your booking sites.'])}</h3><ul class="small" style="padding-left:18px;margin:6px 0">${rows.join('')}</ul></div>` : '';
 }
 
 function budgetCard(trip, M) {
