@@ -32,7 +32,7 @@ const json = (status, obj) => new Response(JSON.stringify(obj), { status, header
 export default async (req, context) => {
   const key = env('ANTHROPIC_API_KEY');
   const model = env('CLAUDE_MODEL') || MODEL_DEFAULT;
-  if (req.method === 'GET') return json(200, { enabled: !!key, model });
+  if (req.method === 'GET') return json(200, { enabled: !!key, model, at: new Date().toISOString() });
   if (req.method !== 'POST') return json(405, { error: 'Use POST' });
   if (!key) return json(503, { error: 'Claude is not switched on for this site yet' });
   const hosts = (env('CLAUDE_ALLOWED_HOSTS') || 'raahi-sai7.netlify.app').split(',').map(s => s.trim()).filter(Boolean);
