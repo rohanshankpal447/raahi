@@ -6,7 +6,7 @@ import * as S from '../store.js';
 import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
-import { dayStops, dayLegs, applyEats, legInfo, legLinks } from '../tripgeo.js';
+import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
 import { tripWeather } from '../weather.js';
 import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder } from '../custom.js';
 import { locate } from '../live/findstops.js';
@@ -158,6 +158,15 @@ function draw(el, trip, M, r) {
       m.addTo(layer); s.marker = m;
     });
   });
+  // All days of a pasted trip: a dashed arrow from where one day ends to where the next begins, when the town changes.
+  if (!cur && M.custom) M.days.slice(1).forEach((d, k) => {
+    const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null);
+    if (!a || !z || kmBetween(a, z) < 25) return;
+    const leg = legInfo(a, z, { india: M.india });
+    L.polyline(arc(a, z), { color: '#6b75a6', weight: 3, opacity: 0.9, dashArray: '8 8', interactive: false }).addTo(layer);
+    const mid = arc(a, z)[Math.floor(arc(a, z).length / 2)];
+    L.marker(mid, { interactive: false, icon: L.divIcon({ className: '', html: `<span class="leglbl" style="--lc:#6b75a6">Day ${k + 1} to ${k + 2} · ${esc(leg.short === 'Long' ? 'train or flight' : leg.short)} · ${Math.round(leg.km)} km</span>`, iconSize: null }) }).addTo(layer);
+  });
   if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else if (pts.length) map.setView(pts[0], 14);
   else { const t = trip.custom?.days.find(d => d.lat != null); map.setView(t ? [t.lat, t.lng] : [22.5, 79], t ? 12 : 4); }
 
@@ -242,7 +251,10 @@ async function askClaude(trip, M, cur, btn, save) {
 
 function budgetCard(trip, M) {
   const band = profFor(trip).budget || 'mid';
-  const b = tripBudget({ days: M.days, travellers: trip.travellers || 1, band });
+  const transfers = [];
+  if (M.custom) M.days.slice(1).forEach((d, k) => { const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null); if (a && z && kmBetween(a, z) > 25) transfers.push({ from: prev.title || M.town(prev.i) || `Day ${k + 1}`, to: d.title || M.town(d.i) || `Day ${k + 2}`, km: kmBetween(a, z) * 1.25 }); });
+  else M.days.forEach(d => d.legs.forEach((l, k) => { if (l.short === 'Car' && l.km) transfers.push({ from: d.stops[k]?.name?.replace(/^Your stay in /, '') || 'town', to: d.stops[k + 1]?.name || 'town', km: l.km }); }));
+  const b = tripBudget({ days: M.days, travellers: trip.travellers || 1, band, transfers });
   return `<div class="budget"><h3>Rough budget: ${inr(b.total)}</h3><p class="small mute">About ${inr(b.perPerson)} a person for ${trip.travellers || 1} traveller${(trip.travellers || 1) > 1 ? 's' : ''}, before flights and trains. <label class="small">Travellers <input id="bud-n" type="number" min="1" max="20" value="${esc(trip.travellers || 1)}" style="width:64px;min-height:32px"></label> ${whyChip(['Stays follow the stay style in your profile (simple, comfortable or special).', 'Rides add up every leg on this map. Tickets assume about Rs 150 a stop; forts and palaces can cost more.', 'A planning guide, not a quote. Check prices on the booking sites.'])}</p>
     <table class="small">${b.lines.map(([k, v, why]) => `<tr><th>${esc(k)}</th><td>${inr(v)}</td><td class="mute">${esc(why)}</td></tr>`).join('')}</table></div>`;
 }
