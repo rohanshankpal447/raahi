@@ -15,6 +15,8 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Map my own itinerary**: paste any plan (notes, an agent's mail, a chat) and get the same map; Shortest route reorders a day without moving timed stops or meals; Ask Claude suggests stops to add or drop.
 - **Eat**: diet first (vegetarian, Jain, vegan, eggs fine) and allergies, restaurants near each day's stops or Near me now, filters, and Claude's picks; one tap makes a place lunch or dinner.
 - **Day check**: on each day of the map, flags a fixed time you cannot make, a very long day, many hours in rides, sights after sunset, forts at midday and a missing lunch, and points out golden hour.
+- **Notes on stops**: add your own note to any stop (booking number, who to ask for, what to order). It shows on the pin, in the WhatsApp copy, in the calendar file and on print, and stays on your phone.
+- **Undo**: every edit on the map shows an Undo button for a few seconds.
 - **Essentials near each day**: nearest ATM, pharmacy, hospital, fuel, toilets and police from OpenStreetMap, with India's emergency numbers.
 - **Between towns**: for a pasted trip, each town to town move with road distance and time, plus drive, train and redBus links.
 - **Offline maps you have opened**: the app, the map library and every map tile you have looked at stay on the phone, so a day's map still works in a fort with no signal.

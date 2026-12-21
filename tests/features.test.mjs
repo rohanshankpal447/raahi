@@ -350,3 +350,9 @@ test('calendar file to itinerary text, then to days', () => {
   assert.equal(p.days[0].date, '2027-01-20');
   assert.deepEqual(p.days[0].stops.map(s => [s.name, s.time, s.kind]), [['Taragarh Fort', 480, 'place'], ['Bundi Vilas', 1200, 'meal']]);
 });
+
+test('calendar file carries your own note on a stop', async () => {
+  const { tripIcs } = await import('../js/ics.js');
+  const ics = tripIcs('T', [{ date: '2027-01-20', stops: [{ name: 'Taragarh fort', at: 540, kind: 'place', lat: 25.45, lng: 75.63, mine: 'Guide Ramesh at gate' }] }], new Date(Date.UTC(2026, 11, 21)));
+  assert.match(ics.replace(/\r\n /g, ''), /DESCRIPTION:Guide Ramesh at gate\\nMap:/);
+});

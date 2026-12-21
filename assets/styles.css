@@ -287,3 +287,9 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 .booked{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--mute,#5b6386);margin-left:4px;white-space:nowrap}.booked input{width:16px;height:16px;min-height:0}
 .nearby{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}.nearby .on,.nearby [aria-pressed="true"]{background:var(--ind,#2340a8);color:#fff;border-color:var(--ind,#2340a8)}
 .toast-act{background:transparent;color:#ffd27a;border:0;font-weight:700;font-size:14.5px;padding:0 0 0 8px;min-height:auto;cursor:pointer;text-decoration:underline}
+
+/* Your own note on a stop */
+.mynote { margin-top: 4px; }
+.mynote summary { cursor: pointer; color: var(--muted, #5b6170); }
+.mynote textarea { width: 100%; min-height: 52px; font-size: 14px; margin-top: 4px; }
+@media print { .mynote:not([open]) { display: none; } .mynote textarea { border: 0; resize: none; padding: 0; } }

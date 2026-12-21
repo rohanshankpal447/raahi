@@ -146,7 +146,7 @@ function draw(el, trip, M, r) {
       ${!cur && M.custom ? hopCard(M) : ''}
       <div id="missout" aria-live="polite"></div>
       <div id="essout" aria-live="polite"></div>
-      ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
+      ${cur ? sideList(cur, M, trip) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
     </aside>
@@ -178,7 +178,7 @@ function draw(el, trip, M, r) {
         icon: L.divIcon({ className: '', html: `<span class="pin k-${esc(s.eat ? 'eat' : s.kind)}${s.approx ? ' approx' : ''}" style="--c:${col}"><b>${esc(label)}</b></span>`, iconSize: [30, 30], iconAnchor: [15, 15] }),
         title: s.name, keyboard: true, draggable: !!(cur && M.draggable)
       });
-      m.bindPopup(popup(s, day, M), { maxWidth: 280 });
+      m.bindPopup(popup(s, day, M, trip), { maxWidth: 280 });
       if (cur && M.draggable) m.on('dragend', () => { M.drag(day.i, s, m.getLatLng()); save('Pin moved. Times and rides updated.'); });
       m.addTo(layer); s.marker = m;
     });
@@ -221,12 +221,12 @@ function draw(el, trip, M, r) {
       const lines = [`*${trip.title}*`];
       M.days.forEach(d => {
         lines.push('', `*${dayName(d)}*${d.title ? ` · ${d.title}` : ''}`);
-        d.stops.filter(x => x.kind !== 'stay').forEach((x, k) => lines.push(`${x.at != null ? toHM(x.at) : '•'} ${x.name}${x.lat != null ? ` https://maps.google.com/?q=${(+x.lat).toFixed(5)},${(+x.lng).toFixed(5)}` : ''}`));
+        d.stops.filter(x => x.kind !== 'stay').forEach((x, k) => { lines.push(`${x.at != null ? toHM(x.at) : '•'} ${x.name}${x.lat != null ? ` https://maps.google.com/?q=${(+x.lat).toFixed(5)},${(+x.lng).toFixed(5)}` : ''}`); const n = myNote(trip, x); if (n) lines.push(`   Note: ${n}`); });
       });
       lines.push('', 'Planned on Raahi');
       copy(lines.join('\n')); toast('Copied. Paste it into your group chat.'); return;
     }
-    if (t.id === 'ics') { download(`${trip.title.replace(/[^\w ]+/g, '')}.ics`, tripIcs(trip.title, M.days), 'text/calendar'); toast('Calendar file saved. Open it to add every stop to your calendar.'); return; }
+    if (t.id === 'ics') { download(`${trip.title.replace(/[^\w ]+/g, '')}.ics`, tripIcs(trip.title, withNotes(trip, M.days)), 'text/calendar'); toast('Calendar file saved. Open it to add every stop to your calendar.'); return; }
     if (t.id === 'csv') { download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, [csvRow(['Name', 'Latitude', 'Longitude', 'Day', 'Time', 'Description']), ...M.days.flatMap(d => d.stops.map(s => csvRow([s.name, s.lat, s.lng, `Day ${d.i + 1}`, s.at != null ? toHM(s.at) : '', s.note || ''])))].join('\n'), 'text/csv'); return; }
     if (t.id === 'eatnear') return showFood(cur, M, t);
     if (t.id === 'ess') return showEssentials(cur, M, t);
@@ -255,6 +255,8 @@ function draw(el, trip, M, r) {
     }
   });
   el.addEventListener('change', e => {
+    const nt = e.target.closest('textarea[data-mynote]');
+    if (nt) { const v = nt.value.trim().slice(0, 300); const all = { ...(trip.mynotes || {}) }; if (v) all[nt.dataset.mynote] = v; else delete all[nt.dataset.mynote]; trip.mynotes = all; S.saveTrip(trip); const sm = nt.closest('details')?.querySelector('summary'); if (sm) sm.textContent = v ? 'My note' : 'Add a note'; toast(v ? 'Note saved on this phone' : 'Note removed'); return; }
     const bk = e.target.closest('input[data-book]');
     if (bk) { trip.booked = { ...(trip.booked || {}), [bk.dataset.book]: bk.checked }; S.saveTrip(trip); const n = Object.values(trip.booked).filter(Boolean).length; toast(bk.checked ? `Marked booked. ${n} booking${n === 1 ? '' : 's'} done for this trip.` : 'Marked not booked'); return; }
     if (e.target.id === 'bud-n') { trip.travellers = Math.max(1, Math.min(20, +e.target.value || 1)); return save('Budget updated'); }
@@ -329,7 +331,12 @@ function budgetCard(trip, M) {
     <table class="small">${b.lines.map(([k, v, why]) => `<tr><th>${esc(k)}</th><td>${inr(v)}</td><td class="mute">${esc(why)}</td></tr>`).join('')}</table></div>`;
 }
 
-function sideList(cur, M) {
+// Your own note on a stop (booking number, who to ask for, what to order). Kept by place name, so it follows the stop to another day.
+const noteKey = s => String(s.name || '').trim().toLowerCase().slice(0, 80);
+const myNote = (trip, s) => (trip.mynotes && trip.mynotes[noteKey(s)]) || '';
+const withNotes = (trip, days) => days.map(d => ({ ...d, stops: d.stops.map(s => ({ ...s, mine: myNote(trip, s) })) }));
+
+function sideList(cur, M, trip) {
   const days = M.days;
   return `<h3>Day ${cur.i + 1}${cur.date ? ` · ${esc(fmtDay(cur.date))}` : ''}${cur.title ? ` · ${esc(cur.title)}` : ''}</h3>
   ${cur.missing ? `<p class="small" style="color:var(--bad)">${cur.missing} place${cur.missing > 1 ? 's' : ''} could not be found and ${cur.missing > 1 ? 'are' : 'is'} not on the map.</p>` : ''}
@@ -344,6 +351,7 @@ function sideList(cur, M) {
         : s.time != null ? `<span class="small mute">${esc(toHM(s.time))}${s.end && s.end !== s.time ? ` to ${esc(toHM(s.end))}` : ''}</span>` : ''}
       ${s.note ? `<span class="chip">${esc(s.note)}</span>` : ''}
       ${s.place?.blurb ? `<details><summary class="small">About</summary><p class="small">${esc(s.place.blurb)}</p>${s.place.tip ? `<p class="small mute">${esc(s.place.tip)}</p>` : ''}</details>` : ''}
+      ${s.kind === 'travel' ? '' : (() => { const n = myNote(trip, s); return `<details class="mynote"${n ? ' open' : ''}><summary class="small">${n ? 'My note' : 'Add a note'}</summary><label><span class="sr">Your note on ${esc(s.name)}</span><textarea data-mynote="${esc(noteKey(s))}" rows="2" maxlength="300" placeholder="Booking number, who to ask for, what to order">${esc(n)}</textarea></label></details>`; })()}
       <div class="row" style="gap:6px;margin-top:4px">${M.canShift ? `<button class="ghost sm" type="button" data-shift="-1" data-id="${id}" ${k === 0 ? 'disabled' : ''} aria-label="Move ${esc(s.name)} earlier">Up</button><button class="ghost sm" type="button" data-shift="1" data-id="${id}" ${k === cur.stops.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(s.name)} later">Down</button>` : ''}${moveSel}${(s.place && s.kind !== 'travel' && s.kind !== 'stay') || M.custom ? `<button class="ghost sm" type="button" data-rm="${id}">Remove</button>` : ''}</div>
     </li>`;
   }).join('')}</ol>
@@ -351,13 +359,15 @@ function sideList(cur, M) {
   ${M.custom ? '' : `<p class="small mute">Changes rebuild the day around what you keep. <a href="${esc(M.back)}">Back to the full plan</a></p>`}`;
 }
 
-function popup(s, day, M) {
+function popup(s, day, M, trip) {
   const p = s.place;
+  const mine = trip ? myNote(trip, s) : '';
   const id = esc(String(s.id));
   return `<div class="tmpop"><b>${esc(s.name)}</b>${s.time != null ? `<br><span class="small">Day ${day.i + 1}, ${esc(toHM(s.time))}${s.est ? ' (estimated)' : ''}</span>` : ''}
     ${p?.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
     ${p?.blurb ? `<p class="small">${esc(p.blurb.slice(0, 220))}${p.blurb.length > 220 ? '…' : ''}</p>` : ''}
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}
+    ${mine ? `<p class="small"><b>My note:</b> ${esc(mine)}</p>` : ''}
     <p class="small"><a href="${esc(p?.gUrl || s.url || mapsSearch(p?.q || s.name))}" target="_blank" rel="noopener">Open in Google Maps</a></p>
     ${(p && s.kind !== 'travel' && s.kind !== 'stay') || M.custom ? `<button class="ghost sm" type="button" data-rm="${id}">Remove</button>` : ''}</div>`;
 }
