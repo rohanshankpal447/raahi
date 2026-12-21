@@ -68,7 +68,7 @@ Places: ${JSON.stringify(places)}`
 
   // A free question about one trip ("my knees hurt, avoid climbs"): an answer plus changes the app can apply.
   ask: {
-    maxTokens: 1500,
+    maxTokens: 2500,
     schema: obj({ answer: S, remove: { type: 'array', items: S }, add: { type: 'array', items: obj({ id: S, date: S }) }, pace: { type: 'string', enum: ['keep', ...PACE] } }),
     build(input) {
       const q = str(input.question, 600);
@@ -98,7 +98,7 @@ Answer the question in under 120 words. If the plan should change, list ids to r
 
   // Rank restaurants already found on the map for this traveller and this day.
   eats: {
-    maxTokens: 900,
+    maxTokens: 2000,
     schema: obj({ picks: { type: 'array', items: obj({ id: S, why: S }) }, note: S }),
     build(input) {
       const cands = arr(input.candidates, 40).map(c => ({ id: str(c.id, 80), name: str(c.name, 90), cuisine: arr(c.cuisine, 4).map(x => str(x, 24)), veg: str(c.veg, 8), rating: c.rating == null ? null : +c.rating, price: c.price == null ? null : +c.price, km: +(+c.km || 0).toFixed(1) })).filter(c => c.id && c.name);
@@ -152,7 +152,7 @@ Leave out travel legs themselves ("drive to X"), but use their destination as th
 
   // A packing list for this trip: weather, places, activities and the traveller's style.
   pack: {
-    maxTokens: 1400,
+    maxTokens: 4000,
     schema: obj({ groups: { type: 'array', items: obj({ name: S, items: { type: 'array', items: obj({ item: S, why: S }) } }) }, tip: S }),
     build(input) {
       const days = arr(input.days, 30).map(d => ({ date: str(d.date, 10), town: str(d.town, 60), max: d.max == null ? null : Math.round(+d.max), min: d.min == null ? null : Math.round(+d.min), rain: d.rain == null ? null : Math.round(+d.rain), stops: arr(d.stops, 12).map(x => str(x, 50)) }));

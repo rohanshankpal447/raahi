@@ -27,7 +27,8 @@ export async function render(el, r) {
   try { if (pts.length) wx = await tripWeather(pts); } catch { /* list still works without weather */ }
   days.forEach(d => { const w = wx.rows.find(x => x.date === d.date); if (w) Object.assign(d, { max: w.max, min: w.min, rain: w.rain, rainMode: wx.mode === 'forecast' ? 'pct' : 'mm' }); });
 
-  if (!trip.packList) trip.packList = { by: 'raahi', ...packList({ days, prof, intl: M.india === false }) };
+  if (trip.packList?.by === 'raahi' && !trip.packList.wx && wx.rows.length) trip.packList = null;
+  if (!trip.packList) trip.packList = { by: 'raahi', wx: !!wx.rows.length, ...packList({ days, prof, intl: M.india === false }) };
   trip.packed ||= {};
   const extra = () => (trip.packExtra ||= []);
   const save = () => S.saveTrip(trip);
@@ -44,7 +45,7 @@ export async function render(el, r) {
     <section class="band zone" style="padding-bottom:12px"><div class="wrap">
       <p class="small mute"><a href="#/">Plan</a> / <a href="${esc(M.back)}">${esc(M.backLabel)}</a> / Packing</p>
       <h1>Packing for ${esc(trip.title)}</h1>
-      <p class="mute">${esc(wxLine())} ${days.length} day${days.length > 1 ? 's' : ''}${days[0]?.date ? ` from ${esc(fmtDay(days[0].date))}` : ''}. ${trip.packList.by === 'claude' ? 'Tailored by Claude for these days and places.' : 'Built from your weather and the places on your plan.'}</p>
+      <p class="mute">${esc(wxLine())} ${days.length} day${days.length > 1 ? 's' : ''}${days[0]?.date ? ` from ${esc(fmtDay(days[0].date))}` : ''}. ${trip.packList.by === 'claude' ? 'Tailored by Claude for these days and places.' : wx.rows.length ? 'Built from your weather and the places on your plan.' : 'Built from the places on your plan.'}</p>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${done}"><i style="width:${items.length ? Math.round(done / items.length * 100) : 0}%"></i></div>
       <p class="small mute">${done} of ${items.length} packed</p>
     </div></section>
@@ -94,7 +95,7 @@ export async function render(el, r) {
     if (t.dataset.rm != null) { extra().splice(+t.dataset.rm, 1); save(); draw(); return; }
     if (t.id === 'print') { print(); return; }
     if (t.id === 'reset') { trip.packed = {}; save(); draw(); return; }
-    if (t.id === 'quick') { trip.packList = { by: 'raahi', ...packList({ days, prof, intl: M.india === false }) }; save(); draw(); return; }
+    if (t.id === 'quick') { trip.packList = { by: 'raahi', wx: !!wx.rows.length, ...packList({ days, prof, intl: M.india === false }) }; save(); draw(); return; }
     if (t.id === 'copy') {
       const txt = [`Packing for ${trip.title}`, ...trip.packList.groups.flatMap(g => ['', g.name, ...g.items.map(i => `${trip.packed[key(i.item)] ? '[x]' : '[ ]'} ${i.item}`)]), ...(extra().length ? ['', 'Own items', ...extra().map(i => `${trip.packed[key(i)] ? '[x]' : '[ ]'} ${i}`)] : [])].join('\n');
       copy(txt); toast('Copied. Paste it into WhatsApp or Notes.'); return;

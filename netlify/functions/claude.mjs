@@ -70,6 +70,7 @@ export default async (req, context) => {
           output_config: { effort: 'low', format: jsonSchemaOutputFormat(task.schema) }
         }).finalMessage();
         if (msg.stop_reason === 'refusal') out = { error: 'Claude declined this request' };
+        else if (msg.stop_reason === 'max_tokens') { console.error(`claude ${body.task}: answer cut at ${task.maxTokens} tokens`); out = { error: 'Claude\'s answer ran too long. Try again with a shorter request.' }; }
         else {
           const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
           const parsed = msg.parsed_output ?? JSON.parse(text);
@@ -80,6 +81,7 @@ export default async (req, context) => {
           if (cache.size > 300) cache.delete(cache.keys().next().value);
         }
       } catch (e) {
+        console.error(`claude ${body.task}:`, e?.status ?? '', e?.message || e);
         out = { error: e instanceof Anthropic.AuthenticationError ? 'The Claude key on the server is not valid'
           : e instanceof Anthropic.PermissionDeniedError ? 'The Claude account has hit its spend limit or lacks access'
           : e instanceof Anthropic.RateLimitError ? 'Claude is busy, try again in a minute'
