@@ -18,6 +18,7 @@ import { aiOn, claude, profileFor } from '../live/ai.js';
 import { essentials as osmEssentials } from '../live/osm.js';
 import { ESS, EMERGENCY, nearestEssentials } from '../essentials.js';
 import { missedSights } from '../missed.js';
+import { DIETS, vegFor } from './eat.js';
 import { nearby as wikiNearby } from '../live/wiki.js';
 
 let map = null, layer = null, foodLayer = null, essLayer = null, missLayer = null, missRows = [], timer = null, foodRows = [];
@@ -74,7 +75,7 @@ function planModel(trip, pack) {
 function customModel(trip) {
   const c = trip.custom, india = c.india !== false;
   return {
-    custom: true, back: '#/', backLabel: 'Your trips', india,
+    custom: true, back: '#/', backLabel: 'Your trips', india, trip,
     rebuild: () => customModel(trip),
     town: di => c.days[di]?.town || '',
     days: c.days.map((d, i) => {
@@ -244,6 +245,8 @@ function draw(el, trip, M, r) {
     }
   });
   el.addEventListener('change', e => {
+    const bk = e.target.closest('input[data-book]');
+    if (bk) { trip.booked = { ...(trip.booked || {}), [bk.dataset.book]: bk.checked }; S.saveTrip(trip); const n = Object.values(trip.booked).filter(Boolean).length; toast(bk.checked ? `Marked booked. ${n} booking${n === 1 ? '' : 's'} done for this trip.` : 'Marked not booked'); return; }
     if (e.target.id === 'bud-n') { trip.travellers = Math.max(1, Math.min(20, +e.target.value || 1)); return save('Budget updated'); }
     const mv = e.target.closest('select[data-move]');
     if (mv && mv.value !== '') { const s = stopOf(mv.dataset.move); if (s) { M.move(cur.i, s, +mv.value); save(`${s.name} moved to Day ${+mv.value + 1}`); } return; }
@@ -270,6 +273,9 @@ async function askClaude(trip, M, cur, btn, save) {
 }
 
 // Where to sleep: for each run of days in one town, the middle of those days' stops and the stop nearest it.
+// A "Booked" tick next to each stay and town to town move, kept on the trip.
+const bookBox = (trip, key) => trip ? `<label class="booked"><input type="checkbox" data-book="${esc(key)}" ${trip.booked?.[key] ? 'checked' : ''}> Booked</label>` : '';
+
 function stayCard(trip, M) {
   const runs = [];
   M.days.forEach(d => {
@@ -285,7 +291,7 @@ function stayCard(trip, M) {
     const inD = r2.days[0].date, outD = r2.days[r2.days.length - 1].date;
     const out = outD ? addDays(outD, 1) : '';
     const p = `${`${near.name}${r2.town ? `, ${r2.town}` : ''}`.replace(/\|/g, ' ')}|${near.lat.toFixed(5)}|${near.lng.toFixed(5)}`;
-    return `<li><b>${esc(r2.town || `Day ${r2.days[0].i + 1}`)}</b>: stay near ${esc(near.name)}, about ${avg.toFixed(1)} km on average to that town's stops. <a href="#/stays?p=${encodeURIComponent(p)}${inD ? `&in=${inD}&out=${out}` : ''}&n=${trip.travellers || 2}">See stays there</a></li>`;
+    return `<li><b>${esc(r2.town || `Day ${r2.days[0].i + 1}`)}</b>: stay near ${esc(near.name)}, about ${avg.toFixed(1)} km on average to that town's stops. <a href="#/stays?p=${encodeURIComponent(p)}${inD ? `&in=${inD}&out=${out}` : ''}&n=${trip.travellers || 2}">See stays there</a> ${bookBox(trip, `stay:${r2.town || r2.days[0].i}`)}</li>`;
   });
   return rows.length ? `<div class="budget"><h3>Where to stay ${whyChip(['The middle of each town\'s stops, so rides each day stay short.', 'Opens Stays with your dates; compare prices on your booking sites.'])}</h3><ul class="small" style="padding-left:18px;margin:6px 0">${rows.join('')}</ul></div>` : '';
 }
@@ -300,7 +306,7 @@ function hops(M) {
 function hopCard(M) {
   const list = hops(M);
   if (!list.length) return '';
-  return `<div class="budget"><h3>Between towns</h3><ul class="small">${list.map(h => { const L2 = hopLinks(h.from, h.to, M.india); const hrs = (h.min || h.km / (M.india ? 50 : 70) * 60) / 60; return `<li><b>Day ${h.day}: ${esc(h.from)} to ${esc(h.to)}</b>, about ${Math.round(h.km)} km by road, ${hrs < 1 ? 'under an hour' : `${Math.round(hrs * 2) / 2} hours`} driving. <a href="${esc(L2.road)}" target="_blank" rel="noopener">Drive</a> · <a href="${esc(L2.trains)}" target="_blank" rel="noopener">Trains</a> · <a href="${esc(L2.bus)}" target="_blank" rel="noopener">${M.india ? 'Buses on redBus' : 'All options'}</a></li>`; }).join('')}</ul><p class="small mute">Road distance is estimated from the map. Book trains early in peak season.</p></div>`;
+  return `<div class="budget"><h3>Between towns</h3><ul class="small">${list.map(h => { const L2 = hopLinks(h.from, h.to, M.india); const hrs = (h.min || h.km / (M.india ? 50 : 70) * 60) / 60; return `<li><b>Day ${h.day}: ${esc(h.from)} to ${esc(h.to)}</b>, about ${Math.round(h.km)} km by road, ${hrs < 1 ? 'under an hour' : `${Math.round(hrs * 2) / 2} hours`} driving. <a href="${esc(L2.road)}" target="_blank" rel="noopener">Drive</a> · <a href="${esc(L2.trains)}" target="_blank" rel="noopener">Trains</a> · <a href="${esc(L2.bus)}" target="_blank" rel="noopener">${M.india ? 'Buses on redBus' : 'All options'}</a> ${bookBox(M.trip, `hop:${h.day}`)}</li>`; }).join('')}</ul><p class="small mute">Road distance is estimated from the map. Book trains early in peak season.</p></div>`;
 }
 
 function budgetCard(trip, M) {
@@ -406,19 +412,27 @@ async function showFood(cur, M, btn) {
   const stops = cur.stops.filter(s => s.kind !== 'travel');
   if (!stops.length) return;
   const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
+  // Ask the diet once, before the first search, so the pins suit the traveller.
+  const box = document.getElementById('essout');
+  if (!S.active().diet) {
+    if (box) box.innerHTML = `<div class="essbox"><h3>What do you eat?</h3><p class="small mute">Raahi shows places that suit it, and remembers it for every trip.</p><div class="row" style="gap:6px">${DIETS.map(([v, l]) => `<button class="ghost sm" type="button" data-diet="${v}">${esc(l)}</button>`).join('')}</div></div>`;
+    box?.querySelectorAll('[data-diet]').forEach(b => b.addEventListener('click', () => { const p = S.active(); p.diet = b.dataset.diet; S.upsertProfile(p); box.innerHTML = ''; showFood(cur, M, btn); }));
+    box?.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'nearest' });
+    return;
+  }
   btn.disabled = true; btn.textContent = 'Finding restaurants';
   const diet = S.active().diet || 'any';
-  const veg = /veg|jain/i.test(diet) && !/non/i.test(diet);
+  const vf = vegFor(diet), veg = vf === 'only';
   try {
     const town = M.town(cur.i);
     const { rows } = await findFood(c, town, 3);
-    foodRows = filterFood(rows, { km: 1.5, veg: veg ? 'only' : '' }, stops).slice(0, 60);
+    foodRows = filterFood(rows, { km: 1.5, veg: vf, sort: 'best', diet }, stops).slice(0, 60);
     foodLayer = L.layerGroup().addTo(map);
     foodRows.forEach(f => L.marker([f.lat, f.lng], { icon: L.divIcon({ className: '', html: `<span class="pin cand${f.veg === 'only' ? ' veg' : ''}"></span>`, iconSize: [16, 16], iconAnchor: [8, 8] }), title: f.name })
       .bindPopup(`<div class="tmpop"><b>${esc(f.name)}</b><br><span class="small">${esc([f.kind, ...f.cuisine].join(', '))}${f.veg === 'only' ? ' · Pure veg' : f.veg === 'yes' ? ' · Veg options' : ''}${f.rating ? ` · ${f.rating} on Google` : ''}</span><br><span class="small mute">${f.km.toFixed(1)} km from ${esc(f.near)}</span>
         <div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="lunch">Lunch here</button><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="dinner">Dinner here</button></div>
         <p class="small"><a href="${esc(f.url || mapsSearch(`${f.name} ${town}`))}" target="_blank" rel="noopener">Google Maps</a></p></div>`, { maxWidth: 260 }).addTo(foodLayer));
-    toast(foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
+    toast(foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : vf ? 'veg friendly ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
     btn.textContent = 'Hide restaurants';
   } catch (e) { toast(e.message || 'Restaurant search is busy'); btn.textContent = 'Restaurants near these stops'; }
   btn.disabled = false;
