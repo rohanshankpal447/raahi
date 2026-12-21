@@ -114,7 +114,8 @@ export function parseItinerary(text, startDate) {
     });
     if (!town && stops.length && bi === 0 && !hm) { /* first line may be just a town name */ }
     town = town.replace(/^(arrive|arrival|reach)\s+(in|at)\s+/i, '').replace(/\s+(day trip|trip|sightseeing|tour)$/i, '').trim();
-    if (bl.pre && !stops.length) return; // a title line before the first day
+    // A title line before the first day ("Rajasthan with family") is not a day.
+    if (bl.pre && (!stops.length || (bl.length === 1 && !/[,;]/.test(raw) && parseTime(raw) == null))) return;
     if (!town) town = lastTown;
     lastTown = town || lastTown;
     if (stops.length || town) days.push({ town, date, stops });
