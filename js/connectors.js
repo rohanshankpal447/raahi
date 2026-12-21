@@ -56,7 +56,7 @@ export const PROVIDERS = {
     { id: 'wikivoyage', name: 'Wikivoyage and Wikipedia', kind: 'live' }
   ],
   ai: [
-    { id: 'claude', name: 'Claude refines plans', kind: 'live', needs: 'claude' }
+    { id: 'claude', name: 'Claude refines plans', kind: 'live', needs: 'claude', site: true }
   ]
 };
 

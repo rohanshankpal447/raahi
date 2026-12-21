@@ -13,8 +13,8 @@ export async function serverStatus() {
       const r = await fetch('/api/claude', { headers: { accept: 'application/json' }, cache: 'no-store' });
       if (r.ok && /json/.test(r.headers.get('content-type') || '')) { st = await r.json(); break; }
       if (r.status === 404) { st = { enabled: false }; break; }
-    } catch { /* try once more */ }
-    st = { enabled: false };
+      st = { enabled: false, error: `answered ${r.status}` };
+    } catch (e) { st = { enabled: false, error: e.message || 'no answer' }; }
   }
   stAt = Date.now();
   return st;

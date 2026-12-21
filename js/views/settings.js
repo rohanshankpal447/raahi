@@ -1,5 +1,6 @@
 // Connectors: which sites Raahi searches, in what order, and the keys that switch on live data.
 import * as S from '../store.js';
+import { serverStatus } from '../live/ai.js';
 import { esc, $, $$, toast, whyChip, fresh } from '../ui.js';
 import * as C from '../connectors.js';
 import { clearCache } from '../live/build.js';
@@ -42,7 +43,8 @@ export async function render(el) {
   <section class="band zone"><div class="wrap">
     <h2>Keys for live data ${whyChip(['Keys stay in this browser. Google and Claude keys are used directly from your browser; Travelpayouts and Viator keys pass through a small relay on this site, which forwards them to that partner only and stores nothing.', 'Without keys Raahi still works: places come from OpenStreetMap, Wikivoyage and Wikipedia, and every site opens with your search filled in.'])}</h2>
     <div class="grid g2">${KEYS.map(([id, label, what, url, how]) => `<div class="card"><label class="f">${esc(label)}<input type="password" data-key="${id}" value="${esc(st.keys[id] || '')}" autocomplete="off" spellcheck="false"></label><p class="small">${esc(what)}</p><p class="small mute">${esc(how)} <a href="${esc(url)}" target="_blank" rel="noopener">Get one</a></p></div>`).join('')}</div>
-    <label class="chip" style="margin-top:12px"><input type="checkbox" id="ai-auto" ${st.ai !== false ? 'checked' : ''} style="width:auto;min-height:auto"> Show the Refine with Claude button on plans</label>
+    <div class="card" style="margin-top:12px"><h3>Claude</h3><p class="small" id="ai-st">Checking whether Claude is on for this site.</p>
+    <label class="chip"><input type="checkbox" id="ai-auto" ${st.ai !== false ? 'checked' : ''} style="width:auto;min-height:auto"> Use Claude on this device (tunes plans, answers trip questions, picks restaurants, reads pasted itineraries)</label></div>
     <h2 style="margin-top:24px">Partner IDs ${whyChip(['If you join an affiliate programme, your ID is added to the links Raahi opens so bookings are credited to you. Leave blank otherwise.'])}</h2>
     <div class="grid g3">${IDS.map(([id, label]) => `<label class="f">${esc(label)}<input data-id="${id}" value="${esc(st.ids[id] || '')}" autocomplete="off"></label>`).join('')}</div>
     <h2 style="margin-top:24px">You</h2>
@@ -78,3 +80,15 @@ export async function render(el) {
   });
   $('#clear').addEventListener('click', () => { clearCache(); forgetAll(); toast('Cached places cleared: they reload live next time'); });
 }
+
+// Shows whether the site's own Claude is switched on, as this browser sees it.
+async function showClaudeStatus() {
+  const box = document.getElementById('ai-st'); if (!box) return;
+  const s = await serverStatus();
+  const spent = S.settings().aiSpend;
+  box.textContent = s.enabled
+    ? `On for every visitor, paid by the site owner (model ${s.model}). No key needed here.${spent ? ` This device has used about $${spent.usd.toFixed(3)} over ${spent.n} answer${spent.n > 1 ? 's' : ''}.` : ''}`
+    : (s.error ? `This browser could not reach the site's Claude (${s.error}). ` : 'Not switched on for this site yet. ') + 'A Claude key below works from this browser only.';
+}
+setTimeout(showClaudeStatus, 0);
+addEventListener('hashchange', () => setTimeout(showClaudeStatus, 50));
