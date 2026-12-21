@@ -6,7 +6,7 @@ import { installMocks } from './fixtures/live-mocks.mjs';
 const calls = installMocks();
 const { parseOsm, parseText, parseGoogle } = await import('../js/live/hours.js');
 const { parseListings, clean } = await import('../js/live/wikivoyage.js');
-const { buildTown, buildDest, buildStays, classify, same } = await import('../js/live/build.js');
+const { buildTown, buildDest, buildStays, classify, same, wpIsSight } = await import('../js/live/build.js');
 const { sunTimes, toParam, fromParam } = await import('../js/live/geo.js');
 const { buildPlan, suggestRoute } = await import('../js/engine.js');
 const { migrate } = await import('../js/legacy.js');
@@ -41,6 +41,13 @@ test('classifier and name matching', () => {
   assert.ok(!same('Sukh Mahal', 'Moti Mahal'));
 });
 
+test('Wikipedia filter keeps sights and drops towns, stations and festivals', () => {
+  assert.ok(wpIsSight('Raniji ki Baori', 'Stepwell in Rajasthan', 'Bundi'));
+  assert.ok(!wpIsSight('Bundi TV Tower', 'TV and Radio(FM) Broadcast in Bundi, Rajasthan', 'Bundi'));
+  assert.ok(!wpIsSight('Bundi State', 'Princely state of India', 'Bundi'));
+  assert.ok(wpIsSight('Jantar Mantar, Jaipur', 'Astronomical observation site', 'Jaipur'));
+});
+
 test('sunrise and sunset are plausible for Rajasthan in February', () => {
   const t = sunTimes(25.44, 75.64, '2027-02-21');
   assert.ok(t.rise > '06:45' && t.rise < '07:15', t.rise);
@@ -64,7 +71,11 @@ test('a town builds live from mocked sources, merged and explained', async () =>
   assert.ok(t.places.some(p => p.kind === 'meal' && p.name === 'Rainbow Cafe'));
   assert.ok(t.places.every(p => p.why || p.kind === 'meal'), 'every place carries a reason');
   assert.equal(new Set(t.places.map(p => p.id)).size, t.places.length, 'ids unique');
-  assert.equal(t.town.airports[0].iata, 'JAI'); assert.equal(t.town.stations[0].code, 'BUDI');
+  assert.equal(t.town.airports[0].iata, 'JAI', 'bigger airport ranks above the nearer small one'); assert.equal(t.town.stations[0].code, 'BUDI');
+  assert.ok(byName('Chauth Mata Temple').src.includes('Wikipedia'), 'Wikipedia nearby article added');
+  assert.ok(byName('Chauth Mata Temple').cat.includes('spiritual'));
+  assert.ok(!t.places.some(p => /railway station|Teej|^Bundi$/.test(p.name)), 'non-sights filtered out');
+  assert.ok(fort.src.includes('Wikipedia'));
   const n = calls.length; await buildTown(bundi); assert.equal(calls.length, n, 'second build comes from cache');
 });
 

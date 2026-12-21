@@ -1,13 +1,17 @@
 # Live data
 
+Raahi keeps no destination data in the repo. Public map servers are sometimes busy, so every source is optional: a town builds from whatever answers, and a partial result is cached for one day instead of 14.
+
 Raahi keeps no destination data in the repo. When someone searches a place, `js/live/build.js` assembles it from these sources and caches it in the browser for 14 days (`raahi.cache`).
 
 | Source | Used for | Key | File |
 |---|---|---|---|
-| Photon, Nominatim fallback | Place search and coordinates | None | `js/live/geo.js` |
-| OpenStreetMap Overpass | Sights, opening hours, stays, airports (IATA), stations (codes) | None | `js/live/osm.js` |
+| Photon, then Open-Meteo place search; Nominatim only on submit | Place search and coordinates | None | `js/live/geo.js` |
+| Wikipedia nearby articles | The reliable base list of sights, with coordinates, photos and how well documented each is | None | `js/live/wiki.js` |
+| Wikidata | Airports with IATA codes and Indian railway station codes | None | `js/live/wikidata.js` |
+| OpenStreetMap Overpass (four public servers) | Extra sights, opening hours, stays; optional, with a 20 second budget | None | `js/live/osm.js` |
 | Wikivoyage | Places travellers recommend, food picks, hours and prices in text | None | `js/live/wikivoyage.js` |
-| Wikipedia | Photos and two-line descriptions | None | `js/live/wiki.js` |
+| Wikipedia summaries | Two-line descriptions and photos for guide picks | None | `js/live/wiki.js` |
 | Google Places (New), Maps JavaScript API | Ratings, review counts, hours, photos, hidden gems | User or site key | `js/live/google.js` |
 | Claude | Durations, best times, tips, on request | User key | `js/live/ai.js` |
 | Travelpayouts (Aviasales data) | Recent flight fares | User token, via relay | `js/live/partners.js` |

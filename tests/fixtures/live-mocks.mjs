@@ -36,6 +36,24 @@ export const wikiSummaries = { query: { normalized: [], pages: {
   3: { title: '84 Pillared Cenotaph', extract: 'A cenotaph in a city in Gujarat.', thumbnail: { source: 'https://upload.wikimedia.org/wrong.jpg' } }
 } } };
 
+export const wpGeo = { query: { geosearch: [
+  { title: 'Bundi', lat: 25.4385, lon: 75.6372 },
+  { title: 'Taragarh Fort, Bundi', lat: 25.4419, lon: 75.6378 },
+  { title: 'Chauth Mata Temple, Bundi', lat: 25.452, lon: 75.646 },
+  { title: 'Bundi railway station', lat: 25.4227, lon: 75.6466 },
+  { title: 'Kajali Teej Mela', lat: 25.44, lon: 75.64 }
+] } };
+export const wpProps = { query: { pages: [
+  { title: 'Bundi', description: 'City in Rajasthan, India', length: 20201 },
+  { title: 'Taragarh Fort, Bundi', description: 'Fort and palace in Rajasthan, India', length: 9053, thumbnail: { source: 'https://upload.wikimedia.org/taragarh.jpg' } },
+  { title: 'Chauth Mata Temple, Bundi', description: 'Hindu temple in Rajasthan, India', length: 4795, thumbnail: { source: 'https://upload.wikimedia.org/chauth.jpg' } },
+  { title: 'Bundi railway station', description: 'Railway Station in Rajasthan, India', length: 2972 },
+  { title: 'Kajali Teej Mela', description: 'Indian festival', length: 9682 }
+] } };
+const bind = (label, key, code, lng, lat, links) => ({ itemLabel: { value: label }, [key]: { value: code }, loc: { value: `Point(${lng} ${lat})` }, links: { value: String(links) } });
+export const wdAir = { results: { bindings: [bind('Jaipur International Airport', 'iata', 'JAI', 75.8122, 26.8242, 30), bind('Kota Airport', 'iata', 'KTU', 75.8456, 25.16, 6), bind('Maharana Pratap Airport', 'iata', 'UDR', 73.8961, 24.6177, 20)] } };
+export const wdRail = { results: { bindings: [bind('Bundi railway station', 'code', 'BUDI', 75.6466, 25.4227, 4), bind('Kota Junction', 'code', 'KOTA', 75.88, 25.21, 12)] } };
+
 export function installMocks() {
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
@@ -47,7 +65,10 @@ export function installMocks() {
     }
     if (u.includes('wikivoyage') && u.includes('list=search')) return ok(wvSearch);
     if (u.includes('wikivoyage') && u.includes('action=parse')) return ok(wvParse);
+    if (u.includes('wikipedia.org') && u.includes('list=geosearch')) return ok(wpGeo);
+    if (u.includes('wikipedia.org') && u.includes('description')) return ok(wpProps);
     if (u.includes('wikipedia.org')) return ok(wikiSummaries);
+    if (u.includes('query.wikidata.org')) return ok(decodeURIComponent(u).includes('P238') ? wdAir : wdRail);
     if (u.includes('photon')) return ok({ features: [{ geometry: { coordinates: [75.6372, 25.4385] }, properties: { name: 'Bundi', state: 'Rajasthan', country: 'India', osm_value: 'town' } }] });
     return { ok: false, status: 404, json: async () => ({}) };
   };

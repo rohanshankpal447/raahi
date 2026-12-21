@@ -4,13 +4,14 @@
 import * as osm from './osm.js';
 import * as wv from './wikivoyage.js';
 import * as wiki from './wiki.js';
+import * as wd from './wikidata.js';
 import * as gp from './google.js';
 import { parseOsm, parseText } from './hours.js';
 import { sunTable, km as dist } from './geo.js';
 import { googleKey, isOn } from '../connectors.js';
 import { today } from '../ui.js';
 
-const VERSION = 2;
+const VERSION = 3;
 const TTL = 14 * 864e5;
 const CACHE = 'raahi.cache';
 
@@ -29,12 +30,12 @@ export function same(a, b) {
 
 // Cache in its own key so trips and profiles stay small in backups.
 function cacheGet(k) {
-  try { const c = JSON.parse(localStorage.getItem(CACHE) || '{}'); const v = c[k]; return v && Date.now() - v.t < TTL && v.ver === VERSION ? v.v : null; } catch { return null; }
+  try { const c = JSON.parse(localStorage.getItem(CACHE) || '{}'); const v = c[k]; return v && Date.now() - v.t < (v.ttl || TTL) && v.ver === VERSION ? v.v : null; } catch { return null; }
 }
-function cachePut(k, v) {
+function cachePut(k, v, ttl = TTL) {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE) || '{}');
-    c[k] = { t: Date.now(), ver: VERSION, v };
+    c[k] = { t: Date.now(), ver: VERSION, ttl, v };
     const keys = Object.keys(c).sort((a, b) => c[b].t - c[a].t);
     keys.slice(16).forEach(x => delete c[x]);
     localStorage.setItem(CACHE, JSON.stringify(c));
@@ -43,8 +44,8 @@ function cachePut(k, v) {
 export function clearCache() { try { localStorage.removeItem(CACHE); } catch {} }
 
 // What kind of place is it, how long, and when is it best?
-export function classify(name, tags = {}, gtypes = []) {
-  const n = (name || '').toLowerCase();
+export function classify(name, tags = {}, gtypes = [], desc = '') {
+  const n = `${name || ''} ${desc || ''}`.toLowerCase();
   const t = tags, g = gtypes.join(' ');
   const has = re => re.test(n);
   const r = { cat: [], dur: 1, best: null, kind: null, why: '' };
@@ -68,7 +69,7 @@ export function classify(name, tags = {}, gtypes = []) {
   }
   if (t.natural === 'waterfall' || t.waterway === 'waterfall' || has(/falls|waterfall|jharna|prapat/)) { add('nature'); add('adventure'); r.dur = Math.max(r.dur, 1.5); r.best ||= 'morning'; r.why ||= 'Waterfalls in India run strongest from July to October'; }
   if (t.natural === 'beach' || has(/beach/)) { add('nature'); r.dur = Math.max(r.dur, 1.5); r.best = 'sunset'; }
-  if (has(/lake|sagar|sarovar|talab|talao|jheel|tal\b/) || t.natural === 'water') { add('nature'); add('photography'); r.dur = Math.max(r.dur, 0.75); r.best ||= 'sunset'; r.why ||= 'Lakes are prettiest at sunset'; }
+  if (has(/lake|sagar|sarovar|talab|talao|jheel|tal\b|reservoir/) || t.natural === 'water') { add('nature'); add('photography'); r.dur = Math.max(r.dur, 0.75); r.best ||= 'sunset'; r.why ||= 'Lakes are prettiest at sunset'; }
   if (t.natural === 'cave_entrance' || has(/cave|gufa/)) { add('heritage'); add('adventure'); r.dur = Math.max(r.dur, 1.5); }
   if (/park|garden|nature_reserve/.test(t.leisure || '') || has(/garden|bagh|park\b/)) { add('nature'); r.dur = Math.max(r.dur, 1); r.best ||= 'morning'; }
   if (has(/market|bazaar|bazar|haat/) || g.includes('market')) { add('shopping'); add('food'); r.dur = 1.5; r.best = 'evening'; r.why = 'Markets are liveliest after sunset'; }
@@ -77,11 +78,22 @@ export function classify(name, tags = {}, gtypes = []) {
   return r;
 }
 
+// Which Wikipedia articles near a town are places to visit.
+const WP_DROP = /\b(village|census town|city in|town in|city of|district|tehsil|taluka|municipality|municipal|neighbourhood|neighborhood|suburb|locality|human settlement|princely state|constituency|railway station|railway junction|metro station|bus (station|stand|terminal)|airport|school|college|university|institute|hospital|company|festival|fair|tv |radio|broadcast|newspaper|stadium|cricket ground|road|highway|street|river|canal|mine|power (plant|station)|cantonment|office|bank|club|hotel|shopping mall|cinema|court|police|prison|jail|legislat|geological|census|sports|polo)\b/i;
+const WP_KEEP = /\b(fort|palace|mahal|haveli|temple|mandir|mosque|masjid|church|cathedral|basilica|gurdwara|dargah|monastery|gompa|stupa|tomb|mausoleum|cenotaph|chhatri|memorial|monument|stepwell|baori|baoli|kund|lake|reservoir|sagar|garden|park|sanctuary|reserve|waterfall|falls|cave|beach|museum|gallery|zoo|hill|peak|viewpoint|ghat|market|bazaar|heritage|archaeolog|ruins|gate|darwaza|observatory|astronomical|national park|island|dam|castle|square|landmark|tourist attraction|old town|shrine)\b/i;
+export function wpIsSight(title, desc, townName) {
+  if (norm(title) === norm(townName)) return false;
+  if (WP_DROP.test(desc)) return false;
+  return WP_KEEP.test(`${title} ${desc}`);
+}
+const cleanTitle = (title, town) => title.replace(/\s*\([^)]*\)$/, '').replace(new RegExp(`,\\s*${town.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '').trim();
+
 const DEFAULT_HOURS = { heritage: ['09:00', '17:30'], art: ['10:00', '17:00'], spiritual: ['06:00', '20:00'], nature: ['06:00', '18:30'], wildlife: ['06:00', '18:00'], shopping: ['10:00', '21:30'], food: ['11:00', '22:30'], adventure: ['08:00', '17:30'], photography: ['06:00', '19:00'] };
 
 function scoreCand(c) {
   let s = 0;
   if (c.wikidata || c.wikipedia) s += 1;
+  if (c.wpLength) s += Math.min(1.2, c.wpLength / 8000);
   if (c.wv) s += c.wvType === 'see' ? 1.6 : 1.2;
   if (c.tags?.tourism === 'attraction') s += 0.4;
   if (/castle|fort|palace/.test(c.tags?.historic || '')) s += 0.4;
@@ -95,26 +107,36 @@ export async function buildTown(town, onStep = () => {}) {
   const key = `town:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() && isOn('maps', 'googleplaces') ? 'g' : ''}`;
   const hit = cacheGet(key);
   if (hit) return hit;
-  const radius = /city/.test(town.type) ? 15000 : /county|district|state_district|region/.test(town.type) ? 40000 : /village|hamlet/.test(town.type) ? 8000 : 11000;
-  onStep(`Reading OpenStreetMap and Wikivoyage for ${town.name}`);
+  const radius = /city/.test(town.type) ? 15000 : /county|district|state_district|region|administrative/.test(town.type) ? 25000 : /village|hamlet/.test(town.type) ? 8000 : 11000;
+  onStep(`Reading Wikipedia, Wikivoyage and OpenStreetMap for ${town.name}`);
   const useG = googleKey() && isOn('maps', 'googleplaces');
-  const [o, art, g1, g2, hub] = await Promise.allSettled([
-    isOn('maps', 'osm') ? osm.sights(town.lat, town.lng, radius) : Promise.resolve([]),
+  const budget = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
+  const [wpn, o, art, g1, g2, hub] = await Promise.allSettled([
+    isOn('maps', 'wikivoyage') ? wiki.nearby(town.lat, town.lng, radius) : Promise.resolve([]),
+    isOn('maps', 'osm') ? budget(osm.sights(town.lat, town.lng, radius), 20000) : Promise.resolve([]),
     isOn('maps', 'wikivoyage') ? wv.article(town.name) : Promise.resolve(null),
     useG ? gp.textSearch(`top tourist attractions in ${town.name} ${town.region || ''}`, town) : Promise.resolve([]),
     useG ? gp.textSearch(`hidden gems and local favourite places in ${town.name}`, town) : Promise.resolve([]),
-    osm.hubs(town.lat, town.lng)
+    wd.hubs(town.lat, town.lng).catch(() => budget(osm.hubs(town.lat, town.lng), 20000))
   ]);
   const notes = [];
   const cands = [];
   const near = (c, lat, lng, m) => c.lat != null && lat != null && dist(c, { lat, lng }) * 1000 < m;
   const findMatch = (name, lat, lng) => cands.find(c => same(c.name, name) && (lat == null || c.lat == null || near(c, lat, lng, 2500))) || (lat != null ? cands.find(c => near(c, lat, lng, 120) && norm(c.name).split(' ').some(w => w.length > 3 && norm(name).includes(w))) : null);
 
+  if (wpn.status === 'fulfilled') wpn.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
+    const name = cleanTitle(x.title, town.name);
+    if (findMatch(name, x.lat, x.lng)) return;
+    cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, wpLength: x.length, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
+  });
+  const osmOk = o.status === 'fulfilled' && o.value.length > 0;
   if (o.status === 'fulfilled') o.value.forEach(e => {
     const t = e.tags, name = t['name:en'] || t.name;
-    if (findMatch(name, e.lat, e.lng)) return;
+    const m = findMatch(name, e.lat, e.lng);
+    if (m) { m.tags = { ...t, ...m.tags }; m.wikidata ||= t.wikidata || ''; m.ohText ||= t.opening_hours || ''; m.fee ||= t.fee || t.charge || ''; m.web ||= t.website || t['contact:website'] || ''; m.src.push('OpenStreetMap'); return; }
     cands.push({ name, lat: e.lat, lng: e.lng, tags: t, wikidata: t.wikidata || '', wikipedia: (t.wikipedia || '').startsWith('en:') ? t.wikipedia.slice(3) : '', ohText: t.opening_hours || '', fee: t.fee || t.charge || '', web: t.website || t['contact:website'] || '', src: ['OpenStreetMap'] });
-  }); else notes.push('OpenStreetMap did not answer: places may be thin. Try again in a minute.');
+  });
+  if (wpn.status !== 'fulfilled' && !osmOk) notes.push('Wikipedia and OpenStreetMap did not answer: places may be thin. Try again in a minute.');
 
   let wvUrl = '';
   let wvEat = [];
@@ -147,31 +169,31 @@ export async function buildTown(town, onStep = () => {}) {
   if (isOn('maps', 'wikivoyage')) {
     onStep(`Fetching photos for ${town.name}`);
     try {
-      const titles = top.map(c => c.wikipedia || (c.wikidata || c.wv ? c.name : '')).filter(Boolean);
-      const sum = await wiki.summaries(titles.slice(0, 20));
-      const sum2 = titles.length > 20 ? await wiki.summaries(titles.slice(20, 40)) : {};
+      const need = top.filter(c => !c.blurb || !c.photo);
+      const titles = need.map(c => c.wikipedia || (c.wikidata || c.wv ? c.name : '')).filter(Boolean);
+      const [sum, sum2] = await Promise.all([wiki.summaries(titles.slice(0, 20)), titles.length > 20 ? wiki.summaries(titles.slice(20, 40)) : {}]);
       const all = { ...sum, ...sum2 };
       const townWord = norm(town.name).split(' ')[0], regionWord = norm(town.region || '').split(' ')[0];
-      top.forEach(c => {
+      need.forEach(c => {
         const w = all[c.wikipedia] || all[c.name];
         if (!w) return;
         const ex = norm(w.extract);
         if (!c.wikipedia && !(ex.includes(townWord) || (regionWord && ex.includes(regionWord)))) return; // guessed title, wrong place
-        c.photo = w.photo; c.wiki = w.url; c.blurb ||= w.extract;
+        c.photo ||= w.photo; c.wiki ||= w.url; c.blurb ||= w.extract;
       });
-    } catch { notes.push('Wikipedia photos did not load.'); }
+    } catch { /* photos are optional */ }
   }
 
   const tid = slug(town.name);
   const places = top.map(c => {
-    const k = classify(c.name, c.tags, c.gtypes || []);
+    const k = classify(c.name, c.tags, c.gtypes || [], c.desc || '');
     const h = c.gHours || parseOsm(c.ohText) || parseText(c.hoursText);
     const def = DEFAULT_HOURS[k.cat[0]] || ['09:00', '18:00'];
     const p = {
       id: `${tid}-${slug(c.name)}`, town: tid, name: c.name, cat: k.cat, dur: k.dur, best: k.best || undefined,
       lat: c.lat ?? town.lat, lng: c.lng ?? town.lng, approx: c.lat == null || undefined,
       q: `${c.name}, ${town.name}`, tip: c.price ? `Entry: ${c.price}` : (c.fee === 'yes' ? 'Ticketed entry' : ''),
-      blurb: (c.blurb || '').slice(0, 280), photo: c.gPhoto || c.photo || '', wiki: c.wiki || '', web: c.web || '',
+      blurb: (c.blurb || c.desc || '').slice(0, 280), photo: c.gPhoto || c.photo || '', wiki: c.wiki || '', web: c.web || '',
       rating: c.rating || null, reviews: c.reviews || 0, gUrl: c.gUrl || '', src: [...new Set(c.src)], score: Math.round((c.s0 || scoreCand(c)) * 10) / 10
     };
     if (k.kind) p.kind = k.kind;
@@ -181,6 +203,7 @@ export async function buildTown(town, onStep = () => {}) {
     if (!h && !k.slots) { p.open = def[0]; p.close = def[1]; p.hoursGuess = true; }
     const whys = [];
     if (c.wv) whys.push('Recommended by Wikivoyage travellers');
+    if (c.wpLength > 6000) whys.push('Well documented on Wikipedia');
     if (c.reviews) whys.push(`${c.rating} on Google from ${c.reviews.toLocaleString('en-IN')} reviews`);
     if (k.why) whys.push(k.why);
     if (p.hoursGuess) whys.push(`Opening hours are not published online: assumed ${def[0]} to ${def[1]}, check before going`);
@@ -204,7 +227,8 @@ export async function buildTown(town, onStep = () => {}) {
       airports: hub.status === 'fulfilled' ? hub.value.airports : [], stations: hub.status === 'fulfilled' ? hub.value.stations : [] },
     places: [...places, ...meals], wv: wvUrl, notes, built: today()
   };
-  if (places.length && !notes.length) cachePut(key, out); // a partial result is not kept, so the next visit tries again
+  // A partial result is kept for a day only, so a later visit tries the missing source again.
+  if (places.length && !notes.length) cachePut(key, out, osmOk && art.status === 'fulfilled' ? TTL : 864e5);
   return out;
 }
 
@@ -238,7 +262,8 @@ export async function buildStays(town) {
   const hit = cacheGet(key);
   if (hit) return hit;
   const useG = googleKey() && isOn('maps', 'googleplaces');
-  const [o, g] = await Promise.allSettled([osm.stays(town.lat, town.lng), useG ? gp.textSearch(`hotels in ${town.name}`, town) : Promise.resolve([])]);
+  const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 20000));
+  const [o, g] = await Promise.allSettled([Promise.race([osm.stays(town.lat, town.lng), slow]), useG ? gp.textSearch(`hotels in ${town.name}`, town) : Promise.resolve([])]);
   const out = [];
   const band = (stars, type, price) => price != null ? ['budget', 'budget', 'mid', 'upper', 'luxury'][price] : stars >= 5 ? 'luxury' : stars >= 4 ? 'upper' : stars >= 3 ? 'mid' : /hostel|guest_house|camp/.test(type) ? 'budget' : 'mid';
   if (o.status === 'fulfilled') o.value.forEach(e => {
@@ -252,6 +277,7 @@ export async function buildStays(town) {
     else out.push({ name: x.name, lat: x.lat, lng: x.lng, type: 'hotel', stars: 0, band: band(0, '', x.price), ...add, src: ['Google'], town: town.name });
   });
   out.forEach(s => s.dist = Math.round(dist(s, town) * 10) / 10);
-  if (out.length) cachePut(key, out);
+  if (!out.length && o.status !== 'fulfilled') throw new Error('OpenStreetMap is busy, so the stay list is empty for now');
+  if (out.length) cachePut(key, out, o.status === 'fulfilled' ? TTL : 864e5);
   return out;
 }
