@@ -5,15 +5,18 @@ const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
 
 // Place search. Photon first (built for type-ahead), then Open-Meteo's city search.
 // Nominatim is used only for a submitted search, never per keystroke, as its usage policy asks.
-let photonDown = false;
+// A failed source is skipped for a few minutes, then tried again (public servers recover).
+const downUntil = { photon: 0, openmeteo: 0 };
+const isDown = k => Date.now() < downUntil[k];
+const markDown = k => { downUntil[k] = Date.now() + 3 * 60 * 1000; };
 const timeout = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
 const PLACE_RANK = { city: 0, town: 0, village: 1, hamlet: 2, suburb: 2, national_park: 1, protected_area: 1, island: 1, county: 3, state_district: 3, administrative: 4, state: 5, country: 6 };
 const rank = p => PLACE_RANK[p.type] ?? 2;
 
 async function photon(text, limit) {
-  if (photonDown) throw new Error('photon down');
+  if (isDown('photon')) throw new Error('photon down');
   try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`, { signal: timeout(4000) });
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`, { signal: timeout(3500) });
     if (!r.ok) throw new Error('photon');
     const j = await r.json();
     return (j.features || []).map(f => {
@@ -21,23 +24,29 @@ async function photon(text, limit) {
       const region = [p.state, p.country].filter(Boolean).join(', ');
       return { name: p.name || p.city || text, label: [p.name, p.county !== p.name ? p.county : '', region].filter(Boolean).join(', '), lat, lng, region, country: p.country || '', type: p.osm_value || p.type || '' };
     });
-  } catch (e) { photonDown = true; throw e; }
+  } catch (e) { markDown('photon'); throw e; }
 }
 
 async function openMeteo(text, limit) {
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(text)}&count=${limit}&language=en&format=json`, { signal: timeout(6000) });
-  const j = await r.json();
+  if (isDown('openmeteo')) throw new Error('open-meteo down');
+  let j;
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(text)}&count=${limit + 4}&language=en&format=json`, { signal: timeout(6000) });
+    if (!r.ok) throw new Error('open-meteo');
+    j = await r.json();
+  } catch (e) { markDown('openmeteo'); throw e; }
   return (j.results || []).map(x => {
     const fc = x.feature_code || '';
-    const type = /^PPL/.test(fc) ? (x.population > 300000 || fc === 'PPLC' ? 'city' : x.population > 3000 ? 'town' : 'village') : /^ADM/.test(fc) ? 'county' : fc === 'PRK' || fc === 'RESN' ? 'national_park' : 'town';
+    const type = /^PPL/.test(fc) ? (x.population > 300000 || fc === 'PPLC' ? 'city' : x.population > 3000 ? 'town' : 'village') : /^ADM/.test(fc) ? 'county' : fc === 'PRK' || fc === 'RESN' ? 'national_park' : /^(MT|MTS|HLL|PK)$/.test(fc) ? 'peak' : 'town';
     const name = x.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const region = [x.admin1, x.country].filter(Boolean).join(', ');
     return { name, label: [name, x.admin2, region].filter(Boolean).join(', '), lat: x.latitude, lng: x.longitude, region, country: x.country || '', type, pop: x.population || 0 };
-  }).sort((a, b) => b.pop - a.pop);
+  }).sort((a, b) => b.pop - a.pop).slice(0, limit);
 }
 
 async function nominatim(text, limit) {
   const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=${limit}&q=${encodeURIComponent(text)}`, { signal: timeout(8000) });
+  if (!r.ok) throw new Error('Place search is busy, try again in a minute');
   const j = await r.json();
   return j.map(x => {
     const a = x.address || {};
@@ -50,7 +59,7 @@ export async function searchPlaces(text, limit = 6, { typing = false } = {}) {
   text = text.trim();
   if (!text) return [];
   try { const r = await photon(text, limit); if (r.length) return r; } catch { /* next source */ }
-  try { const r = await openMeteo(text, limit); if (r.length || typing) return r; } catch { if (typing) throw new Error('Place search is offline'); }
+  try { const r = await openMeteo(text, limit); if (r.length || typing) return r; } catch { if (typing) throw new Error('Place search is busy'); }
   return nominatim(text, limit);
 }
 

@@ -131,3 +131,39 @@ test('trips made with the retired packs migrate to live destinations', () => {
   assert.equal(t.end.town, 'kota');
   assert.ok(t.dests.some(d => d.name === 'Kota'));
 });
+
+test('fixes from the live browser test (21 Dec 2026)', async () => {
+  // Spelling variants of one monument are one place.
+  assert.ok(same('Vijay Stambh', 'Vijaya Stambha'));
+  // Two different palaces that share only "Mahal" are not merged.
+  assert.ok(!same('Aina Mahal', 'Prag Mahal'));
+  // Places with no telling name are read from their description, and churches by any name are spiritual.
+  assert.ok(classify('Zanana Enclosure', {}, [], '', 'A walled area of the Vijayanagara empire with a royal pavilion').cat.includes('heritage'));
+  assert.ok(classify('Estrela Basilica').cat.includes('spiritual'));
+  assert.ok(classify('Matanga Hill').cat.includes('nature'));
+
+  // Weather for a town you leave and come back to: each day gets its own row, once.
+  const { tripWeather } = await import('../js/weather.js');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ daily: { time: ['2026-01-20', '2026-01-21', '2026-01-22', '2026-01-23', '2026-01-24'], temperature_2m_max: [30, 31, 32, 33, 34], temperature_2m_min: [10, 11, 12, 13, 14], precipitation_sum: [0, 0, 0, 0, 0] } }) });
+  try {
+    const w = await tripWeather(['2027-01-20', '2027-01-21', '2027-01-22', '2027-01-24'].map(date => ({ date, town: 'Hampi', lat: 15.3, lng: 76.4 })));
+    assert.deepEqual(w.rows.map(r => [r.date, r.max]), [['2027-01-20', 30], ['2027-01-21', 31], ['2027-01-22', 32], ['2027-01-24', 34]]);
+  } finally { globalThis.fetch = real; }
+});
+
+test('plans: no sights before sunrise except sunrise spots, one food pick a day', () => {
+  const t = { start: { date: '2027-01-20', time: '10:00', town: 'bundi' }, end: { date: '2027-01-23', time: '18:00', town: 'bundi' }, towns: ['bundi'], nights: ['bundi', 'bundi', 'bundi'], events: [], travellers: 2, pace: 'medium' };
+  const pack = { towns: [{ id: 'bundi', name: 'Bundi', lat: 25.44, lng: 75.64 }], legs: [], loop: ['bundi'], sun: { rise: Array(12).fill('07:06'), set: Array(12).fill('17:40') },
+    places: [
+      { id: 'a', town: 'bundi', name: 'Old Temple', cat: ['spiritual'], dur: 1, prio: 3, open: '06:00', close: '20:00', best: 'morning' },
+      { id: 'b', town: 'bundi', name: 'Sunrise Hill', cat: ['nature'], dur: 1, prio: 2, best: 'sunrise', open: '05:00', close: '19:00' },
+      { id: 'c', town: 'bundi', name: 'Cafe One', cat: ['food'], kind: 'meal', dur: 1, prio: 1, open: '12:00', close: '22:30', best: 'evening' },
+      { id: 'd', town: 'bundi', name: 'Cafe Two', cat: ['food'], kind: 'meal', dur: 1, prio: 1, open: '12:00', close: '22:30', best: 'evening' }
+    ] };
+  const plan = buildPlan(pack, t, prof);
+  for (const d of plan.days) {
+    for (const x of d.items.filter(x => x.place && x.place.best !== 'sunrise')) assert.ok(x.s >= 7 * 60 + 6, `${x.title} starts before sunrise`);
+    assert.ok(d.items.filter(x => x.kind === 'meal' && x.place).length <= 1, 'two dinners in one day');
+  }
+});

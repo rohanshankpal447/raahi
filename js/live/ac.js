@@ -23,7 +23,7 @@ export function attach(input, onPick, opts = {}) {
     timer = setTimeout(async () => {
       const my = ++seq;
       try { const r = await searchPlaces(v, 6, { typing: true }); if (my !== seq) return; items = r.filter(p => !/^(house|street|road|residential|bus_stop)$/.test(p.type)); idx = -1; draw(); }
-      catch { if (my === seq) { items = []; box.innerHTML = '<p class="small mute" style="padding:8px 12px;margin:0">Place search is offline: check your connection</p>'; box.hidden = false; } }
+      catch { if (my === seq) { items = []; box.innerHTML = '<p class="small mute" style="padding:8px 12px;margin:0">Suggestions are busy right now: press the button and Raahi will look the place up</p>'; box.hidden = false; } }
     }, 280);
   });
   input.addEventListener('keydown', e => {

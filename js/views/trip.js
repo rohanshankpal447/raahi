@@ -140,12 +140,16 @@ function setup(el, trip, pack) {
   });
   $('#suggest').addEventListener('click', suggest);
   const addStop = async p => {
-    p = p || await resolve($('#add-stop')); if (!p) { toast('Type a place first'); return; }
+    try { p = p || await resolve($('#add-stop')); } catch (err) { toast(`${err.message || 'Place search is busy'}. Try again in a minute.`); return; }
+    if (!p) { toast('Type a place first'); return; }
     read();
     if ((trip.dests || []).some(d => d.name === p.name)) { toast(`${p.name} is already in the trip`); return; }
     forget(trip);
+    // The trip used to end in the last stop: it now ends in the new one, so the plan does not drive back.
+    const lastId = trip.towns[trip.towns.length - 1];
     trip.dests = [...trip.dests, { name: p.name, lat: p.lat, lng: p.lng, region: p.region, type: p.type, label: p.label }];
     trip.towns = [...trip.towns, slug(p.name)];
+    if (trip.end?.town === lastId) trip.end.town = slug(p.name);
     trip.nights = []; S.saveTrip(trip); go(`#/trip/${trip.id}/setup`);
   };
   attach($('#add-stop'), addStop);
@@ -295,7 +299,8 @@ function dayCard(d, i, pack, prof, trip) {
   const stops = d.items.filter(x => x.place);
   const origin = d.from === d.to || !d.from ? (pack.towns.find(t => t.id === d.to)?.q || d.to) : (pack.towns.find(t => t.id === d.from)?.q);
   const dest = d.items.some(x => x.kind === 'travel' && x.to) ? (pack.towns.find(t => t.id === d.to)?.q) : origin;
-  const route = stops.length ? mapsRoute(`${origin}, ${pack.region}`, `${dest}, ${pack.region}`, stops.slice(0, 8).map(x => `${x.place.q || x.place.name}, ${pack.region}`)) : '';
+  const withRegion = q => (q && pack.region && !q.includes(pack.region) ? `${q}, ${pack.region}` : q);
+  const route = stops.length ? mapsRoute(withRegion(origin), withRegion(dest), stops.slice(0, 8).map(x => withRegion(x.place.q || x.place.name))) : '';
   const title = d.from === d.to ? townName(pack, d.to) : `${townName(pack, d.from)} to ${townName(pack, d.to)}`;
   return `<article class="day ${d.event ? 'ev' : ''}" id="day${i}">
     <div class="dh"><h3>Day ${i + 1} · ${esc(fmtDay(d.date))}</h3><span>${esc(title)}</span><span class="sp"></span>${route ? `<a href="${esc(route)}" target="_blank" rel="noopener">Day route in Maps</a>` : ''}<button class="ghost sm noprint" data-rest="${esc(d.date)}" type="button">${d.rest ? 'Plan this day again' : 'Make it a rest day'}</button></div>
@@ -322,7 +327,7 @@ function item(it, prof) {
     ${p?.rating ? `<span class="small mute"> ${esc(p.rating)} on Google (${esc(p.reviews.toLocaleString('en-IN'))})</span>` : ''}
     ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
-    ${p ? `<div class="fb noprint">${tours ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div>` : ''}
+    ${p ? `<div class="fb noprint">${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div>` : ''}
   </div></div></li>`;
 }
 

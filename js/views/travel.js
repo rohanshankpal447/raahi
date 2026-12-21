@@ -4,15 +4,35 @@ import { esc, $, $$, fmtDay, fmtLong, addDays, today, inr, whyChip, toast, fresh
 import { trainWindows, gcal } from '../links.js';
 import { attach, resolve } from '../live/ac.js';
 import { fromParam, toParam, km as dist, searchPlaces } from '../live/geo.js';
-import { hubs } from '../live/osm.js';
+import { hubs as osmHubs } from '../live/osm.js';
+import { hubs as wdHubs } from '../live/wikidata.js';
 import { cheapFares } from '../live/partners.js';
 import * as C from '../connectors.js';
 import { go } from '../app.js';
 import { modes } from '../live/modes.js';
 
 const TABS = [['flights', 'Flights'], ['trains', 'Trains'], ['compare', 'Which mode'], ['windows', 'Booking windows']];
+// Wikidata first (one quick query each), OpenStreetMap if that fails. Only good answers are kept for the session.
 const hubCache = {};
-const getHubs = p => hubCache[toParam(p)] ||= hubs(p.lat, p.lng).catch(() => ({ airports: [], stations: [] }));
+async function hubs(lat, lng) {
+  try { const h = await wdHubs(lat, lng); if (h.airports.length || h.stations.length) return h; } catch { /* next source */ }
+  return osmHubs(lat, lng);
+}
+async function getHubs(p, known) {
+  const k = toParam(p);
+  if (hubCache[k]) return hubCache[k];
+  if (known?.airports?.length || known?.stations?.length) return (hubCache[k] = { airports: known.airports || [], stations: known.stations || [] });
+  try { const h = await hubs(p.lat, p.lng); if (h.airports.length || h.stations.length) hubCache[k] = h; return h; }
+  catch { return { airports: [], stations: [], failed: true }; }
+}
+// Airports and stations a trip already found while it was built.
+function knownHubs(p) {
+  try {
+    const c = JSON.parse(localStorage.getItem('raahi.cache') || '{}');
+    const t = Object.values(c).map(x => x.v?.town).find(x => x && x.name === p.name && Math.abs(x.lat - p.lat) < 0.05 && Math.abs(x.lng - p.lng) < 0.05);
+    return t ? { airports: t.airports, stations: t.stations } : null;
+  } catch { return null; }
+}
 
 export async function render(el, r) {
   el = fresh(el);
@@ -57,7 +77,10 @@ export async function render(el, r) {
 
   const below = $('#below');
   below.innerHTML = '<div class="card loading">Finding the nearest airports and stations.</div>';
-  const [hf, ht] = await Promise.all([getHubs(from), getHubs(to)]);
+  // One after the other: the public servers turn away several queries at once from the same browser.
+  const hf = await getHubs(from, knownHubs(from));
+  const ht = await getHubs(to, knownHubs(to));
+  if (hf.failed || ht.failed) { below.innerHTML = `<div class="card"><p>The map servers that list airports and stations did not answer.</p><p><button class="btn" type="button" id="retry">Try again</button></p></div>`; $('#retry').addEventListener('click', () => render(el, r)); return; }
   const ctx = { link: t => params({ tab: t }), from, to, hf, ht, dep: $('#t-dep').value, ret: $('#t-ret').value, n: +$('#t-n').value || 1, prof };
   if (tab === 'flights') flights(below, ctx);
   if (tab === 'trains') trains(below, ctx);

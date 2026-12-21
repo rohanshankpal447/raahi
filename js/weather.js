@@ -19,11 +19,12 @@ export async function tripWeather(points) {
     const url = mode === 'forecast'
       ? `${FORECAST}?latitude=${t.lat}&longitude=${t.lng}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FKolkata&start_date=${s}&end_date=${e}`
       : `${ARCHIVE}?latitude=${t.lat}&longitude=${t.lng}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Asia%2FKolkata&start_date=${lastYear(s)}&end_date=${lastYear(e)}`;
-    const r = await fetch(url);
+    const r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
     if (!r.ok) throw new Error('Weather service unavailable');
     const j = await r.json();
     j.daily.time.forEach((d, i) => {
-      const date = mode === 'forecast' ? d : t.dates[i] || addDays(s, i);
+      // The archive covers every day from the first to the last night here, so day i is s plus i.
+      const date = mode === 'forecast' ? d : addDays(s, i);
       if (!t.dates.includes(date)) return;
       rows.push({ date, town: t.town, max: j.daily.temperature_2m_max[i], min: j.daily.temperature_2m_min[i],
         rain: mode === 'forecast' ? j.daily.precipitation_probability_max?.[i] : j.daily.precipitation_sum?.[i] });

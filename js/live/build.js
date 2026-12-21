@@ -50,7 +50,7 @@ function cachePut(k, v, ttl = TTL) {
 export function clearCache() { try { localStorage.removeItem(CACHE); } catch {} }
 
 // What kind of place is it, how long, and when is it best?
-export function classify(name, tags = {}, gtypes = [], desc = '') {
+export function classify(name, tags = {}, gtypes = [], desc = '', more = '') {
   const n = `${name || ''} ${desc || ''}`.toLowerCase();
   const t = tags, g = gtypes.join(' ');
   const has = re => re.test(n);
@@ -67,9 +67,9 @@ export function classify(name, tags = {}, gtypes = [], desc = '') {
   if (/ruins|archaeological_site|monument|memorial|tomb|city_gate/.test(t.historic || '') || has(/ruins|chhatri|cenotaph|tomb|memorial|gate|darwaza|pol\b|stupa/)) { add('heritage'); r.dur = Math.max(r.dur, 1); }
   if (t.tourism === 'museum' || has(/museum|sangrahalaya/) || g.includes('museum')) { add('heritage'); add('art'); r.dur = Math.max(r.dur, 1.5); r.best ||= 'afternoon'; r.why ||= 'Indoors: a good use of the hot hours'; }
   if (t.tourism === 'gallery' || has(/gallery|chitrashala|art centre|art center/) || g.includes('art_gallery')) { add('art'); r.dur = Math.max(r.dur, 1); }
-  if (t.amenity === 'place_of_worship' || has(/temple|mandir|masjid|mosque|church|cathedral|gurudwara|gurdwara|dargah|monastery|gompa|math\b|jain/) || /place_of_worship|hindu_temple|church|mosque/.test(g)) { add('spiritual'); r.dur = Math.max(r.dur, 0.75); r.best ||= 'morning'; }
+  if (t.amenity === 'place_of_worship' || has(/temple|mandir|masjid|mosque|church|cathedral|basilica|chapel|convent|abbey|shrine|synagogue|igreja|gurudwara|gurdwara|dargah|monastery|gompa|math\b|jain/) || /place_of_worship|hindu_temple|church|mosque/.test(g)) { add('spiritual'); r.dur = Math.max(r.dur, 0.75); r.best ||= 'morning'; }
   if (has(/ghat|aarti/)) { add('spiritual'); add('photography'); r.best = 'evening'; r.why = 'Ghats come alive in the evening'; }
-  if (t.tourism === 'viewpoint' || t.natural === 'peak' || has(/viewpoint|view point|sunset point|sunrise point|\bpoint\b|peak|hill top|hilltop/)) {
+  if (t.tourism === 'viewpoint' || t.natural === 'peak' || has(/viewpoint|view point|sunset point|sunrise point|\bpoint\b|peak|hill top|hilltop/) || (/\bhill\b/.test((name || '').toLowerCase()) && !has(/temple|fort|palace|garden|station/))) {
     add('nature'); add('photography'); r.dur = Math.max(r.dur, 0.75);
     r.best = has(/sunrise/) ? 'sunrise' : 'sunset'; r.why = has(/sunrise/) ? 'Named for its sunrise' : 'Views are best in the low evening light';
   }
@@ -80,7 +80,15 @@ export function classify(name, tags = {}, gtypes = [], desc = '') {
   if (/park|garden|nature_reserve/.test(t.leisure || '') || has(/garden|bagh|park\b/)) { add('nature'); r.dur = Math.max(r.dur, 1); r.best ||= 'morning'; }
   if (has(/market|bazaar|bazar|haat/) || g.includes('market')) { add('shopping'); add('food'); r.dur = 1.5; r.best = 'evening'; r.why = 'Markets are liveliest after sunset'; }
   if (has(/trek|rafting|paragliding|zipline|zip line|adventure/)) add('adventure');
-  if (!r.cat.length) { add(t.tourism === 'attraction' ? 'heritage' : 'nature'); }
+  if (!r.cat.length) {
+    // Nothing in the name or tags: read the longer description, then fall back by kind of word.
+    const m = (more || '').toLowerCase().slice(0, 400);
+    if (m && !classify._inner) { classify._inner = true; try { const r2 = classify(name, tags, gtypes, `${desc} ${m}`); if (r2.cat.length) return r2; } finally { classify._inner = false; } }
+    const all = `${n} ${m}`;
+    if (/archaeolog|monument|ruin|heritage|historic|century|dynasty|empire|architect|statue|sculpture|monolith|enclosure|\bbath\b|pavilion|mandapa|structure|pushkarani|built|square|plaza|praca|piazza|street|quarter|old town|tower|bridge|lighthouse|cenotaph|landmark/.test(all)) add('heritage');
+    else if (/river|gorge|valley|forest|island|nature|wildlife|bird|sea|coast|dune|desert|rann|salt|wetland|mangrove/.test(all)) add('nature');
+    else add(t.tourism === 'attraction' ? 'heritage' : 'heritage');
+  }
   return r;
 }
 
@@ -110,6 +118,13 @@ function scoreCand(c) {
   return s;
 }
 
+// Words that many places share, so they never prove two names are the same place.
+const GENERIC = new Set(['mahal', 'palace', 'temple', 'mandir', 'fort', 'lake', 'museum', 'garden', 'park', 'hill', 'church', 'masjid', 'mosque', 'kund', 'sagar', 'gate', 'tower', 'market', 'bazaar', 'beach', 'falls', 'cave', 'caves', 'tomb', 'house', 'square', 'national', 'old', 'new', 'great', 'royal', 'shri', 'shree', 'sri']);
+// Not places a traveller visits, even when a map or guide lists them.
+const JUNK = /\b(hospital|clinic|post office|police|bank|atm|embassy|consulate|school|college|university|office|petrol|fuel|bus stand|bus stop|railway station|airport|utsav|festival|fair|shop|store|showroom|agency|rental|climbing gym)\b/i;
+const COUNTRY = /^(united states|united kingdom|india|china|japan|france|germany|italy|spain|portugal|canada|australia|russia|brazil|netherlands|belgium|switzerland|austria|ireland)$/i;
+const isJunk = name => !name || JUNK.test(name) || COUNTRY.test(name.trim());
+
 // One town: candidates from every source, merged by name and distance.
 export async function buildTown(town, onStep = () => {}) {
   const key = `town:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() && isOn('maps', 'googleplaces') ? 'g' : ''}`;
@@ -131,7 +146,7 @@ export async function buildTown(town, onStep = () => {}) {
   const notes = [];
   const cands = [];
   const near = (c, lat, lng, m) => c.lat != null && lat != null && dist(c, { lat, lng }) * 1000 < m;
-  const findMatch = (name, lat, lng) => cands.find(c => same(c.name, name) && (lat == null || c.lat == null || near(c, lat, lng, 2500))) || (lat != null ? cands.find(c => near(c, lat, lng, 120) && norm(c.name).split(' ').some(w => w.length > 3 && norm(name).includes(w))) : null);
+  const findMatch = (name, lat, lng) => cands.find(c => same(c.name, name) && (lat == null || c.lat == null || near(c, lat, lng, 2500))) || (lat != null ? cands.find(c => near(c, lat, lng, 120) && norm(c.name).split(' ').some(w => w.length > 3 && !GENERIC.has(w) && norm(name).split(' ').includes(w))) : null);
 
   if (wpn.status === 'fulfilled') wpn.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
     const name = cleanTitle(x.title, town.name);
@@ -179,6 +194,7 @@ export async function buildTown(town, onStep = () => {}) {
   });
 
   // Wikipedia photos and blurbs for the strongest candidates.
+  for (let i = cands.length - 1; i >= 0; i--) if (isJunk(cands[i].name) && !cands[i].tags?.historic) cands.splice(i, 1);
   cands.forEach(c => c.s0 = scoreCand(c));
   cands.sort((a, b) => b.s0 - a.s0);
   const top = cands.slice(0, 40);
@@ -202,7 +218,7 @@ export async function buildTown(town, onStep = () => {}) {
 
   const tid = slug(town.name);
   const places = top.map(c => {
-    const k = classify(c.name, c.tags, c.gtypes || [], c.desc || '');
+    const k = classify(c.name, c.tags, c.gtypes || [], c.desc || '', c.blurb || '');
     const h = c.gHours || parseOsm(c.ohText) || parseText(c.hoursText);
     const def = DEFAULT_HOURS[k.cat[0]] || ['09:00', '18:00'];
     const p = {
@@ -282,6 +298,23 @@ export async function buildDest(towns, onStep) {
   };
 }
 
+// Hotels and guest houses near a point from Nominatim (one request per kind, run one after the other as its usage policy asks).
+async function nominatimStays(town) {
+  const d = 0.08, box = [town.lng - d, town.lat + d, town.lng + d, town.lat - d].join(',');
+  const out = [];
+  for (const kind of ['hotel', 'guest house', 'hostel']) {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&extratags=1&limit=40&bounded=1&viewbox=${box}&q=${encodeURIComponent(kind)}`, { signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+    if (!r.ok) throw new Error('Nominatim ' + r.status);
+    (await r.json()).forEach(x => {
+      if (x.category !== 'tourism' || !x.name) return;
+      out.push({ lat: +x.lat, lng: +x.lon, tags: { ...(x.extratags || {}), name: x.name, tourism: x.type } });
+    });
+    if (out.length >= 25) break;
+  }
+  const seen = new Set();
+  return out.filter(e => !seen.has(e.tags.name) && seen.add(e.tags.name));
+}
+
 // Stays around a town: OpenStreetMap plus Google when a key is added.
 export async function buildStays(town) {
   const key = `stays:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() ? 'g' : ''}`;
@@ -289,7 +322,9 @@ export async function buildStays(town) {
   if (hit) return hit;
   const useG = googleKey() && isOn('maps', 'googleplaces');
   const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 20000));
-  const [o, g] = await Promise.allSettled([Promise.race([osm.stays(town.lat, town.lng), slow]), useG ? gp.textSearch(`hotels in ${town.name}`, town) : Promise.resolve([])]);
+  let [o, g] = await Promise.allSettled([Promise.race([osm.stays(town.lat, town.lng), slow]), useG ? gp.textSearch(`hotels in ${town.name}`, town) : Promise.resolve([])]);
+  // Overpass servers are often busy: Nominatim's search of the same OpenStreetMap data is the fallback.
+  if (o.status !== 'fulfilled') { try { o = { status: 'fulfilled', value: await nominatimStays(town) }; } catch { /* keep the failure */ } }
   const out = [];
   const band = (stars, type, price) => price != null ? ['budget', 'budget', 'mid', 'upper', 'luxury'][price] : stars >= 5 ? 'luxury' : stars >= 4 ? 'upper' : stars >= 3 ? 'mid' : /hostel|guest_house|camp/.test(type) ? 'budget' : 'mid';
   if (o.status === 'fulfilled') o.value.forEach(e => {

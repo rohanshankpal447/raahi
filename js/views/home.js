@@ -86,7 +86,7 @@ export async function render(el, r) {
         towns: ids, nights: [], events: [], travellers: n, pace: $('#s-pace').value, profileIds: [prof.id]
       };
       S.saveTrip(trip); go(`#/trip/${trip.id}/setup`);
-    } finally { btn.disabled = false; }
+    } catch (err) { toast(`${err.message || 'Place search is busy'}. Try again in a minute.`); } finally { btn.disabled = false; }
   });
 
   $('#sample').addEventListener('click', () => {

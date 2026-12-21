@@ -77,7 +77,7 @@ export async function render(el, r) {
 
   $('#out').innerHTML = `<div class="card loading">Finding stays in ${esc(city)}.</div>`;
   let stays = [];
-  try { stays = await buildStays(place); } catch (e) { $('#out').innerHTML = `<p class="mute">Stays did not load: ${esc(e.message)}. The site links above still work.</p>`; return; }
+  try { stays = await buildStays(place); } catch (e) { $('#out').innerHTML = `<p class="mute">Stays did not load: ${esc(e.message)}. The site links above still work.</p><p><button class="ghost" type="button" id="st-retry">Try again</button></p>`; $('#st-retry').addEventListener('click', () => render(el, r)); return; }
   const types = [...new Set(stays.map(s => s.type))];
   $('#f-type').innerHTML = '<option value="all">Any</option>' + types.map(t => `<option>${esc(t)}</option>`).join('');
   const want = WANT[prof.budget] || 'mid';

@@ -1,6 +1,6 @@
 // Offline support: app shell cached on install, data fetched fresh when online.
 // Live place data is cached by the app itself (localStorage), not here.
-const CACHE = 'raahi-v7';
+const CACHE = 'raahi-v8';
 const SHELL = ['./', 'index.html', 'assets/styles.css', 'assets/icon.svg', 'js/app.js', 'js/store.js', 'js/ui.js', 'js/links.js', 'js/engine.js', 'js/money.js', 'js/weather.js',
   'js/config.js', 'js/connectors.js', 'js/legacy.js',
   'js/live/geo.js', 'js/live/hours.js', 'js/live/osm.js', 'js/live/wikivoyage.js', 'js/live/wiki.js', 'js/live/google.js', 'js/live/ai.js', 'js/live/build.js', 'js/live/trip.js', 'js/live/ac.js', 'js/live/partners.js', 'js/live/modes.js', 'js/live/wikidata.js', 'js/live/net.js',
