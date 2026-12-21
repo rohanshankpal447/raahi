@@ -72,7 +72,29 @@ export function named(lat, lng, names, radius = 30000) {
 
 // ATMs, pharmacies, hospitals, fuel, toilets and police within a short walk or ride of each point.
 // Many have no name, so none is required. One small circle per stop keeps the query light.
-export function essentials(points, radius = 2000, limit = 500) {
+export async function essentials(points, radius = 2000, limit = 500) {
+  try { return await essentialsOverpass(points, radius, limit); }
+  catch { return essentialsPhoton(points); }
+}
+
+// Photon's map search, one query per kind near the middle of the day, when Overpass is busy.
+const PHOTON_KINDS = [['atm', 'ATM'], ['pharmacy', 'pharmacy'], ['hospital', 'hospital'], ['clinic', 'clinic'], ['fuel', 'petrol pump'], ['toilets', 'toilet'], ['police', 'police']];
+async function essentialsPhoton(points) {
+  const c = { lat: points.reduce((s, p) => s + +p.lat, 0) / points.length, lng: points.reduce((s, p) => s + +p.lng, 0) / points.length };
+  const one = async ([tag, q]) => {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${c.lat.toFixed(5)}&lon=${c.lng.toFixed(5)}&limit=25&lang=en&osm_tag=amenity:${tag}`;
+    let j;
+    try { const r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined }); if (!r.ok) throw new Error('photon'); j = await r.json(); }
+    catch { j = await relayJSON(url); }
+    return (j.features || []).map(f => ({ osm: `${f.properties.osm_type}/${f.properties.osm_id}`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], tags: { amenity: f.properties.osm_value || tag, name: f.properties.name || '' } }));
+  };
+  const got = await Promise.allSettled(PHOTON_KINDS.map(one));
+  const els = got.flatMap(g => g.value || []);
+  if (!els.length) throw new Error('The map services did not answer');
+  return els;
+}
+
+function essentialsOverpass(points, radius, limit) {
   const pts = points.slice(0, 12).map(p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}`);
   const parts = pts.map(p => `nwr["amenity"~"^(atm|pharmacy|hospital|clinic|fuel|toilets|police)$"](around:${radius},${p});`).join('');
   return overpass(`[out:json][timeout:25];(${parts});out tags center ${limit};`, false);
