@@ -421,7 +421,7 @@ async function showFood(cur, M, btn) {
     box?.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'nearest' });
     return;
   }
-  btn.disabled = true; btn.textContent = 'Finding restaurants';
+  btn.disabled = true; btn.textContent = 'Finding';
   const diet = S.active().diet || 'any';
   const vf = vegFor(diet), veg = vf === 'only';
   try {
@@ -436,7 +436,7 @@ async function showFood(cur, M, btn) {
       .bindPopup(`<div class="tmpop"><b>${esc(f.name)}</b><br><span class="small">${esc([f.kind, ...f.cuisine].join(', '))}${f.veg === 'only' ? ' · Pure veg' : f.veg === 'yes' ? ' · Veg options' : f.unsure ? ' · Veg food not confirmed on the map, ask before you order' : ''}${f.rating ? ` · ${f.rating} on Google` : ''}</span><br><span class="small mute">${f.km.toFixed(1)} km from ${esc(f.near)}</span>
         <div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="lunch">Lunch here</button><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="dinner">Dinner here</button></div>
         <p class="small"><a href="${esc(f.url || mapsSearch(`${f.name} ${town}`))}" target="_blank" rel="noopener">Google Maps</a></p></div>`, { maxWidth: 260 }).addTo(foodLayer));
-    toast(widened ? `${foodRows.length - widened} tagged ${veg ? 'pure veg' : 'veg friendly'} (green) and ${widened} more where veg food is not confirmed (gold), within 1.5 km.` : foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : vf ? 'veg friendly ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
+    toast(widened && foodRows.length === widened ? `No place within 1.5 km is tagged ${veg ? 'pure veg' : 'veg friendly'} on the map. These ${widened} (gold) may serve veg food; ask before you order.` : widened ? `${foodRows.length - widened} tagged ${veg ? 'pure veg' : 'veg friendly'} (green) and ${widened} more where veg food is not confirmed (gold), within 1.5 km.` : foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : vf ? 'veg friendly ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
     chip(btn, 'food', true);
   } catch (e) { toast(e.message || 'Restaurant search is busy'); chip(btn, 'food', false); }
   btn.disabled = false;
@@ -453,7 +453,7 @@ async function showMissed(cur, M, btn) {
   if (!stops.length) return;
   const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
   const spread = Math.max(...stops.map(s => kmBetween(s, c)));
-  btn.disabled = true; btn.textContent = 'Looking for sights';
+  btn.disabled = true; btn.textContent = 'Finding';
   try {
     const rows = await wikiNearby(c.lat, c.lng, Math.min(10, spread + 3) * 1000, 120);
     missRows = missedSights(rows, stops);
@@ -473,7 +473,7 @@ async function showEssentials(cur, M, btn) {
   if (essLayer) { map.removeLayer(essLayer); essLayer = null; chip(btn, 'ess', false); if (box) box.innerHTML = ''; return; }
   const stops = cur.stops.filter(s => s.kind !== 'travel' && s.lat != null);
   if (!stops.length) return;
-  btn.disabled = true; btn.textContent = 'Finding essentials';
+  btn.disabled = true; btn.textContent = 'Finding';
   try {
     const els = await osmEssentials(stops, 2000);
     const near = nearestEssentials(els, stops);

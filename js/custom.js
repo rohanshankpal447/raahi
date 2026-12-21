@@ -180,7 +180,7 @@ export function dayCheck(stops, legs = [], { sunset = null, wx = null } = {}) {
   }
   const meals = stops.filter(s => s.kind === 'meal' || /lunch/i.test(`${s.name} ${s.note || ''}`));
   if (first <= 12 * 60 && last.at >= 15 * 60 && !meals.some(m => m.at != null && m.at >= 11 * 60 + 30 && m.at <= 15 * 60 + 30))
-    out.push({ level: 'info', text: 'No lunch stop between 12 and 3. Restaurants near these stops can add one.' });
+    out.push({ level: 'info', text: 'No lunch stop between 12 and 3. Tap Food above to pick one near your stops.' });
   return out;
 }
 
