@@ -262,3 +262,6 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 .packg h3+.packi{border-top:0}
 .packi input{width:auto;min-height:auto;margin-top:4px}
 .packi input:checked+span b{text-decoration:line-through;opacity:.6}
+.askbox{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#e3e6f3)}
+.askbox textarea{width:100%;margin:6px 0}
+.askbox #mout p{margin:8px 0}

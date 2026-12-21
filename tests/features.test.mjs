@@ -189,3 +189,9 @@ test('shortest order keeps timed stops and meals in place and cuts distance', ()
   assert.deepEqual(names.slice(0, 4), ['Hotel', 'Near', 'Mid', 'Far']);
   assert.equal(names[4], 'Lunch'); assert.ok(r.after < r.before);
 });
+
+test('Claude on a pasted itinerary only adds to real days and drops real stops', () => {
+  const b = K.TASKS.mapask.build({ question: 'Is day 1 too packed?', days: [{ town: 'Jaipur', stops: [{ id: 'a1', name: 'Amber Fort' }] }, { town: 'Udaipur', stops: [] }] });
+  const out = K.TASKS.mapask.clean({ answer: 'Fine \u2014 mostly', add: [{ day: 2, name: 'Sajjangarh', why: 'Sunset' }, { day: 5, name: 'Nowhere', why: 'x' }], remove: ['a1', 'zz'] }, b.known);
+  assert.deepEqual(out.add.map(a => a.day), [2]); assert.deepEqual(out.remove, ['a1']); assert.doesNotMatch(out.answer, /\u2014/);
+});

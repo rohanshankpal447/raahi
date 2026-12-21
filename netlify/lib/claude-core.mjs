@@ -150,6 +150,33 @@ Leave out travel legs themselves ("drive to X"), but use their destination as th
     }
   },
 
+  // A question about an itinerary the traveller pasted in: an answer plus stops to add or drop, by name.
+  mapask: {
+    maxTokens: 3000,
+    schema: obj({ answer: S, add: { type: 'array', items: obj({ day: N, name: S, why: S }) }, remove: { type: 'array', items: S } }),
+    build(input) {
+      const q = str(input.question, 600);
+      if (q.length < 3) throw new BadInput('Type a question first');
+      const days = arr(input.days, 21).map((d, i) => ({ day: i + 1, date: str(d.date, 10), town: str(d.town, 60), stops: arr(d.stops, 16).map(x => ({ id: str(x.id, 40), name: str(x.name, 90), time: str(x.time, 6), kind: str(x.kind, 10) })) }));
+      if (!days.length) throw new BadInput('No days in this itinerary');
+      const prof = profile(input.profile);
+      return {
+        known: { ids: new Set(days.flatMap(d => d.stops.map(x => x.id))), days: days.length },
+        text: `A traveller's own itinerary. Traveller: pace ${prof.pace}; diet ${prof.diet}; budget ${prof.budget}; interests ${prof.interests.join(', ') || 'general'}.
+Days: ${JSON.stringify(days)}
+Question: <question>${q}</question>
+Answer in under 120 words, specific to these places and towns. If stops should be added, give the day number, a real searchable place name in that day's town and one short reason. If stops should be dropped, give their ids. Leave the lists empty when nothing should change.`
+      };
+    },
+    clean(out, known) {
+      return {
+        answer: nodash(out.answer).slice(0, 900),
+        add: arr(out.add, 6).filter(a => Number.isInteger(+a.day) && +a.day >= 1 && +a.day <= known.days && str(a.name, 90).length > 1).map(a => ({ day: +a.day, name: nodash(a.name).slice(0, 90), why: nodash(a.why).slice(0, 140) })),
+        remove: [...new Set(arr(out.remove, 10))].filter(id => known.ids.has(id))
+      };
+    }
+  },
+
   // A packing list for this trip: weather, places, activities and the traveller's style.
   pack: {
     maxTokens: 4000,
