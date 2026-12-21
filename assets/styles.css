@@ -276,3 +276,5 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 @media (max-width:560px){.settle{grid-template-columns:1fr}.settle>.row{flex-wrap:wrap;gap:6px}}
 .tmbar{position:relative;z-index:1100}
 .tmbar details.more .menu{left:0;right:auto;z-index:1100}
+.today{border-left:4px solid var(--acc,#ff6a13)}
+.today h3{margin:2px 0 6px}
