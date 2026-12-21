@@ -96,7 +96,10 @@ function customModel(trip) {
 }
 
 /* ---------- page ---------- */
+// The element the map view is drawn in right now; edits replace it, so Undo must not keep an old one.
+let live = null;
 function draw(el, trip, M, r) {
+  live = el;
   const all = r.query.day === 'all';
   const di = all ? -1 : Math.min(M.days.length - 1, Math.max(0, +(r.query.day || 0)));
   const cur = all ? null : M.days[di];
@@ -160,7 +163,7 @@ function draw(el, trip, M, r) {
   const before = JSON.stringify({ custom: trip.custom, skip: trip.skip, pins: trip.pins, eats: trip.eats });
   const save = msg => {
     S.saveTrip(trip);
-    toast(msg, { label: 'Undo', fn: () => { Object.assign(trip, { custom: undefined, skip: undefined, pins: undefined, eats: undefined }, JSON.parse(before)); if (!trip.custom) delete trip.custom; S.saveTrip(trip); draw(fresh(el), trip, M.rebuild(), r); toast('Undone'); } });
+    toast(msg, { label: 'Undo', fn: () => { Object.assign(trip, { custom: undefined, skip: undefined, pins: undefined, eats: undefined }, JSON.parse(before)); if (!trip.custom) delete trip.custom; S.saveTrip(trip); if (live && live.isConnected && location.hash.includes(trip.id)) draw(fresh(live), trip, M.rebuild(), r); toast('Undone'); } });
     draw(fresh(el), trip, M.rebuild(), r);
   };
   if (M.custom) aiOn().then(on => { const b2 = document.getElementById('askbox'); if (b2 && on) b2.hidden = false; });
