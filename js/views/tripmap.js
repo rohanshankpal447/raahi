@@ -427,12 +427,15 @@ async function showFood(cur, M, btn) {
     const town = M.town(cur.i);
     const { rows } = await findFood(c, town, 3);
     foodRows = filterFood(rows, { km: 1.5, veg: vf, sort: 'best', diet }, stops).slice(0, 60);
+    // Few places are tagged pure veg on the map; when that leaves too few, show the rest too, marked unchecked.
+    let widened = 0;
+    if (vf && foodRows.length < 6) { const more = filterFood(rows, { km: 1.5, sort: 'best', diet }, stops).filter(x => x.veg !== 'no' && !foodRows.some(y => y.id === x.id)).slice(0, 30).map(x => ({ ...x, unsure: true })); widened = more.length; foodRows = [...foodRows, ...more]; }
     foodLayer = L.layerGroup().addTo(map);
     foodRows.forEach(f => L.marker([f.lat, f.lng], { icon: L.divIcon({ className: '', html: `<span class="pin cand${f.veg === 'only' ? ' veg' : ''}"></span>`, iconSize: [16, 16], iconAnchor: [8, 8] }), title: f.name })
-      .bindPopup(`<div class="tmpop"><b>${esc(f.name)}</b><br><span class="small">${esc([f.kind, ...f.cuisine].join(', '))}${f.veg === 'only' ? ' · Pure veg' : f.veg === 'yes' ? ' · Veg options' : ''}${f.rating ? ` · ${f.rating} on Google` : ''}</span><br><span class="small mute">${f.km.toFixed(1)} km from ${esc(f.near)}</span>
+      .bindPopup(`<div class="tmpop"><b>${esc(f.name)}</b><br><span class="small">${esc([f.kind, ...f.cuisine].join(', '))}${f.veg === 'only' ? ' · Pure veg' : f.veg === 'yes' ? ' · Veg options' : f.unsure ? ' · Veg food not confirmed on the map, ask before you order' : ''}${f.rating ? ` · ${f.rating} on Google` : ''}</span><br><span class="small mute">${f.km.toFixed(1)} km from ${esc(f.near)}</span>
         <div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="lunch">Lunch here</button><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="dinner">Dinner here</button></div>
         <p class="small"><a href="${esc(f.url || mapsSearch(`${f.name} ${town}`))}" target="_blank" rel="noopener">Google Maps</a></p></div>`, { maxWidth: 260 }).addTo(foodLayer));
-    toast(foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : vf ? 'veg friendly ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
+    toast(widened ? `${foodRows.length - widened} tagged ${veg ? 'pure veg' : 'veg friendly'} (green) and ${widened} more where veg food is not confirmed (gold), within 1.5 km.` : foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : vf ? 'veg friendly ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
     btn.textContent = 'Hide restaurants';
   } catch (e) { toast(e.message || 'Restaurant search is busy'); btn.textContent = 'Restaurants near these stops'; }
   btn.disabled = false;
