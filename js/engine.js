@@ -1,0 +1,280 @@
+// Rule-based itinerary engine. Every placement carries the reasons it was made,
+// so the UI can show a "Why" chip next to each choice.
+import { addDays, diffDays, weekday, toMin, toHM, parseYmd, WD } from './ui.js';
+
+const PACE = {
+  light: { start: '08:30', end: '19:30', cap: 300, travelStart: '08:30', label: 'light' },
+  medium: { start: '07:30', end: '20:30', cap: 450, travelStart: '07:30', label: 'medium' },
+  intense: { start: '06:00', end: '22:00', cap: 600, travelStart: '07:00', label: 'intense' }
+};
+const BUFFER = 20;        // minutes between stops in a town
+const SAFARI_LEAD = 45;   // pickup before a safari slot
+const STATION_BUFFER = 40;
+const ARRIVE_SETTLE = 60; // after arriving by overnight train
+
+const t = toMin;
+const nameOf = (pack, id) => pack.towns.find(x => x.id === id)?.name || id;
+
+export function legBetween(pack, a, b) {
+  if (a === b) return null;
+  const l = pack.legs.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  if (l) return l;
+  const A = pack.towns.find(x => x.id === a), B = pack.towns.find(x => x.id === b);
+  if (!A || !B) return { km: 0, hrs: 0 };
+  const R = 6371, rad = d => d * Math.PI / 180;
+  const h = Math.sin(rad(B.lat - A.lat) / 2) ** 2 + Math.cos(rad(A.lat)) * Math.cos(rad(B.lat)) * Math.sin(rad(B.lng - A.lng) / 2) ** 2;
+  const km = Math.round(2 * R * Math.asin(Math.sqrt(h)) * 1.35);
+  return { km, hrs: Math.round(km / 50 * 4) / 4, estimated: true };
+}
+
+const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+const pct = x => Math.round(x * 100) + '%';
+
+function score(p, prof) {
+  const w = avg((p.cat || []).map(c => prof.weights[c] ?? 0.5));
+  let s = p.prio + w * 2 + (p.gem && prof.gems ? 0.6 : 0) + (p.prio === 3 ? 1 : 0);
+  const fb = prof.feedback?.[p.id];
+  if (fb === 'like') s += 1; if (fb === 'skip') s -= 3;
+  return s;
+}
+
+function interestReason(p, prof) {
+  const cats = (p.cat || []).map(c => [c, prof.weights[c] ?? 0.5]).sort((a, b) => b[1] - a[1]).slice(0, 2);
+  if (!cats.length) return '';
+  return 'Matches your interests: ' + cats.map(([c, w]) => `${c} ${pct(w)}`).join(', ');
+}
+
+// Nights before, during and after events, filled with the chosen towns in order.
+export function suggestRoute(pack, trip, prof) {
+  const D = diffDays(trip.start.date, trip.end.date) + 1;
+  const N = Math.max(0, D - 1);
+  const nights = Array(N).fill(null);
+  const notes = [];
+  (trip.events || []).forEach(ev => {
+    for (let i = 0; i < N; i++) {
+      const d = addDays(trip.start.date, i);
+      if (d >= ev.startDate && d < ev.endDate) nights[i] = ev.town;
+    }
+    notes.push(`${ev.title} fixes the nights from ${ev.startDate} to ${ev.endDate} in ${nameOf(pack, ev.town)}.`);
+  });
+  const free = nights.map((v, i) => v === null ? i : -1).filter(i => i >= 0);
+  let towns = trip.towns.slice();
+  const need = id => {
+    const hrs = pack.places.filter(p => p.town === id && !p.onRoute && p.prio >= 2).reduce((s, p) => s + p.dur * (0.6 + avg((p.cat || []).map(c => prof.weights[c] ?? 0.5))), 0);
+    return hrs / (PACE[prof.pace || 'medium'].cap / 60);
+  };
+  if (free.length < towns.length) {
+    const drop = towns.slice().sort((a, b) => need(a) - need(b)).slice(0, towns.length - free.length);
+    towns = towns.filter(x => !drop.includes(x));
+    if (drop.length) notes.push(`Not enough free nights for ${drop.map(d => nameOf(pack, d)).join(', ')}: dropped the town with the least to see at your pace.`);
+  }
+  const count = Object.fromEntries(towns.map(x => [x, 1]));
+  let left = free.length - towns.length;
+  while (left > 0 && towns.length) {
+    const best = towns.slice().sort((a, b) => (need(b) - count[b]) - (need(a) - count[a]))[0];
+    count[best]++; left--;
+  }
+  const seq = towns.flatMap(x => Array(count[x]).fill(x));
+  free.forEach((idx, k) => { nights[idx] = seq[k] ?? seq[seq.length - 1] ?? trip.start.town; });
+  towns.forEach(x => notes.push(`${count[x]} night${count[x] > 1 ? 's' : ''} in ${nameOf(pack, x)}: about ${need(x).toFixed(1)} days of sights at your ${PACE[prof.pace || 'medium'].label} pace.`));
+  return { nights, notes };
+}
+
+// Busy-interval helpers
+function free(busy, s, e) { return busy.every(b => e + BUFFER <= b.s || s >= b.e + BUFFER || (b.soft && (e <= b.s || s >= b.e))); }
+function firstGap(busy, lo, hi, dur) {
+  for (let s = lo; s + dur <= hi; s += 5) if (free(busy, s, s + dur)) return s;
+  return null;
+}
+
+export function buildPlan(pack, trip, prof) {
+  const pace = PACE[prof.pace || 'medium'];
+  const D = diffDays(trip.start.date, trip.end.date) + 1;
+  const nights = trip.nights;
+  const done = {};               // place id -> times scheduled
+  const lastFail = {};           // place id -> reason it did not fit
+  const visited = (prof.visited || []).map(s => s.toLowerCase());
+  const days = [];
+
+  const month = parseYmd(trip.start.date).getMonth() + 1;
+  const rise = t(pack.sun?.rise?.[month - 1] || '06:30');
+  const set = t(pack.sun?.set?.[month - 1] || '18:00');
+
+  const usable = (p, date) => {
+    const m = parseYmd(date).getMonth() + 1;
+    if (p.closedMonths?.includes(m)) return `Closed in ${['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m]}`;
+    if (p.seasonMonths && !p.seasonMonths.includes(m)) return 'Out of season (worth it only in ' + p.seasonMonths.map(x => ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x]).join(', ') + ')';
+    if (p.closed?.includes(weekday(date))) return `Closed on ${WD[weekday(date)]}`;
+    if (visited.some(v => p.name.toLowerCase().includes(v) || v === p.town)) return 'You have been here before';
+    if (prof.feedback?.[p.id] === 'skip') return 'You marked this "not for me" earlier';
+    return '';
+  };
+  const remaining = p => (done[p.id] || 0) < (p.repeat || 1);
+
+  function place(dayCtx, p, ws, we) {
+    const { busy, items, date } = dayCtx;
+    const dur = Math.round(p.dur * 60);
+    const why = [];
+    const m = parseYmd(date).getMonth() + 1;
+    const slots = p.slotsByMonth?.[m] || p.slots;
+    if (slots) {
+      for (const [a, b] of slots) {
+        const s = t(a), e = t(b), lead = p.kind === 'safari' ? SAFARI_LEAD : 0;
+        if (s - lead < ws || e > we) continue;
+        if (s < t(pace.start) && !prof.earlyRiser) { lastFail[p.id] = `The ${a} slot is earlier than you like to start`; continue; }
+        if (!free(busy, s - lead, e)) continue;
+        busy.push({ s: s - lead, e, id: p.id });
+        why.push(`Fixed slot ${a} to ${b}` + (lead ? `, pickup about ${lead} min before` : ''));
+        if ((done[p.id] || 0) >= 1) why.push('Second drive in a different slot raises the odds of a sighting');
+        return { s, e, why };
+      }
+      lastFail[p.id] = lastFail[p.id] || 'No fixed slot fits the free time';
+      return null;
+    }
+    const lo = Math.max(ws, t(p.open || '00:00')), hi = Math.min(we, t(p.close || '23:59'));
+    let pref = null, label = '';
+    if (p.best === 'sunrise') { pref = [rise - 20, rise + 30]; label = `Best at sunrise (about ${toHM(rise)} this month)`; }
+    if (p.best === 'morning') { pref = [lo, Math.max(lo, t('10:30'))]; label = 'Best in the morning light and cooler hours'; }
+    if (p.best === 'afternoon') { pref = [t('12:00'), t('15:30')]; label = 'Planned for the afternoon'; }
+    if (p.best === 'sunset') { const s0 = set - dur + 15; pref = [s0 - 30, s0 + 15]; label = `Timed for sunset (about ${toHM(set)} this month)`; }
+    if (p.best === 'evening') { pref = [set + 15, t('21:00')]; label = 'An evening plan'; }
+    let s = null;
+    const strict = ['sunrise', 'sunset', 'evening'].includes(p.best);
+    if (pref) s = firstGap(busy, Math.max(lo, pref[0]), Math.min(hi, pref[1] + dur), dur);
+    if (s !== null && pref && s <= pref[1]) why.push(label);
+    else if (strict) { lastFail[p.id] = `${label}, and that time was never free in this town`; return null; }
+    else {
+      if (pref) s = null;
+      s = firstGap(busy, lo, hi, dur);
+      if (s !== null && pref && p.best !== 'afternoon') why.push(`${label}, but that time was taken, so it moved to the next free gap`);
+    }
+    if (s === null) { lastFail[p.id] = `Needs ${p.dur} h between ${p.open || 'any time'} and ${p.close || 'late'}; not enough free time`; return null; }
+    busy.push({ s, e: s + dur, id: p.id });
+    if (p.open && p.close) why.push(`Open ${p.open} to ${p.close}`);
+    return { s, e: s + dur, why };
+  }
+
+  function fillTown(dayCtx, town, ws, we, opts = {}) {
+    const timed = p => p.slots || p.slotsByMonth || ['sunrise', 'sunset', 'evening'].includes(p.best);
+    const all = pack.places.filter(p => p.town === town && !p.onRoute && remaining(p))
+      .map(p => ({ p, sc: score(p, prof) })).sort((a, b) => b.sc - a.sc);
+    // Pass 1 books time-critical stops (fixed slots, sunrise, sunset) so flexible ones flow around them.
+    const cands = [...all.filter(x => timed(x.p) && (x.p.prio >= 2 || (x.p.gem && prof.gems))), ...all.filter(x => !(timed(x.p) && (x.p.prio >= 2 || (x.p.gem && prof.gems))))];
+    for (const { p } of cands) {
+      if (!remaining(p)) continue;
+      if (opts.morningOnly && !(p.slots || p.slotsByMonth || ['sunrise', 'morning'].includes(p.best) || p.prio >= 3)) continue;
+      if (opts.morningOnly && p.prio < 2 && !(p.gem && prof.gems && p.best === 'sunrise')) continue;
+      const bad = usable(p, dayCtx.date);
+      if (bad) { lastFail[p.id] = bad; continue; }
+      const isMeal = p.kind === 'meal' || p.kind === 'show';
+      if (!isMeal && dayCtx.used + p.dur * 60 > pace.cap && p.prio < 3) { lastFail[p.id] = `Your ${pace.label} pace caps the day at about ${pace.cap / 60} h of sights`; continue; }
+      const r = place(dayCtx, p, ws, we);
+      if (!r) continue;
+      if (!isMeal) dayCtx.used += r.e - r.s;
+      done[p.id] = (done[p.id] || 0) + 1;
+      const why = [interestReason(p, prof), p.prio === 3 ? `Must-see in ${nameOf(pack, town)}` : '', p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', ...r.why, p.why].filter(Boolean);
+      dayCtx.items.push({ s: r.s, e: r.e, kind: p.kind === 'safari' ? 'safari' : p.kind === 'meal' ? 'meal' : 'place', title: p.name, place: p, why });
+    }
+  }
+
+  for (let i = 0; i < D; i++) {
+    const date = addDays(trip.start.date, i);
+    const first = i === 0, last = i === D - 1;
+    const from = first ? trip.start.town : nights[i - 1];
+    const to = last ? trip.end.town : nights[i];
+    const ctx = { date, from, to, busy: [], items: [], used: 0, notes: [], gapIdeas: [] };
+    let ws = t(prof.earlyRiser ? '05:45' : pace.start), we = t(pace.end);
+
+    if (first && trip.start.time) {
+      ws = Math.max(ws, t(trip.start.time) + ARRIVE_SETTLE);
+      ctx.items.push({ s: t(trip.start.time), e: t(trip.start.time), kind: 'travel', title: `Arrive ${trip.start.label || nameOf(pack, from)}`, why: ['Settle in and freshen up for an hour after an overnight journey'] });
+    }
+
+    // Events block time.
+    (trip.events || []).forEach(ev => {
+      if (date < ev.startDate || date > ev.endDate) return;
+      const s = date === ev.startDate ? t(ev.startTime) - (ev.prepHrs ?? 2) * 60 : 0;
+      const e = date === ev.endDate ? t(ev.endTime) : 24 * 60;
+      ctx.busy.push({ s, e, id: 'event' });
+      if (date === ev.startDate) ctx.items.push({ s, e: t(ev.startTime), kind: 'event', title: 'Rest and get ready', why: [`${ev.prepHrs ?? 2} h buffer before ${ev.title}`] });
+      ctx.items.push({ s: date === ev.startDate ? t(ev.startTime) : Math.max(s, t('08:00')), e, kind: 'event', title: date === ev.startDate ? `${ev.title} begins` : date === ev.endDate ? `${ev.title} until ${ev.endTime}` : `${ev.title} (all day)`, why: ['Fixed by you'] });
+      ctx.event = ev;
+    });
+
+    if (last && trip.end.time) {
+      const leg = legBetween(pack, from, to);
+      const depT = t(trip.end.time) - STATION_BUFFER - (leg ? leg.hrs * 60 : 0);
+      if (leg) {
+        ctx.busy.push({ s: depT, e: t(trip.end.time), id: 'leg' });
+        ctx.items.push({ s: depT, e: depT + leg.hrs * 60, kind: 'travel', title: `Drive to ${trip.end.label || nameOf(pack, to)} (${leg.km} km)`, why: [`Arrive ${STATION_BUFFER} min before the ${trip.end.time} departure`], from, to });
+      }
+      ctx.items.push({ s: t(trip.end.time), e: t(trip.end.time), kind: 'travel', title: `Depart ${trip.end.label || nameOf(pack, to)}`, why: ['Fixed by you'] });
+      we = Math.min(we, depT - 30);
+      fillTown(ctx, from, ws, we);
+    } else if (from !== to) {
+      const leg = legBetween(pack, from, to);
+      const stops = pack.places.filter(p => p.onRoute && p.onRoute === leg.route && remaining(p) && !usable(p, date) && score(p, prof) >= 3.2);
+      const stopMins = stops.reduce((s, p) => s + p.dur * 60 + 15, 0);
+      const legMins = leg.hrs * 60 + stopMins;
+      // Latest arrival: before an event's prep, or early enough for the best sight in the next town.
+      const evBusy = ctx.busy.find(b => b.id === 'event');
+      const topNext = pack.places.filter(p => p.town === to && !p.onRoute && p.prio === 3 && remaining(p) && !usable(p, date) && p.close && !p.slots && !p.slotsByMonth)
+        .sort((a, b) => b.dur - a.dur)[0];
+      let latestArr = t('17:00'); let arrWhy = 'Arrive with daylight left';
+      if (topNext) { const x = t(topNext.close) - topNext.dur * 60 - 45; if (x < latestArr) { latestArr = x; arrWhy = `Arrive by ${toHM(x)} to fit ${topNext.name} (${topNext.dur} h, closes ${topNext.close})`; } }
+      if (evBusy && evBusy.s - 30 < latestArr) { latestArr = evBusy.s - 30; arrWhy = `Arrive by ${toHM(latestArr)}, before the event prep`; }
+      const latestDep = latestArr - legMins;
+      fillTown(ctx, from, ws, latestDep - 30, { morningOnly: true });
+      const lastEnd = Math.max(0, ...ctx.items.filter(x => x.kind !== 'travel' && x.kind !== 'event').map(x => x.e));
+      let dep = Math.max(t(pace.travelStart), lastEnd ? lastEnd + 30 : 0, first ? ws : 0);
+      if (dep > latestDep) dep = Math.max(lastEnd + 15, ws);
+      let cur = dep;
+      const legWhy = [arrWhy, lastEnd ? `Leave after the morning plans in ${nameOf(pack, from)}` : `Early start to make the most of ${nameOf(pack, to)}`];
+      if (leg.estimated) legWhy.push('Drive time estimated from distance; check Google Maps');
+      ctx.items.push({ s: cur, e: cur + leg.hrs * 60 + stopMins, kind: 'travel', title: `Drive ${nameOf(pack, from)} to ${nameOf(pack, to)} (${leg.km} km, about ${leg.hrs} h${stops.length ? ' plus stops' : ''})`, why: legWhy, from, to });
+      let drive = leg.hrs * 60 / (stops.length + 1);
+      stops.forEach(p => {
+        cur += drive;
+        done[p.id] = (done[p.id] || 0) + 1;
+        ctx.items.push({ s: cur, e: cur + p.dur * 60, kind: 'place', title: p.name, place: p, why: [`On the ${nameOf(pack, from)} to ${nameOf(pack, to)} road: no detour`, interestReason(p, prof), p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', p.why].filter(Boolean) });
+        cur += p.dur * 60 + 15;
+      });
+      const arrive = dep + legMins;
+      ctx.busy.push({ s: dep, e: arrive, id: 'leg' });
+      let from2 = arrive + 30;
+      if (arrive >= t('11:45') && arrive <= t('14:30')) {
+        ctx.busy.push({ s: arrive + 15, e: arrive + 60, id: 'lunch' });
+        ctx.items.push({ s: arrive + 15, e: arrive + 60, kind: 'meal', title: `Lunch on arrival in ${nameOf(pack, to)}`, why: ['You arrive around midday, so eat before sightseeing'] });
+        from2 = arrive + 60;
+      }
+      fillTown(ctx, to, from2, we);
+    } else {
+      fillTown(ctx, to, ws, we);
+    }
+
+    // Lunch where there is a gap around midday and the day is not on the road.
+    const hadLunch = ctx.busy.some(b => b.id === 'lunch');
+    const lunch = hadLunch ? null : firstGap(ctx.busy.filter(b => b.id !== 'leg'), t('12:15'), t('15:00'), 45);
+    const onRoad = ctx.busy.some(b => b.id === 'leg' && b.s < t('14:00') && b.e > t('12:30'));
+    const evAll = ctx.busy.some(b => b.id === 'event' && b.s <= t('12:00') && b.e >= t('15:00'));
+    if (lunch !== null && !onRoad && !evAll && ctx.items.some(x => x.kind !== 'travel')) {
+      ctx.items.push({ s: lunch, e: lunch + 45, kind: 'meal', title: 'Lunch break', why: ['First 45 minute gap after midday'] });
+    }
+
+    // Short sights to slot into gaps on event days.
+    if (ctx.event) {
+      ctx.gapIdeas = pack.places.filter(p => p.town === ctx.event.town && !p.onRoute && remaining(p) && p.dur <= 1 && !usable(p, date) && !p.slots && !p.slotsByMonth)
+        .sort((a, b) => score(b, prof) - score(a, prof)).slice(0, 4);
+    }
+    ctx.items.sort((a, b) => a.s - b.s || (a.kind === 'travel' ? -1 : 1));
+    days.push({ date, from, to, items: ctx.items, gapIdeas: ctx.gapIdeas, event: ctx.event || null, used: ctx.used });
+  }
+
+  const chosen = new Set([...nights, trip.start.town, trip.end.town]);
+  const leftovers = pack.places.filter(p => chosen.has(p.town) && !done[p.id] && (p.prio >= 2 || (p.gem && prof.gems)))
+    .filter(p => !days.some(d => d.gapIdeas.some(g => g.id === p.id)))
+    .map(p => ({ place: p, why: lastFail[p.id] || usable(p, trip.start.date) || 'Lower priority for your interests than what was planned' }));
+  return { days, leftovers };
+}
+
+export const PACES = PACE;

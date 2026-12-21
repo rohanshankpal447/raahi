@@ -1,0 +1,258 @@
+import * as S from '../store.js';
+import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toast, whyChip, download, csvRow, enc, dec, copy } from '../ui.js';
+import { getPack } from '../packs.js';
+import { suggestRoute, buildPlan, legBetween, PACES } from '../engine.js';
+import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
+import { go } from '../app.js';
+
+const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
+const travellerProfile = trip => {
+  const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
+  const base = S.blend(list.length ? list : [S.active()]);
+  return Object.assign({}, base, { pace: trip.pace || base.pace });
+};
+
+export async function render(el, r) {
+  if (r.id === 'import') return importTrip(r);
+  const trip = S.getTrip(r.id);
+  if (!trip) { el.innerHTML = '<div class="wrap band"><h2>Trip not found</h2><p><a href="#/">Plan a new trip</a></p></div>'; return; }
+  const pack = await getPack(trip.packId);
+  if (r.sub === 'setup' || !trip.nights?.length) return setup(el, trip, pack);
+  return itinerary(el, trip, pack, r);
+}
+
+function importTrip(r) {
+  try {
+    const t = dec(r.query.d);
+    t.id = S.uid(); t.title = t.title + ' (shared)'; t.profileIds = [S.active().id];
+    S.saveTrip(t); toast('Trip added to your list'); go(`#/trip/${t.id}`);
+  } catch (e) { toast('That share link is not valid'); go('#/'); }
+}
+
+/* ---------- setup ---------- */
+function setup(el, trip, pack) {
+  const prof = travellerProfile(trip);
+  const townOpts = sel => pack.towns.map(t => `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.full || t.name)}</option>`).join('');
+  const order = [...trip.towns, ...pack.loop.filter(id => !trip.towns.includes(id))];
+  const profs = S.profiles();
+
+  el.innerHTML = `
+  <section class="band zone"><div class="wrap">
+    <p class="small mute"><a href="#/">Plan</a> / ${esc(pack.name)}</p>
+    <h1>Set up the trip</h1>
+    <p class="mute">Fix what is fixed (trains, events), choose the towns, and Raahi decides the rest. You can change everything after.</p>
+  </div></section>
+  <section class="band"><div class="wrap grid g2">
+    <div class="card grid">
+      <label class="f">Trip name<input id="t-title" value="${esc(trip.title)}"></label>
+      <h3>Arrive in the region</h3>
+      <div class="grid g3">
+        <label class="f">Date<input id="a-date" type="date" value="${esc(trip.start.date)}"></label>
+        <label class="f">Time<input id="a-time" type="time" value="${esc(trip.start.time)}"></label>
+        <label class="f">At<select id="a-town">${townOpts(trip.start.town)}</select></label>
+      </div>
+      <label class="f">How you arrive (optional)<input id="a-label" placeholder="Sawai Madhopur Jn by 12955" value="${esc(trip.start.label)}"></label>
+      <h3>Leave the region</h3>
+      <div class="grid g3">
+        <label class="f">Date<input id="d-date" type="date" value="${esc(trip.end.date)}"></label>
+        <label class="f">Time<input id="d-time" type="time" value="${esc(trip.end.time)}"></label>
+        <label class="f">From<select id="d-town">${townOpts(trip.end.town)}</select></label>
+      </div>
+      <label class="f">How you leave (optional)<input id="d-label" placeholder="Kota Jn by 12954" value="${esc(trip.end.label)}"></label>
+      <div class="grid g3">
+        <label class="f">Travellers<input id="t-n" type="number" min="1" max="12" value="${esc(trip.travellers)}"></label>
+        <label class="f">Pace<select id="t-pace">${Object.keys(PACES).map(p => `<option ${p === trip.pace ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+      </div>
+      <fieldset style="border:0;padding:0"><legend class="small" style="font-weight:600">Whose travel style to use</legend>
+        <div class="row">${profs.map(p => `<label class="chip"><input type="checkbox" class="t-prof" value="${esc(p.id)}" style="width:auto;min-height:auto" ${(trip.profileIds || []).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}</div>
+        <p class="small mute">Several travellers: interests are averaged and the slowest pace wins.</p></fieldset>
+    </div>
+    <div class="grid" style="align-content:start">
+      <div class="card">
+        <h3>Towns to cover ${whyChip(['Ticked towns get at least one night each, in this order.', 'Untick a town to skip it. Use the arrows to change the order.'])}</h3>
+        <div class="stops" id="towns">${order.map(id => `<div class="stopr" data-id="${esc(id)}"><label class="row"><input type="checkbox" style="width:auto;min-height:auto" ${trip.towns.includes(id) ? 'checked' : ''}> ${esc(townName(pack, id))}</label><span class="row"><button class="ghost sm" data-mv="-1" type="button" aria-label="Move up">Up</button><button class="ghost sm" data-mv="1" type="button" aria-label="Move down">Down</button></span></div>`).join('')}</div>
+      </div>
+      <div class="card">
+        <h3>Fixed events</h3>
+        <p class="small mute">A wedding, a meeting, a concert. Raahi plans around it and keeps you in that town.</p>
+        <div id="evs">${(trip.events || []).map((ev, i) => `<div class="stopr"><span><b>${esc(ev.title)}</b> in ${esc(townName(pack, ev.town))}<br><span class="small mute">${esc(fmtDay(ev.startDate))} ${esc(ev.startTime)} to ${esc(fmtDay(ev.endDate))} ${esc(ev.endTime)}</span></span><button class="ghost sm" data-del="${i}" type="button">Remove</button></div>`).join('') || '<p class="small mute">None yet.</p>'}</div>
+        <details style="margin-top:10px"><summary>Add an event</summary>
+          <div class="grid g3" style="margin-top:8px">
+            <label class="f">Title<input id="e-title" placeholder="Wedding"></label>
+            <label class="f">Town<select id="e-town">${townOpts(pack.loop[1] || pack.loop[0])}</select></label>
+            <label class="f">Prep hours<input id="e-prep" type="number" min="0" max="6" step="0.5" value="2"></label>
+            <label class="f">Starts<input id="e-sd" type="date" value="${esc(trip.start.date)}"></label>
+            <label class="f">at<input id="e-st" type="time" value="17:00"></label>
+            <label class="f">Ends<input id="e-ed" type="date" value="${esc(trip.end.date)}"></label>
+            <label class="f">at<input id="e-et" type="time" value="19:00"></label>
+          </div>
+          <p><button class="ghost" id="e-add" type="button">Add event</button></p>
+        </details>
+      </div>
+      <div class="card">
+        <h3>Nights</h3>
+        <div id="nights"></div>
+        <div class="row" style="margin-top:10px"><button class="ghost" id="suggest" type="button">Suggest nights</button><button class="btn" id="build" type="button">Build my plan</button></div>
+      </div>
+    </div>
+  </div></section>`;
+
+  const read = () => {
+    trip.title = $('#t-title').value.trim() || trip.title;
+    trip.start = { date: $('#a-date').value, time: $('#a-time').value || '09:00', town: $('#a-town').value, label: $('#a-label').value.trim() };
+    trip.end = { date: $('#d-date').value, time: $('#d-time').value || '20:00', town: $('#d-town').value, label: $('#d-label').value.trim() };
+    trip.travellers = +$('#t-n').value || 1; trip.pace = $('#t-pace').value;
+    trip.profileIds = $$('.t-prof').filter(c => c.checked).map(c => c.value);
+    trip.towns = $$('#towns .stopr').filter(r => r.querySelector('input').checked).map(r => r.dataset.id);
+  };
+  const N = () => Math.max(0, diffDays($('#a-date').value, $('#d-date').value));
+  const drawNights = notes => {
+    const n = N();
+    if (trip.nights.length !== n) trip.nights = Array(n).fill(null).map((_, i) => trip.nights[i] || trip.towns[0] || pack.loop[0]);
+    $('#nights').innerHTML = (n ? `<div class="grid" style="gap:6px">${trip.nights.map((v, i) => `<label class="sl" style="grid-template-columns:110px minmax(0,1fr)"><span class="small">${esc(fmtDay(addDays($('#a-date').value, i)))}</span><select data-n="${i}">${pack.towns.map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`).join('')}</div>` : '<p class="small mute">Same-day trip: no nights.</p>')
+      + (notes ? `<ul class="small mute">${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+    $$('#nights select').forEach(s => s.addEventListener('change', () => { trip.nights[+s.dataset.n] = s.value; S.saveTrip(trip); }));
+  };
+  const suggest = () => { read(); const r = suggestRoute(pack, trip, travellerProfile(trip)); trip.nights = r.nights; trip.routeNotes = r.notes; S.saveTrip(trip); drawNights(r.notes); };
+  if (!trip.nights.length) suggest(); else drawNights(trip.routeNotes);
+
+  $('#towns').addEventListener('click', e => {
+    const b = e.target.closest('[data-mv]'); if (!b) return;
+    const row = b.closest('.stopr'), dir = +b.dataset.mv;
+    if (dir < 0 && row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling);
+    if (dir > 0 && row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row);
+  });
+  $('#evs').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; read(); trip.events.splice(+b.dataset.del, 1); S.saveTrip(trip); setup(el, trip, pack); });
+  $('#e-add').addEventListener('click', () => {
+    read();
+    const ev = { id: S.uid(), title: $('#e-title').value.trim() || 'Event', town: $('#e-town').value, startDate: $('#e-sd').value, startTime: $('#e-st').value, endDate: $('#e-ed').value, endTime: $('#e-et').value, prepHrs: +$('#e-prep').value };
+    if (ev.endDate < ev.startDate) { toast('Event ends before it starts'); return; }
+    trip.events = [...(trip.events || []), ev]; S.saveTrip(trip); suggest(); setup(el, trip, pack);
+  });
+  $('#suggest').addEventListener('click', suggest);
+  $('#build').addEventListener('click', () => {
+    read();
+    if (trip.end.date < trip.start.date) { toast('Leave date is before arrive date'); return; }
+    if (trip.nights.length !== N()) suggest();
+    // Overnight arrival before noon means the train left the day before.
+    trip.outDate = trip.start.time < '12:00' ? addDays(trip.start.date, -1) : trip.start.date;
+    trip.retDate = trip.end.date;
+    S.saveTrip(trip); go(`#/trip/${trip.id}`);
+  });
+}
+
+/* ---------- itinerary ---------- */
+function itinerary(el, trip, pack, r) {
+  const prof = travellerProfile(trip);
+  const plan = buildPlan(pack, trip, prof);
+  const nightsBar = trip.nights.map((n, i) => {
+    const d = addDays(trip.start.date, i);
+    const ev = (trip.events || []).some(e => d >= e.startDate && d < e.endDate);
+    return `<span class="${ev ? 'ev' : ''}">${esc(fmtDay(d))}: ${esc(townName(pack, n))}</span>`;
+  }).join('');
+
+  const alarms = bookingAlarms(trip, pack, plan);
+  const dayLinks = plan.days.map((d, i) => `<button type="button" data-day="${i}"><b>Day ${i + 1}</b><span class="small mute">${esc(fmtDay(d.date))} · ${esc(townName(pack, d.to))}</span></button>`).join('');
+
+  el.innerHTML = `
+  <section class="band zone"><div class="wrap">
+    <p class="small mute"><a href="#/">Plan</a> / ${esc(pack.name)}</p>
+    <h1>${esc(trip.title)}</h1>
+    <p>${esc(fmtLong(trip.start.date))} to ${esc(fmtLong(trip.end.date))} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''} · ${esc(prof.pace)} pace · style of ${esc(prof.name)} ${whyChip(trip.routeNotes || ['Nights were set by hand.'], 'Why these nights')}</p>
+    <div class="nightbar">${nightsBar}</div>
+    <div class="row noprint" style="margin-top:14px">
+      <a class="ghost" href="#/trip/${esc(trip.id)}/setup">Edit setup</a>
+      <button class="ghost" id="csv" type="button">Google My Maps file</button>
+      <button class="ghost" id="share" type="button">Copy share link</button>
+      <button class="ghost" id="print" type="button">Print</button>
+      <a class="ghost" href="#/stays?pack=${esc(pack.id)}&in=${esc(trip.start.date)}&out=${esc(trip.end.date)}&n=${esc(trip.travellers)}">Find stays</a>
+      <a class="ghost" href="#/split?trip=${esc(trip.id)}">Split costs</a>
+      <button class="ghost" id="del" type="button">Delete</button>
+    </div>
+  </div></section>
+
+  ${alarms.length ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card">
+    <h3>Booking windows ${whyChip(['Indian Railways opens bookings 60 days before the journey at 08:00, and only Aadhaar-verified IRCTC accounts can book on the opening day.', 'Permits and other limited bookings come from the destination pack.'])}</h3>
+    <div class="grid" style="gap:8px">${alarms.map(a => `<div class="settle"><span><b>${esc(a.what)}</b><br><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip acc">Open now</span>' : `<span class="chip">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}${a.url ? `<a class="ghost sm" href="${esc(a.url)}" target="_blank" rel="noopener">Open</a>` : ''}</span></div>`).join('')}</div>
+  </div></div></section>` : ''}
+
+  <section class="band"><div class="wrap">
+    <div class="daytabs noprint">${dayLinks}</div>
+    ${plan.days.map((d, i) => dayCard(d, i, pack, prof, trip)).join('')}
+    ${plan.leftovers.length ? `<div class="left"><h3>Did not make the cut</h3><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}</li>`).join('')}</ul>
+    <p class="small mute">Change pace, add a night or untick a town in setup to bring these in.</p></div>` : ''}
+    ${pack.tips?.length ? `<div class="card" style="margin-top:18px"><h3>Good to know</h3><ul class="clean">${pack.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="small mute">Pack updated ${esc(pack.updated || '')}. Sources: ${esc((pack.sources || []).join('; '))}</p></div>` : ''}
+  </div></section>`;
+
+  $$('.daytabs button', el).forEach(b => b.addEventListener('click', () => document.getElementById('day' + b.dataset.day)?.scrollIntoView({ behavior: 'smooth' })));
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-fb]'); if (!b) return;
+    const place = pack.places.find(p => p.id === b.dataset.id); if (!place) return;
+    const me = S.active();
+    S.learn(me, place, b.dataset.fb);
+    toast(b.dataset.fb === 'like' ? `Noted. ${me.name} gets more ${place.cat[0]} next time` : `Noted. ${place.name} is dropped for ${me.name}`);
+    render(el, { ...r, query: { keepScroll: 1 } });
+  });
+  $('#csv').addEventListener('click', () => download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv'));
+  $('#share').addEventListener('click', () => { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); });
+  $('#print').addEventListener('click', () => print());
+  $('#del').addEventListener('click', () => { if (confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); } });
+}
+
+function dayCard(d, i, pack, prof, trip) {
+  const stops = d.items.filter(x => x.place);
+  const origin = d.from === d.to || !d.from ? (pack.towns.find(t => t.id === d.to)?.q || d.to) : (pack.towns.find(t => t.id === d.from)?.q);
+  const dest = d.items.some(x => x.kind === 'travel' && x.to) ? (pack.towns.find(t => t.id === d.to)?.q) : origin;
+  const route = stops.length ? mapsRoute(`${origin}, ${pack.region}`, `${dest}, ${pack.region}`, stops.slice(0, 8).map(x => `${x.place.q || x.place.name}, ${pack.region}`)) : '';
+  const title = d.from === d.to ? townName(pack, d.to) : `${townName(pack, d.from)} to ${townName(pack, d.to)}`;
+  return `<article class="day ${d.event ? 'ev' : ''}" id="day${i}">
+    <div class="dh"><h3>Day ${i + 1} · ${esc(fmtDay(d.date))}</h3><span>${esc(title)}</span><span class="sp"></span>${route ? `<a href="${esc(route)}" target="_blank" rel="noopener">Day route in Maps</a>` : ''}</div>
+    <ol class="tl">${d.items.map(it => item(it, prof)).join('')}</ol>
+    ${d.gapIdeas?.length ? `<div class="card" style="margin:0 16px 14px"><b>If ${esc(d.event?.title || 'the event')} leaves a gap:</b> ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a> (${p.dur * 60} min)`).join(', ')} ${whyChip(['Short stops in the event town, closest to your interests, that do not need planning.'])}</div>` : ''}
+  </article>`;
+}
+
+function item(it, prof) {
+  const p = it.place;
+  const end = it.e >= 1440 ? 'late' : toHM(it.e);
+  const time = it.s === it.e ? toHM(it.s) : `${toHM(it.s)}<br><span class="small mute">to ${end}</span>`;
+  const chips = p ? [
+    p.gem ? '<span class="chip gem">Hidden gem</span>' : '',
+    p.permit ? '<span class="chip acc">Permit needed</span>' : '',
+    ...(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`)
+  ].join(' ') : '';
+  const fb = p ? prof.feedback?.[p.id] : null;
+  return `<li><time>${time}</time><div>
+    <span class="it-k k-${esc(it.kind)}"></span><span class="it-t">${p ? `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title)}</span>${whyChip(it.why)}
+    ${chips ? `<div class="row" style="gap:6px;margin-top:4px">${chips}</div>` : ''}
+    ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}
+    ${p ? `<div class="fb noprint"><button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button></div>` : ''}
+  </div></li>`;
+}
+
+function bookingAlarms(trip, pack, plan) {
+  const out = [], now = today();
+  const status = (date, time) => ({ open: date <= now, when: date <= now ? 'Open now' : `Opens ${fmtDay(date)} ${time}` });
+  if (trip.outDate) {
+    const w = trainWindows(trip.outDate);
+    out.push({ what: `Train out, journey ${fmtDay(trip.outDate)}`, detail: `General quota opens ${fmtLong(w.general.date)} at 08:00 (Aadhaar-verified accounts only that day). Tatkal: ${fmtDay(w.tatkalAC.date)} 10:00 AC, 11:00 non-AC.`, ...status(w.general.date, '08:00'), cal: w.general.date > now ? gcal('IRCTC opens: outbound train', w.general.date, '07:55', 30, 'Book at irctc.co.in') : '', url: 'https://www.irctc.co.in/nget/train-search' });
+  }
+  if (trip.retDate) {
+    const w = trainWindows(trip.retDate);
+    out.push({ what: `Train back, journey ${fmtDay(trip.retDate)}`, detail: `General quota opens ${fmtLong(w.general.date)} at 08:00. Tatkal: ${fmtDay(w.tatkalAC.date)} 10:00 AC, 11:00 non-AC.`, ...status(w.general.date, '08:00'), cal: w.general.date > now ? gcal('IRCTC opens: return train', w.general.date, '07:55', 30, 'Book at irctc.co.in') : '', url: 'https://www.irctc.co.in/nget/train-search' });
+  }
+  (pack.bookings || []).forEach(b => {
+    const day = plan.days.find(d => d.items.some(x => x.place?.id === b.for));
+    if (!day) return;
+    const opens = addDays(day.date, -(b.leadDays || 0));
+    out.push({ what: `${b.what} for ${fmtDay(day.date)}`, detail: `${b.rule} ${b.fees || ''}`, ...status(opens, '10:00'), cal: opens > now ? gcal(`${b.what} opens`, opens, '09:55', 30, b.rule) : '', url: b.url });
+  });
+  return out;
+}
+
+function myMapsCsv(plan, pack) {
+  const rows = [csvRow(['Name', 'Address', 'Day', 'Time', 'Type', 'Note'])];
+  plan.days.forEach((d, i) => d.items.filter(x => x.place).forEach(x => rows.push(csvRow([x.place.name, `${x.place.q || x.place.name}, ${pack.region}`, `Day ${i + 1} ${fmtDay(d.date)}`, toHM(x.s), x.place.gem ? 'Hidden gem' : 'Planned', x.place.tip || '']))));
+  plan.leftovers.forEach(l => rows.push(csvRow([l.place.name, `${l.place.q || l.place.name}, ${pack.region}`, 'Optional', '', 'Optional', l.why])));
+  return rows.join('\n');
+}

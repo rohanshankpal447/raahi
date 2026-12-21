@@ -1,0 +1,3 @@
+[
+  { "id": "hadoti", "name": "Hadoti: Bundi, Ranthambore, Chittorgarh", "region": "Rajasthan", "file": "data/packs/hadoti.json", "tags": ["heritage", "wildlife", "stepwells"], "bestMonths": [10, 11, 12, 1, 2, 3] }
+]

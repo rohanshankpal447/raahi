@@ -1,0 +1,145 @@
+{
+  "id": "hadoti",
+  "name": "Hadoti: Bundi, Ranthambore, Chittorgarh",
+  "region": "Rajasthan, India",
+  "summary": "Stepwells and painted palaces in Bundi, tigers in Ranthambore and the great fort of Chittorgarh, linked by quiet highways with Gupta-era temples on the way.",
+  "bestMonths": [10, 11, 12, 1, 2, 3],
+  "updated": "2026-12-21",
+  "center": [25.45, 75.6],
+  "loop": ["swm", "bundi", "cor", "kota"],
+  "sun": {
+    "rise": ["07:15", "07:05", "06:40", "06:10", "05:50", "05:45", "05:55", "06:05", "06:15", "06:25", "06:45", "07:05"],
+    "set": ["17:55", "18:20", "18:35", "18:50", "19:05", "19:15", "19:15", "19:00", "18:35", "18:05", "17:40", "17:40"]
+  },
+  "towns": [
+    { "id": "swm", "name": "Ranthambore", "full": "Sawai Madhopur (Ranthambore)", "lat": 26.0, "lng": 76.37, "rail": "SWM", "airport": "JAI", "q": "Sawai Madhopur", "baseDays": 1.5 },
+    { "id": "bundi", "name": "Bundi", "full": "Bundi", "lat": 25.4385, "lng": 75.6372, "rail": "BUDI", "airport": "JAI", "q": "Bundi", "baseDays": 1.5 },
+    { "id": "cor", "name": "Chittorgarh", "full": "Chittorgarh", "lat": 24.8887, "lng": 74.6269, "rail": "COR", "airport": "UDR", "q": "Chittorgarh", "baseDays": 1 },
+    { "id": "kota", "name": "Kota", "full": "Kota", "lat": 25.18, "lng": 75.83, "rail": "KOTA", "airport": "JAI", "q": "Kota", "baseDays": 0.5 }
+  ],
+  "legs": [
+    { "a": "swm", "b": "bundi", "km": 140, "hrs": 3 },
+    { "a": "bundi", "b": "cor", "km": 160, "hrs": 3, "route": "bundi-cor" },
+    { "a": "bundi", "b": "kota", "km": 40, "hrs": 1 },
+    { "a": "swm", "b": "kota", "km": 130, "hrs": 2.75 },
+    { "a": "cor", "b": "kota", "km": 175, "hrs": 3.25, "route": "bundi-cor" },
+    { "a": "swm", "b": "cor", "km": 300, "hrs": 5.5 }
+  ],
+  "places": [
+    { "id": "rnp-safari", "town": "swm", "name": "Ranthambore tiger safari", "cat": ["wildlife", "nature", "photography"], "prio": 3, "dur": 3.5, "kind": "safari", "repeat": 2, "permit": true,
+      "slotsByMonth": { "10": [["06:30", "10:00"], ["14:30", "18:00"]], "11": [["07:00", "10:30"], ["14:00", "17:30"]], "12": [["07:00", "10:30"], ["14:00", "17:30"]], "1": [["07:00", "10:30"], ["14:00", "17:30"]], "2": [["06:30", "10:00"], ["14:30", "18:00"]], "3": [["06:30", "10:00"], ["14:30", "18:00"]], "4": [["06:00", "09:30"], ["15:00", "18:30"]], "5": [["06:00", "09:30"], ["15:00", "18:30"]], "6": [["06:00", "09:30"], ["15:30", "19:00"]] },
+      "closedMonths": [7, 8, 9], "lat": 26.017, "lng": 76.46, "q": "Ranthambore National Park",
+      "tip": "Book on the Rajasthan forest portal. Carry the same photo ID used for the permit. Phones are not allowed on safari; bring a camera. Open vehicle mornings are cold in winter.",
+      "why": "Two drives in different slots roughly double the chance of a sighting compared with one." },
+    { "id": "rnp-fort", "town": "swm", "name": "Ranthambore Fort and Trinetra Ganesh temple", "cat": ["heritage", "spiritual", "photography"], "prio": 3, "dur": 2, "open": "06:00", "close": "18:00", "best": "morning", "lat": 26.0207, "lng": 76.456, "q": "Ranthambore Fort",
+      "tip": "Reached by the fort road in your own cab, no safari permit needed. Many steps; keep food in bags because of langurs.",
+      "why": "The only part of the reserve you can see without a permit, and it fills the hours before an afternoon safari." },
+    { "id": "surwal", "town": "swm", "name": "Surwal Lake", "cat": ["nature", "photography"], "prio": 1, "gem": true, "dur": 1.25, "best": "sunset", "open": "06:00", "close": "19:00", "lat": 26.05, "lng": 76.3, "approx": true, "q": "Surwal Lake Sawai Madhopur",
+      "tip": "Winter waterbirds and a locals' sunset spot. Good fallback if a safari slot is not available." },
+    { "id": "dastkar", "town": "swm", "name": "Dastkar Ranthambore craft centre", "cat": ["shopping", "art"], "prio": 1, "gem": true, "dur": 1, "open": "10:00", "close": "18:00", "lat": 26.01, "lng": 76.41, "approx": true, "q": "Dastkar Ranthambore",
+      "tip": "Village crafts made by local women's groups. Check opening hours before going." },
+
+    { "id": "garh-palace", "town": "bundi", "name": "Garh Palace", "cat": ["heritage", "art", "photography"], "prio": 3, "dur": 1.5, "open": "08:00", "close": "18:00", "best": "afternoon", "lat": 25.4442, "lng": 75.6398, "q": "Garh Palace Bundi",
+      "tip": "Enter through Hathi Pol. Combine with the Chitrashala next door.",
+      "why": "Bundi's main sight and it needs daylight and a fresh head." },
+    { "id": "chitrashala", "town": "bundi", "name": "Chitrashala murals", "cat": ["art", "heritage"], "prio": 3, "dur": 0.75, "open": "08:00", "close": "17:00", "lat": 25.4448, "lng": 75.6392, "q": "Chitrashala Bundi",
+      "tip": "Separate entrance, left of the palace gate. Closes around 5 PM.",
+      "why": "The Bundi school of painting at its best, and the closing time is earlier than the palace." },
+    { "id": "taragarh", "town": "bundi", "name": "Taragarh Fort", "cat": ["heritage", "adventure", "photography"], "prio": 2, "dur": 2, "open": "08:00", "close": "17:30", "best": "morning", "lat": 25.4466, "lng": 75.6372, "q": "Taragarh Fort Bundi",
+      "tip": "Steep, overgrown and full of monkeys: rent a stick at the gate and wear shoes with grip." },
+    { "id": "raniji", "town": "bundi", "name": "Raniji ki Baori", "cat": ["heritage", "photography"], "prio": 3, "dur": 0.75, "open": "08:00", "close": "18:00", "lat": 25.4389, "lng": 75.6446, "q": "Raniji ki Baori Bundi",
+      "tip": "The largest of Bundi's stepwells, with carved toranas over the steps." },
+    { "id": "nagar-sagar", "town": "bundi", "name": "Nagar Sagar twin kunds", "cat": ["heritage"], "prio": 2, "gem": true, "dur": 0.5, "open": "07:00", "close": "20:00", "lat": 25.4384, "lng": 75.6418, "q": "Nagar Sagar Kund Bundi",
+      "tip": "Twin geometric stepwells right in the bazaar." },
+    { "id": "dabhai", "town": "bundi", "name": "Dabhai Kund", "cat": ["heritage", "photography"], "prio": 2, "gem": true, "dur": 0.5, "open": "07:00", "close": "19:00", "lat": 25.437, "lng": 75.6485, "q": "Dabhai Kund Bundi",
+      "tip": "Large geometric stepwell with very few visitors." },
+    { "id": "sukh-mahal", "town": "bundi", "name": "Sukh Mahal and Jait Sagar lake", "cat": ["heritage", "nature", "photography"], "prio": 2, "dur": 1, "best": "sunset", "open": "08:00", "close": "19:00", "lat": 25.4505, "lng": 75.6315, "q": "Sukh Mahal Bundi",
+      "tip": "Lake pavilion linked to Kipling. Walk the lakeside at sunset." },
+    { "id": "pillars84", "town": "bundi", "name": "84 Pillared Cenotaph", "cat": ["heritage", "photography"], "prio": 2, "dur": 0.5, "open": "08:00", "close": "18:30", "best": "sunset", "lat": 25.427, "lng": 75.648, "approx": true, "q": "84 Pillared Cenotaph Bundi",
+      "tip": "Chaurasi Khambon ki Chhatri, best in low evening light." },
+    { "id": "kshar-bagh", "town": "bundi", "name": "Kshar Bagh royal cenotaphs", "cat": ["heritage", "art"], "prio": 1, "gem": true, "dur": 0.75, "open": "09:00", "close": "17:00", "lat": 25.452, "lng": 75.6268, "approx": true, "q": "Kshar Bagh Bundi",
+      "tip": "Often locked; ask the caretaker to open it." },
+    { "id": "nawal-dinner", "town": "bundi", "name": "Rooftop dinner facing the lit palace", "cat": ["food", "photography"], "prio": 2, "dur": 1.5, "kind": "meal", "best": "evening", "open": "19:00", "close": "22:30", "lat": 25.4418, "lng": 75.6385, "q": "rooftop restaurant Nawal Sagar Bundi",
+      "tip": "Haveli rooftops around Nawal Sagar look straight at the palace." },
+    { "id": "bundi-bazaar", "town": "bundi", "name": "Sadar Bazaar food walk", "cat": ["food", "shopping"], "prio": 1, "dur": 1, "best": "evening", "open": "17:00", "close": "21:00", "lat": 25.4395, "lng": 75.6425, "q": "Sadar Bazaar Bundi",
+      "tip": "Kachori, mirchi bada and sweets from the old shops." },
+    { "id": "garardha", "town": "bundi", "name": "Garardha rock paintings", "cat": ["art", "adventure", "nature"], "prio": 1, "gem": true, "dur": 3, "open": "08:00", "close": "17:00", "best": "morning", "guide": true, "lat": 25.55, "lng": 75.55, "approx": true, "q": "Garardha rock paintings Bundi",
+      "tip": "Prehistoric rock art outside town; needs a local guide and half a day." },
+    { "id": "bhimlat", "town": "bundi", "name": "Bhimlat Mahadev waterfall", "cat": ["nature", "spiritual"], "prio": 1, "dur": 2.5, "open": "08:00", "close": "17:30", "seasonMonths": [7, 8, 9, 10], "lat": 25.33, "lng": 75.42, "approx": true, "q": "Bhimlat Waterfall Bundi",
+      "tip": "Only worth the drive when the monsoon water is flowing." },
+
+    { "id": "bijolia", "town": "bundi", "onRoute": "bundi-cor", "name": "Bijolia temples", "cat": ["heritage", "spiritual", "art"], "prio": 2, "gem": true, "dur": 0.75, "open": "07:00", "close": "18:00", "lat": 25.164, "lng": 75.325, "q": "Bijolia Temples",
+      "tip": "Mandakini, Undeshwar and Hazareshwar Shiva temples, about 50 km from Bundi on NH27." },
+    { "id": "menal", "town": "cor", "onRoute": "bundi-cor", "name": "Menal Mahanaleshwar temple", "cat": ["heritage", "spiritual", "art", "nature"], "prio": 2, "gem": true, "dur": 0.75, "open": "07:00", "close": "18:00", "lat": 25.096, "lng": 75.285, "approx": true, "q": "Menal Mahanaleshwar Temple",
+      "tip": "Carved temple on the lip of a gorge, locally called mini Khajuraho. The waterfall runs only in monsoon." },
+
+    { "id": "cor-fort", "town": "cor", "name": "Chittorgarh Fort circuit", "cat": ["heritage", "photography", "spiritual"], "prio": 3, "dur": 4, "open": "09:00", "close": "18:00", "best": "afternoon", "lat": 24.887, "lng": 74.647, "q": "Chittorgarh Fort",
+      "tip": "Ram Pol, Rana Kumbha Palace, Meera temple, Vijay Stambh, Gaumukh Kund, Padmini Palace, Kalika Mata, Kirti Stambh. Keep your cab inside; hire a licensed guide at the gate.",
+      "why": "One of India's largest forts; the sights are spread out, so it needs a solid half day." },
+    { "id": "cor-show", "town": "cor", "name": "Chittorgarh light and sound show", "cat": ["heritage"], "prio": 2, "dur": 1, "kind": "show", "slots": [["19:00", "20:00"]], "lat": 24.886, "lng": 74.645, "q": "Chittorgarh Fort light and sound show",
+      "tip": "Hindi show first, English after, in winter. Tickets at the venue.",
+      "why": "The reason to sleep in Chittorgarh rather than day-trip from Bundi." },
+    { "id": "kirti-sunrise", "town": "cor", "name": "Sunrise walk at Kirti Stambh", "cat": ["photography", "heritage"], "prio": 1, "gem": true, "dur": 1, "best": "sunrise", "open": "06:00", "close": "18:00", "lat": 24.898, "lng": 74.6497, "approx": true, "q": "Kirti Stambh Chittorgarh",
+      "tip": "The Jain tower is quiet early, before tour buses arrive." },
+    { "id": "bassi", "town": "cor", "name": "Bassi kavad craft village", "cat": ["art", "shopping"], "prio": 1, "gem": true, "dur": 1.25, "open": "10:00", "close": "18:00", "lat": 24.95, "lng": 74.75, "approx": true, "q": "Bassi Chittorgarh kavad",
+      "tip": "Painted wooden storytelling shrines, a good gift." },
+
+    { "id": "kota-river", "town": "kota", "name": "Chambal Riverfront", "cat": ["nature", "photography"], "prio": 2, "dur": 1.5, "best": "evening", "open": "16:00", "close": "22:00", "lat": 25.17, "lng": 75.84, "approx": true, "q": "Chambal Riverfront Kota",
+      "tip": "New riverfront promenade, lit up in the evening. Check ticket times." },
+    { "id": "kota-palace", "town": "kota", "name": "Kota City Palace and museum", "cat": ["heritage", "art"], "prio": 2, "dur": 1.5, "open": "10:00", "close": "16:30", "lat": 25.165, "lng": 75.838, "approx": true, "q": "City Palace Kota",
+      "tip": "Kota-school miniatures and armoury." },
+    { "id": "kota-kachori", "town": "kota", "name": "Kota kachori stop", "cat": ["food"], "prio": 1, "dur": 0.5, "kind": "meal", "open": "07:00", "close": "22:00", "lat": 25.18, "lng": 75.83, "approx": true, "q": "famous kachori Kota",
+      "tip": "The city's signature snack; good before a night train." }
+  ],
+  "stays": [
+    { "town": "swm", "name": "Ranthambhore Bagh", "type": "Tented camp", "band": "mid", "note": "Run by wildlife people; good naturalist briefings", "q": "Ranthambhore Bagh" },
+    { "town": "swm", "name": "Nahargarh Ranthambhore", "type": "Palace-style hotel", "band": "upper", "note": "Large grounds, popular with families", "q": "Nahargarh Ranthambhore" },
+    { "town": "swm", "name": "Taj Sawai Ranthambore", "type": "Resort", "band": "luxury", "note": "Arranges safaris for guests", "q": "Taj Sawai Ranthambore" },
+    { "town": "swm", "name": "Sher Bagh", "type": "Luxury tents", "band": "luxury", "note": "Classic safari camp", "q": "Sher Bagh Ranthambore" },
+    { "town": "swm", "name": "Budget hotels on Ranthambore Road", "type": "Search", "band": "budget", "note": "Stay within 15 minutes of the gates", "q": "budget hotels Ranthambore Road Sawai Madhopur" },
+    { "town": "bundi", "name": "Bundi Vilas", "type": "Heritage haveli", "band": "upper", "note": "Restored 300-year-old haveli by Garh Palace", "q": "Bundi Vilas" },
+    { "town": "bundi", "name": "Haveli Braj Bhushanjee", "type": "Heritage haveli", "band": "mid", "note": "Long-running haveli in the old town", "q": "Haveli Braj Bhushanjee Bundi" },
+    { "town": "bundi", "name": "Guesthouses around Nawal Sagar", "type": "Search", "band": "budget", "note": "Walkable to the palace and stepwells", "q": "guest house Nawal Sagar Bundi" },
+    { "town": "cor", "name": "Fort Bassi", "type": "Heritage fort hotel", "band": "upper", "note": "Rural fort outside town; adds a drive", "q": "Fort Bassi Chittorgarh" },
+    { "town": "cor", "name": "Castle Bijaipur", "type": "Heritage castle", "band": "upper", "note": "Village castle stay; adds a drive", "q": "Castle Bijaipur" },
+    { "town": "cor", "name": "Hotels near the fort gate", "type": "Search", "band": "mid", "note": "Best for the show and a sunrise walk", "q": "hotels near Chittorgarh Fort" },
+    { "town": "kota", "name": "Hotels near Kota Junction", "type": "Search", "band": "mid", "note": "Only if you need a night before a train", "q": "hotels near Kota Junction" }
+  ],
+  "bands": { "budget": [1500, 3000], "mid": [3000, 6000], "upper": [6000, 12000], "luxury": [15000, 45000] },
+  "bookings": [
+    { "what": "Ranthambore safari permit", "for": "rnp-safari", "leadDays": 90, "url": "https://fmdss.forest.rajasthan.gov.in/",
+      "rule": "Advance quota opens about 90 days ahead (some seasons are released in quarterly batches). Tatkal 7 days before at 11:00, premium 3 days before at 10:00 and 18:00, current booking daily at 10:00 at the Sawai Madhopur office.",
+      "fees": "Indian: gypsy ₹1,611.80 a seat, canter ₹986.63 a seat (from 1 Apr 2026)." }
+  ],
+  "compare": {
+    "from": "Mumbai",
+    "rows": [
+      { "mode": "Night train both ways", "best": true, "hrs": 14, "cost": 4100, "lost": 0, "note": "Overnight trains to Sawai Madhopur or Chittorgarh, back from Kota. Sleep is the travel time." },
+      { "mode": "Fly to Jaipur, train back", "hrs": 7, "cost": 11000, "lost": 6, "note": "Fallback if the outbound train stays waitlisted. Add a 3 hour cab." },
+      { "mode": "Fly both ways via Jaipur", "hrs": 8, "cost": 20000, "lost": 12, "note": "Jaipur and Udaipur are about 4 hours from Bundi, so a late-evening return is not possible." },
+      { "mode": "Drive your own car", "hrs": 14, "cost": 4500, "lost": 28, "note": "About 850 km each way. Only with 4 people and two drivers." },
+      { "mode": "Sleeper bus to Kota", "hrs": 17, "cost": 4000, "lost": 8, "note": "Cheapest on paper, poor sleep." }
+    ],
+    "caveat": "Indicative per-person figures for 2 travellers, not live fares."
+  },
+  "trains": [
+    { "no": "12955", "name": "Mumbai Central to Jaipur SF", "from": "MMCT", "to": "SWM", "dep": "19:05", "arr": "09:20", "dir": "out", "days": "Daily" },
+    { "no": "12953", "name": "August Kranti Tejas Rajdhani", "from": "MMCT", "to": "SWM", "dep": "17:10", "arr": "05:20", "dir": "out", "days": "Daily" },
+    { "no": "22901", "name": "Bandra to Udaipur SF", "from": "BDTS", "to": "COR", "dep": "23:25", "arr": "11:55", "dir": "out", "days": "Check" },
+    { "no": "12954", "name": "August Kranti Tejas Rajdhani", "from": "KOTA", "to": "MMCT", "dep": "22:10", "arr": "10:05", "dir": "back", "days": "Daily" },
+    { "no": "12952", "name": "Mumbai Tejas Rajdhani", "from": "KOTA", "to": "MMCT", "dep": "21:40", "arr": "08:35", "dir": "back", "days": "Daily" },
+    { "no": "12926", "name": "Paschim Express", "from": "KOTA", "to": "BDTS", "dep": "23:40", "arr": "14:40", "dir": "back", "days": "Daily" }
+  ],
+  "tips": [
+    "Late February: about 26 to 29°C by day, 8 to 12°C at dawn. Pack a fleece for open-jeep safaris.",
+    "Carry cash for monument counters and autos; UPI works in most shops.",
+    "Phones are not allowed on Ranthambore safaris; bring a camera or binoculars."
+  ],
+  "sources": [
+    "Patrika, Ranthambore fee rise, Apr 2026",
+    "Taj Sawai, Ranthambore safari timings",
+    "NativePlanet, Ranthambore Tatkal and premium release times",
+    "Incredible India, Chittorgarh light and sound show",
+    "erail and ixigo, train timings (verify running days on IRCTC)"
+  ]
+}

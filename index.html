@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raahi trip planner</title>
+<meta name="description" content="Plan Indian trips around your travel style: day-by-day itineraries that explain every choice, train and flight comparison, hotel search across sites, and a group expense splitter with UPI.">
+<meta name="theme-color" content="#2340a8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&family=Yatra+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">Raahi</a>
+  <nav class="main" aria-label="Main">
+    <a href="#/" data-r="home">Plan</a>
+    <a href="#/travel" data-r="travel">Flights and trains</a>
+    <a href="#/stays" data-r="stays">Stays</a>
+    <a href="#/split" data-r="split">Split</a>
+    <a href="#/weekends" data-r="weekends">Long weekends</a>
+    <a href="#/profile" data-r="profile">Profile</a>
+  </nav>
+  <label class="who" for="who-sel"><span class="sr">Active traveller</span><select id="who-sel"></select></label>
+</header>
+<main id="view" tabindex="-1"><p class="loading">Loading</p></main>
+<footer class="foot">
+  <p>Raahi is a planning aid. Prices, timings and rules change: confirm on the booking site before you pay. Map pins are approximate; the Google Maps links search by name.</p>
+  <p><button id="install" class="ghost" hidden>Install app</button> <a href="#/about">How this works</a></p>
+</footer>
+<div id="pop" role="tooltip"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
