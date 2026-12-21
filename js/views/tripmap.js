@@ -116,6 +116,7 @@ function draw(el, trip, M, r) {
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
         <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
         <button class="ghost sm" id="ics" type="button">Add to calendar</button>
+        <button class="ghost sm" id="wa" type="button">Copy for WhatsApp</button>
         <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
         ${M.custom ? '<button class="ghost sm" id="share" type="button">Copy share link</button><button class="ghost sm" id="csv" type="button">Google My Maps file</button>' : ''}
       </div>
@@ -178,6 +179,15 @@ function draw(el, trip, M, r) {
     const go = t.closest('[data-go]'); if (go) { const s = stopOf(go.dataset.go); if (s) { map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 15), { duration: reduce() ? 0 : 0.8 }); s.marker.openPopup(); } return; }
     if (t.id === 'play') return play(cur);
     if (t.id === 'share') { const x = { ...trip }; delete x.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(x)}`); return; }
+    if (t.id === 'wa') {
+      const lines = [`*${trip.title}*`];
+      M.days.forEach(d => {
+        lines.push('', `*${dayName(d)}*${d.title ? ` · ${d.title}` : ''}`);
+        d.stops.filter(x => x.kind !== 'stay').forEach((x, k) => lines.push(`${x.at != null ? toHM(x.at) : '•'} ${x.name}${x.lat != null ? ` https://maps.google.com/?q=${(+x.lat).toFixed(5)},${(+x.lng).toFixed(5)}` : ''}`));
+      });
+      lines.push('', 'Planned on Raahi');
+      copy(lines.join('\n')); toast('Copied. Paste it into your group chat.'); return;
+    }
     if (t.id === 'ics') { download(`${trip.title.replace(/[^\w ]+/g, '')}.ics`, tripIcs(trip.title, M.days), 'text/calendar'); toast('Calendar file saved. Open it to add every stop to your calendar.'); return; }
     if (t.id === 'csv') { download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, [csvRow(['Name', 'Latitude', 'Longitude', 'Day', 'Time', 'Description']), ...M.days.flatMap(d => d.stops.map(s => csvRow([s.name, s.lat, s.lng, `Day ${d.i + 1}`, s.at != null ? toHM(s.at) : '', s.note || ''])))].join('\n'), 'text/csv'); return; }
     if (t.id === 'eatnear') return showFood(cur, M, t);

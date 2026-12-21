@@ -5,7 +5,7 @@ const has = (stops, re) => stops.some(s => re.test(s));
 export function packList({ days = [], prof = {}, intl = false } = {}) {
   const stops = days.flatMap(d => d.stops || []).map(s => String(s).toLowerCase());
   const maxes = days.map(d => d.max).filter(x => x != null), mins = days.map(d => d.min).filter(x => x != null);
-  const hot = maxes.length && Math.max(...maxes) >= 32, cold = mins.length && Math.min(...mins) <= 12, freezing = mins.length && Math.min(...mins) <= 3;
+  const hot = maxes.length && Math.max(...maxes) >= 32, cold = mins.length && Math.min(...mins) <= 14, freezing = mins.length && Math.min(...mins) <= 3;
   const wet = days.some(d => d.rain != null && (d.rainMode === 'mm' ? d.rain >= 2 : d.rain >= 40));
   const lo = mins.length ? Math.round(Math.min(...mins)) : null, hi = maxes.length ? Math.round(Math.max(...maxes)) : null;
   const n = days.length;
