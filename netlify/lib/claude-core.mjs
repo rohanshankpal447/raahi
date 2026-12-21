@@ -148,6 +148,30 @@ Leave out travel legs themselves ("drive to X"), but use their destination as th
         }))
       };
     }
+  },
+
+  // A packing list for this trip: weather, places, activities and the traveller's style.
+  pack: {
+    maxTokens: 1400,
+    schema: obj({ groups: { type: 'array', items: obj({ name: S, items: { type: 'array', items: obj({ item: S, why: S }) } }) }, tip: S }),
+    build(input) {
+      const days = arr(input.days, 30).map(d => ({ date: str(d.date, 10), town: str(d.town, 60), max: d.max == null ? null : Math.round(+d.max), min: d.min == null ? null : Math.round(+d.min), rain: d.rain == null ? null : Math.round(+d.rain), stops: arr(d.stops, 12).map(x => str(x, 50)) }));
+      if (!days.length) throw new BadInput('No days to pack for');
+      const prof = profile(input.profile);
+      const wish = str(input.ask, 200);
+      return {
+        known: {},
+        text: `Make a packing list for this trip. Travellers: ${Math.max(1, Math.min(12, +input.travellers || 1))}. Style: pace ${prof.pace}; interests ${prof.interests.join(', ') || 'general'}; diet ${prof.diet}; budget ${prof.budget}. Weather mode: ${input.weather === 'forecast' ? 'forecast' : 'same dates last year'} (temperatures in C, rain as % chance for a forecast or mm for last year).
+Days: ${JSON.stringify(days)}
+${wish ? `They also said: <wish>${wish}</wish>\n` : ''}Give 4 to 6 groups (for example Clothes, Health, Documents and money, Gadgets, For the places you visit), each with the items that this trip needs and one short reason tied to its weather, places or activities (under 14 words). Skip things everyone packs (toothbrush, underwear) unless there is a trip reason. Be specific (for example "Scarf to cover shoulders and head at temples and dargahs", "Light fleece for 8 C mornings at the fort"). End with one tip.`
+      };
+    },
+    clean(out) {
+      return {
+        groups: arr(out.groups, 6).map(g => ({ name: nodash(g.name).slice(0, 40), items: arr(g.items, 14).map(i => ({ item: nodash(i.item).slice(0, 90), why: nodash(i.why).slice(0, 140) })).filter(i => i.item) })).filter(g => g.items.length),
+        tip: nodash(out.tip).slice(0, 240)
+      };
+    }
   }
 };
 

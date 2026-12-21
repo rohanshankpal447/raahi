@@ -196,6 +196,7 @@ function itinerary(el, trip, pack, r) {
       <a class="ghost" href="#/stays?trip=${esc(trip.id)}">Stays</a>
       <a class="ghost" href="#/travel?trip=${esc(trip.id)}">Flights and trains</a>
       <details class="more"><summary class="ghost">More</summary><div class="menu">
+        <a href="#/pack/${esc(trip.id)}">Packing list</a>
         <a href="#/explore?trip=${esc(trip.id)}">Explore the area</a>
         <a href="#/split?trip=${esc(trip.id)}">Split costs</a>
         <button id="csv" type="button">Google My Maps file</button>

@@ -11,7 +11,7 @@ const KEYS = [
   ['google', 'Google Maps API key', 'Ratings, review counts, opening hours and photos from Google, and better hidden-gem detection.', 'https://console.cloud.google.com/google/maps-apis/credentials', 'Create a key with Maps JavaScript API and Places API (New) enabled, then restrict it to the website https://raahi-sai7.netlify.app/*. Google gives a monthly free allowance; a billing account is required.'],
   ['travelpayouts', 'Travelpayouts token', 'Recent fares inside the Flights tab, with booking links.', 'https://www.travelpayouts.com/', 'Free sign-up; the token is under Profile, API token.'],
   ['viator', 'Viator partner API key', 'Tours with prices, ratings and photos on Explore.', 'https://partnerresources.viator.com/', 'Join the Viator affiliate programme; basic API access comes with it.'],
-  ['claude', 'Claude API key', 'Claude reviews durations, best times and tips for each plan on request.', 'https://console.anthropic.com/', 'Pay as you go. The key is sent from your browser straight to Anthropic.']
+  ['claude', 'Claude API key', 'Optional. Only needed if the site owner has not switched Claude on for everyone.', 'https://console.anthropic.com/', 'Pay as you go. The key is sent from your browser straight to Anthropic.']
 ];
 const IDS = [['agoda', 'Agoda partner ID (cid)'], ['booking', 'Booking.com affiliate ID (aid)'], ['gyg', 'GetYourGuide partner ID'], ['klook', 'Klook affiliate ID'], ['viator', 'Viator partner ID (pid)'], ['travelpayouts', 'Travelpayouts marker']];
 
@@ -28,7 +28,7 @@ export async function render(el) {
     C.PROVIDERS[cat].forEach(p => { if (!list.includes(p)) list.push(p); });
     return `<div class="card"><h3>${esc(C.CAT_LABEL[cat])}</h3><div class="stops" data-cat="${cat}">${list.map(p => {
       const s = C.status(p), on = !st.off[`${cat}.${p.id}`];
-      return `<div class="stopr" data-id="${p.id}"><label class="row"><input type="checkbox" ${on ? 'checked' : ''} style="width:auto;min-height:auto"> <span>${esc(p.name)}<br><span class="small ${s.ok ? 'mute' : ''}">${esc(s.text)}</span></span></label><span class="row"><button class="ghost sm" data-mv="-1" type="button" aria-label="Move ${esc(p.name)} up">Up</button><button class="ghost sm" data-mv="1" type="button" aria-label="Move ${esc(p.name)} down">Down</button></span></div>`;
+      return `<div class="stopr" data-id="${p.id}"><label class="row"><input type="checkbox" ${on ? 'checked' : ''} style="width:auto;min-height:auto"> <span>${esc(p.name)}<br><span class="small ${s.ok ? 'mute' : ''}" data-st="${cat}.${p.id}">${esc(s.text)}</span></span></label><span class="row"><button class="ghost sm" data-mv="-1" type="button" aria-label="Move ${esc(p.name)} up">Up</button><button class="ghost sm" data-mv="1" type="button" aria-label="Move ${esc(p.name)} down">Down</button></span></div>`;
     }).join('')}</div></div>`;
   };
 
@@ -87,6 +87,8 @@ async function showClaudeStatus() {
   const box = document.getElementById('ai-st'); if (!box) return;
   const s = await serverStatus();
   const spent = S.settings().aiSpend;
+  const row = document.querySelector('[data-st="ai.claude"]');
+  if (row && s.enabled) { row.textContent = 'Live for every visitor'; row.classList.add('mute'); }
   box.textContent = s.enabled
     ? `On for every visitor, paid by the site owner (model ${s.model}). No key needed here.${spent ? ` This device has used about $${spent.usd.toFixed(3)} over ${spent.n} answer${spent.n > 1 ? 's' : ''}.` : ''}`
     : (s.error ? `This browser could not reach the site's Claude (${s.error}). ` : 'Not switched on for this site yet. ') + 'A Claude key below works from this browser only.';

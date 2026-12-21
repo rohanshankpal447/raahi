@@ -254,3 +254,11 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 .starts a{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
 .starts a:hover{border-color:var(--acc)}
 .starts b{display:block;font-size:17px;margin-bottom:2px}
+/* Packing list */
+.progress{height:8px;border-radius:99px;background:var(--line,#e3e6f3);overflow:hidden;margin-top:10px;max-width:420px}
+.progress i{display:block;height:100%;background:var(--ok,#1f9d55);transition:width .3s}
+.packg{margin-bottom:12px}
+.packi{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line,#e3e6f3);cursor:pointer}
+.packg h3+.packi{border-top:0}
+.packi input{width:auto;min-height:auto;margin-top:4px}
+.packi input:checked+span b{text-decoration:line-through;opacity:.6}

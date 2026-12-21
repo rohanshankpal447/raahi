@@ -12,6 +12,7 @@ import { fillTimes, removeStop, moveStop, shiftStop, addStop } from '../custom.j
 import { locate } from '../live/findstops.js';
 import { findFood, filterFood } from '../live/food.js';
 import { mapsSearch } from '../connectors.js';
+import { tripIcs } from '../ics.js';
 
 let map = null, layer = null, foodLayer = null, timer = null, foodRows = [];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,6 +37,13 @@ export async function render(el, r) {
   catch (e) { el.innerHTML = `<section class="band"><div class="wrap"><h2>Could not load live data</h2><p>${esc(e.message || e)}</p><p><a class="ghost" href="#/trip/${esc(trip.id)}">Back to the plan</a></p></div></section>`; return; }
   if (!trip.nights?.length) { location.hash = `#/trip/${trip.id}/setup`; return; }
   draw(fresh(el), trip, planModel(trip, pack), r);
+}
+
+// The trip's days and stops for other pages (packing list, calendar), whichever kind of trip it is.
+export async function loadModel(trip, onStep) {
+  if (trip.custom) return customModel(trip);
+  const pack = await tripPack(trip, onStep);
+  return planModel(trip, pack);
 }
 
 /* ---------- models: the same map for planned trips and pasted itineraries ---------- */
@@ -103,7 +111,9 @@ function draw(el, trip, M, r) {
         ${cur ? `<button class="btn" id="play" type="button">Play ${esc(dayName(cur))}</button>
         <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
         <button class="ghost sm" id="eatnear" type="button">Restaurants near these stops</button>
-        <span class="small" id="wxday" aria-live="polite"></span>` : '<span class="small mute">Each colour is one day. Pick a day to play its route and edit it.</span>'}
+        <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
+        <button class="ghost sm" id="ics" type="button">Add to calendar</button>
+        <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
         ${M.custom ? '<button class="ghost sm" id="share" type="button">Copy share link</button><button class="ghost sm" id="csv" type="button">Google My Maps file</button>' : ''}
       </div>
       ${cur ? `<div class="legend small mute" aria-hidden="true"><span><i style="background:#1f9d55"></i>Free</span><span><i style="background:#2340a8"></i>Under Rs 200</span><span><i style="background:#ff6a13"></i>Under Rs 800</span><span><i style="background:#b3261e"></i>More</span><span><i class="thin"></i>Short ride</span><span><i class="thick"></i>Long ride</span></div>` : ''}
@@ -162,6 +172,7 @@ function draw(el, trip, M, r) {
     const go = t.closest('[data-go]'); if (go) { const s = stopOf(go.dataset.go); if (s) { map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 15), { duration: reduce() ? 0 : 0.8 }); s.marker.openPopup(); } return; }
     if (t.id === 'play') return play(cur);
     if (t.id === 'share') { const x = { ...trip }; delete x.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(x)}`); return; }
+    if (t.id === 'ics') { download(`${trip.title.replace(/[^\w ]+/g, '')}.ics`, tripIcs(trip.title, M.days), 'text/calendar'); toast('Calendar file saved. Open it to add every stop to your calendar.'); return; }
     if (t.id === 'csv') { download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, [csvRow(['Name', 'Latitude', 'Longitude', 'Day', 'Time', 'Description']), ...M.days.flatMap(d => d.stops.map(s => csvRow([s.name, s.lat, s.lng, `Day ${d.i + 1}`, s.at != null ? toHM(s.at) : '', s.note || ''])))].join('\n'), 'text/csv'); return; }
     if (t.id === 'eatnear') return showFood(cur, M, t);
     if (t.id === 'del' && confirm('Delete this itinerary?')) { S.deleteTrip(trip.id); location.hash = '#/'; return; }
@@ -190,7 +201,7 @@ function sideList(cur, M) {
     const leg = cur.legs[k - 1];
     const id = esc(String(s.id));
     const moveSel = M.canMove(s) && days.length > 1 ? `<label><span class="sr">Move ${esc(s.name)} to another day</span><select data-move="${id}" class="sel-sm"><option value="">Move to</option>${days.map(d => d.i === cur.i ? '' : `<option value="${d.i}">Day ${d.i + 1}</option>`).join('')}</select></label>` : '';
-    return `${leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lg lg-${esc(leg.short.toLowerCase())}">${esc(leg.short)}</span> ${esc(leg.min)} min · ${esc(leg.km)} km${leg.cost ? ` · about ${inr(leg.cost)}` : leg.cost === 0 ? ' · free' : ''} ${whyChip(leg.why)}${(() => { const L2 = legLinks(cur.stops[k - 1], s, leg); return `<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}</span>`; })()}</li>` : ''}
+    return `${leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lg lg-${esc(leg.short.toLowerCase())}">${esc(leg.short)}</span> ${esc(leg.min)} min · ${esc(leg.km)} km${leg.cost ? ` · about ${inr(leg.cost)}` : leg.cost === 0 ? ' · free' : ''} ${whyChip(leg.why)}${(() => { const L2 = legLinks(cur.stops[k - 1], s, leg, { india: M.india }); return `<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${L2.ola ? ` <a href="${esc(L2.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}</span>`; })()}</li>` : ''}
     <li class="tmstop" data-stop="${k}"><button type="button" class="linkish" data-go="${id}"><span class="pin sm k-${esc(s.eat ? 'eat' : s.kind)}">${s.kind === 'stay' && !M.custom ? 'H' : M.custom ? k + 1 : k}</span> <b>${esc(s.name)}</b></button>
       ${s.approx ? '<span class="chip">Approximate: drag the pin</span>' : ''}
       ${M.setTime ? `<label class="small"><span class="sr">Time for ${esc(s.name)}</span><input type="time" class="sel-sm" data-time="${id}" value="${s.at != null ? toHM(s.at) : ''}"></label>${s.est ? '<span class="small mute"> estimated</span>' : ''}`
@@ -300,6 +311,6 @@ async function dayWeather(cur, M) {
     const p = cur.stops.find(s => s.kind !== 'stay') || cur.stops[0];
     const w = await tripWeather([{ date: cur.date, town: M.town(cur.i) || 'here', lat: p.lat, lng: p.lng }]);
     const x = w.rows[0]; if (!x || !document.getElementById('wxday')) return;
-    box.innerHTML = `${Math.round(x.min)}° to ${Math.round(x.max)}°${x.rain != null ? w.mode === 'forecast' ? `, rain ${Math.round(x.rain)}%` : `, ${x.rain.toFixed(0)} mm rain` : ''} ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for this day.' : 'More than 16 days away, so this is the same date last year from the Open-Meteo archive, not a forecast.'])}`;
+    box.innerHTML = `${Math.round(x.min)}° to ${Math.round(x.max)}°${x.rain != null ? w.mode === 'forecast' ? `, rain ${Math.round(x.rain)}%` : `, ${x.rain.toFixed(0)} mm rain` : ''}${x.sunrise ? `, sunrise ${esc(x.sunrise)}, sunset ${esc(x.sunset)}` : ''} ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for this day.' : 'More than 16 days away, so this is the same date last year from the Open-Meteo archive, not a forecast.'])}`;
   } catch { /* weather is a nice extra; the map works without it */ }
 }
