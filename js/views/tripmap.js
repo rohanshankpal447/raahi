@@ -116,17 +116,20 @@ function draw(el, trip, M, r) {
         <button class="ghost sm" id="eatnear" type="button">Restaurants near these stops</button>
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
         <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
-        <button class="ghost sm" id="ics" type="button">Add to calendar</button>
-        <button class="ghost sm" id="wa" type="button">Copy for WhatsApp</button>
         <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
-        ${M.custom ? '<button class="ghost sm" id="share" type="button">Copy share link</button><button class="ghost sm" id="csv" type="button">Google My Maps file</button>' : ''}
+        <details class="more"><summary class="ghost sm">Save or share</summary><div class="menu">
+          <button id="ics" type="button">Add every stop to my calendar</button>
+          <button id="wa" type="button">Copy the plan for WhatsApp</button>
+          ${M.custom ? '<button id="share" type="button">Copy a share link</button><button id="csv" type="button">Google My Maps file</button>' : ''}
+          <button id="prt" type="button">Print this page</button>
+        </div></details>
       </div>
       ${cur ? `<div class="legend small mute" aria-hidden="true"><span><i style="background:#1f9d55"></i>Free</span><span><i style="background:#2340a8"></i>Under Rs 200</span><span><i style="background:#ff6a13"></i>Under Rs 800</span><span><i style="background:#b3261e"></i>More</span><span><i class="thin"></i>Short ride</span><span><i class="thick"></i>Long ride</span></div>` : ''}
       <div id="tmap" role="region" aria-label="Map of the trip"></div>
       <p class="small mute">${M.draggable && cur ? 'Drag a pin to correct its spot. Tap anywhere on the map to add a stop there. ' : ''}Pins are numbered in visiting order and arrows run in the direction of travel. Map data: OpenStreetMap.</p>
     </div>
     <aside class="card tmside" aria-label="Stops in order">
-      ${!cur && M.india ? budgetCard(trip, M) : ''}
+      ${!cur && M.india && M.custom ? budgetCard(trip, M) : ''}
       ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
@@ -190,6 +193,8 @@ function draw(el, trip, M, r) {
     const go = t.closest('[data-go]'); if (go) { const s = stopOf(go.dataset.go); if (s) { map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 15), { duration: reduce() ? 0 : 0.8 }); s.marker.openPopup(); } return; }
     if (t.id === 'play') return play(cur);
     if (t.id === 'share') { const x = { ...trip }; delete x.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(x)}`); return; }
+    if (t.closest('details.more .menu')) t.closest('details.more').open = false;
+    if (t.id === 'prt') { print(); return; }
     if (t.id === 'wa') {
       const lines = [`*${trip.title}*`];
       M.days.forEach(d => {

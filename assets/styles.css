@@ -272,3 +272,6 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 .budget table{width:100%;border-collapse:collapse;margin-top:6px}
 .budget th,.budget td{text-align:left;padding:4px 6px 4px 0;vertical-align:top}
 .budget td:nth-child(2){white-space:nowrap;font-weight:600}
+/* Narrow screens: actions drop under the text instead of squeezing it */
+@media (max-width:560px){.settle{grid-template-columns:1fr}.settle>.row{flex-wrap:wrap;gap:6px}}
+.tmbar details.more .menu{left:0;right:auto}
