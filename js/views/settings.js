@@ -91,5 +91,5 @@ async function showClaudeStatus() {
   if (row && s.enabled) { row.textContent = 'Live for every visitor'; row.classList.add('mute'); }
   box.textContent = s.enabled
     ? `On for every visitor, paid by the site owner (model ${s.model}). No key needed here.${spent ? ` This device has used about $${spent.usd.toFixed(3)} over ${spent.n} answer${spent.n > 1 ? 's' : ''}.` : ''}`
-    : (s.error ? `This browser could not reach the site's Claude (${s.error}). ` : 'Not switched on for this site yet. ') + 'A Claude key below works from this browser only.';
+    : (s.error ? `This browser could not reach the site's Claude (${s.error}). ` : `The site says Claude is not switched on${s.at ? ` (checked ${new Date(s.at).toLocaleTimeString()})` : ''}. `) + 'A Claude key below works from this browser only.';
 }

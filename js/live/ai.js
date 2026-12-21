@@ -22,7 +22,15 @@ export async function serverStatus() {
   return st;
 }
 // Only a clear "not switched on" from the site turns Claude off; a failed check lets the request try.
-export const aiOn = async () => { if (S.settings().ai === false) return false; const x = await serverStatus(); return x.enabled || !!x.unknown || !!cfg().keys.claude; };
+// A request that the site answers with "not switched on" is remembered for this browser session.
+const NO = 'raahi.noClaude';
+const said = () => { try { return sessionStorage.getItem(NO) === '1'; } catch { return false; } };
+export const aiOn = async () => {
+  if (S.settings().ai === false) return false;
+  if (cfg().keys.claude) return true;
+  const x = await serverStatus();
+  return x.enabled || !said();
+};
 
 // Running total of what Claude answers cost on this device, shown in Connectors.
 function tally(usage) {
@@ -37,6 +45,8 @@ export async function claude(task, input) {
   const r = await fetch('/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task, input }) });
   let j;
   try { j = await r.json(); } catch { throw new Error('Claude is not available right now'); }
+  if (r.status === 503) { try { sessionStorage.setItem(NO, '1'); } catch { /* private mode */ } }
+  else if (r.ok) { try { sessionStorage.removeItem(NO); } catch { /* private mode */ } st = { enabled: true, model: j.model }; stAt = Date.now(); }
   if (!r.ok || j.error) throw new Error(j.error || 'Claude is not available right now');
   tally(j.usage);
   return j;
@@ -52,7 +62,7 @@ const hoursOf = p => p.sessions ? p.sessions.map(s => s.join('-')).join(', ') : 
 export async function refine(dest, places, prof) {
   const list = places.slice(0, 40).map(p => ({ id: p.id, name: p.name, cat: p.cat, hours: hoursOf(p) }));
   const ss = await serverStatus();
-  if (ss.enabled || (ss.unknown && !cfg().keys.claude)) return (await claude('refine', { dest, places: list, profile: profileFor(prof) })).result;
+  if (ss.enabled || (!cfg().keys.claude && !said())) return (await claude('refine', { dest, places: list, profile: profileFor(prof) })).result;
   const key = cfg().keys.claude;
   if (!key) throw new Error('Claude is not switched on for this site yet');
   const prompt = `You help plan a trip to ${dest}. Traveller: pace ${prof.pace}, interests ${profileFor(prof).interests.join(', ') || 'general'}${prof.gems ? ', prefers lesser-known places' : ''}.
