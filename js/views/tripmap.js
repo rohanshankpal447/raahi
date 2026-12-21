@@ -286,14 +286,14 @@ function stayCard(trip, M) {
 // Town to town moves in a pasted itinerary: the last stop of one day to the first of the next, over 25 km.
 function hops(M) {
   const out = [];
-  M.days.slice(1).forEach((d, k) => { const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null); if (a && z && kmBetween(a, z) > 25) out.push({ day: k + 2, from: prev.title || M.town(prev.i) || a.name, to: d.title || M.town(d.i) || z.name, km: kmBetween(a, z) * 1.25 }); });
+  M.days.slice(1).forEach((d, k) => { const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null); if (a && z && kmBetween(a, z) >= 25) { const leg = legInfo(a, z, { india: M.india }); out.push({ day: k + 2, from: prev.title || M.town(prev.i) || a.name, to: d.title || M.town(d.i) || z.name, km: +leg.km, min: leg.min }); } });
   return out;
 }
 
 function hopCard(M) {
   const list = hops(M);
   if (!list.length) return '';
-  return `<div class="budget"><h3>Between towns</h3><ul class="small">${list.map(h => { const L2 = hopLinks(h.from, h.to, M.india); const hrs = h.km / (M.india ? 50 : 70); return `<li><b>Day ${h.day}: ${esc(h.from)} to ${esc(h.to)}</b>, about ${Math.round(h.km / 10) * 10} km by road, ${hrs < 1 ? 'under an hour' : `${Math.round(hrs * 2) / 2} hours`} driving. <a href="${esc(L2.road)}" target="_blank" rel="noopener">Drive</a> · <a href="${esc(L2.trains)}" target="_blank" rel="noopener">Trains</a> · <a href="${esc(L2.bus)}" target="_blank" rel="noopener">${M.india ? 'Buses on redBus' : 'All options'}</a></li>`; }).join('')}</ul><p class="small mute">Road distance is estimated from the map. Book trains early in peak season.</p></div>`;
+  return `<div class="budget"><h3>Between towns</h3><ul class="small">${list.map(h => { const L2 = hopLinks(h.from, h.to, M.india); const hrs = (h.min || h.km / (M.india ? 50 : 70) * 60) / 60; return `<li><b>Day ${h.day}: ${esc(h.from)} to ${esc(h.to)}</b>, about ${Math.round(h.km)} km by road, ${hrs < 1 ? 'under an hour' : `${Math.round(hrs * 2) / 2} hours`} driving. <a href="${esc(L2.road)}" target="_blank" rel="noopener">Drive</a> · <a href="${esc(L2.trains)}" target="_blank" rel="noopener">Trains</a> · <a href="${esc(L2.bus)}" target="_blank" rel="noopener">${M.india ? 'Buses on redBus' : 'All options'}</a></li>`; }).join('')}</ul><p class="small mute">Road distance is estimated from the map. Book trains early in peak season.</p></div>`;
 }
 
 function budgetCard(trip, M) {
