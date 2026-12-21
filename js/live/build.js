@@ -146,7 +146,9 @@ export async function buildTown(town, onStep = () => {}) {
   const notes = [];
   const cands = [];
   const near = (c, lat, lng, m) => c.lat != null && lat != null && dist(c, { lat, lng }) * 1000 < m;
-  const findMatch = (name, lat, lng) => cands.find(c => same(c.name, name) && (lat == null || c.lat == null || near(c, lat, lng, 2500))) || (lat != null ? cands.find(c => near(c, lat, lng, 120) && norm(c.name).split(' ').some(w => w.length > 3 && !GENERIC.has(w) && norm(name).split(' ').includes(w))) : null);
+  // Same name: within 6 km if they share a distinctive word (a fort can be 3 km long), else 1.5 km.
+  const distinct = (a, b) => norm(a).split(' ').some(w => w.length >= 5 && !GENERIC.has(w) && norm(b).split(' ').some(v => v.startsWith(w.slice(0, 5))));
+  const findMatch = (name, lat, lng) => cands.find(c => same(c.name, name) && (lat == null || c.lat == null || near(c, lat, lng, distinct(c.name, name) ? 6000 : 1500))) || (lat != null ? cands.find(c => near(c, lat, lng, 120) && norm(c.name).split(' ').some(w => w.length > 3 && !GENERIC.has(w) && norm(name).split(' ').includes(w))) : null);
 
   if (wpn.status === 'fulfilled') wpn.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
     const name = cleanTitle(x.title, town.name);
