@@ -133,7 +133,7 @@ Pick the best 5 or fewer for this traveller, best first, each with one reason un
         known: {},
         text: `Read this travel itinerary into days and stops. Start date if known: ${str(input.start, 10) || 'not given'}.
 For each day give the town or area where it happens, the date as YYYY-MM-DD if the text or start date gives one (else ""), and the stops in order.
-For each stop give a searchable place name with no times or verbs (for example "Amber Fort", not "visit Amber Fort at 9am"), the time as HH:MM 24-hour if given (else ""), kind (meal for food stops, stay for a hotel, else place) and a short note such as "sunset" or "boat ride" (else "").
+For each stop give a searchable place name with no times or verbs (for example "Amber Fort", not "visit Amber Fort at 9am"; write out well-known short forms, such as "Laxmi Mishthan Bhandar" for "LMB" in Jaipur), the time as HH:MM 24-hour if given (else ""), kind (meal for food stops, stay for a hotel, else place) and a short note such as "sunset" or "boat ride" (else "").
 Leave out travel legs themselves ("drive to X"), but use their destination as the next town. Also give a short trip title.
 <itinerary>${text}</itinerary>`
       };

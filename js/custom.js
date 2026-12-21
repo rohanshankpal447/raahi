@@ -71,7 +71,7 @@ export function parseItinerary(text, startDate) {
     let rest = first;
     if (!hm && bl.length > 1 && /^[A-Za-z][\w' ]{1,30}$/.test(first.trim()) && first.trim().split(/\s+/).length <= 3) { town = first.trim(); rest = ''; }
     if (hm) {
-      const head = hm[1].replace(/\([^)]*\)/g, ' ').replace(/\b\d{1,2}(st|nd|rd|th)?\s+[a-z]{3,9}\b|\b[a-z]{3,9}\s+\d{1,2}\b|\b20\d\d-\d\d-\d\d\b|\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/gi, ' ').trim();
+      const head = hm[1].replace(/\(([^)]*)\)/g, (_, x) => (parseDate(x, '2000-01-01') ? ' ' : ` ${x} `)).replace(/\b\d{1,2}(st|nd|rd|th)?\s+[a-z]{3,9}\b|\b[a-z]{3,9}\s+\d{1,2}\b|\b20\d\d-\d\d-\d\d\b|\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/gi, ' ').trim();
       const tm = head.match(/(?:arrive (?:in|at)|reach|drive to|train to|fly to|travel to|to|in)\s+([A-Z][\w' ]{1,40})$/i);
       town = (tm ? tm[1] : head).replace(/^(arrive|arrival|reach|drive|travel)\b.*$/i, '').trim();
       rest = hm[2];

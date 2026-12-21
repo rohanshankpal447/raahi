@@ -242,3 +242,4 @@ table.cmp tr.best td{background:light-dark(#fff4ec,#3a2310)}
 .pin.approx{outline:2px dashed var(--bad);outline-offset:2px}
 .tmleg{border-left-color:var(--lc,var(--line))}
 .tmside .chip{margin-left:4px}
+label.f > button.why{justify-self:start;margin:0}

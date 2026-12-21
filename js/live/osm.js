@@ -56,3 +56,11 @@ export function food(lat, lng, radius = 2500, limit = 250) {
   const a = `(around:${radius},${lat},${lng})`;
   return overpass(`[out:json][timeout:25];(nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream)$"]["name"]${a};);out tags center ${limit};`);
 }
+
+// Places by name near a point, for finding the stops of a pasted itinerary in one request.
+export function named(lat, lng, names, radius = 30000) {
+  const clean = n => n.replace(/[^\p{L}\p{N} ']+/gu, ' ').replace(/'/g, '.').replace(/\s+/g, ' ').trim();
+  const parts = [...new Set(names.map(clean).filter(n => n.length > 2))].slice(0, 25).map(n => `nwr["name"~"${n}",i](around:${radius},${lat},${lng});`);
+  if (!parts.length) return Promise.resolve([]);
+  return overpass(`[out:json][timeout:25];(${parts.join('')});out tags center 300;`);
+}
