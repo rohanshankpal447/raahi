@@ -17,6 +17,7 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Day check**: on each day of the map, flags a fixed time you cannot make, a very long day, many hours in rides, sights after sunset, forts at midday and a missing lunch, and points out golden hour.
 - **Essentials near each day**: nearest ATM, pharmacy, hospital, fuel, toilets and police from OpenStreetMap, with India's emergency numbers.
 - **Between towns**: for a pasted trip, each town to town move with road distance and time, plus drive, train and redBus links.
+- **Offline maps you have opened**: the app, the map library and every map tile you have looked at stay on the phone, so a day's map still works in a fort with no signal.
 - **Air quality**: the day's worst daytime AQI beside the weather, about 5 days ahead (Open-Meteo, no key).
 - **Packing list**: built from each day's weather and the places on the plan, ticked off as you pack; Claude can tailor it.
 - **Take it with you**: add every stop to your calendar (.ics), copy the plan for WhatsApp, or send it to Google My Maps.

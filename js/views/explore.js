@@ -152,7 +152,7 @@ function mapTab(body, places, town) {
   if (map) { map.remove(); map = null; }
   if (!window.L) { $('#map').innerHTML = '<p class="mute">Map library did not load.</p>'; return; }
   map = L.map('map').setView([town.lat, town.lng], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
   const pts = [];
   places.filter(p => !p.approx && p.lat).forEach(p => {
     pts.push([p.lat, p.lng]);

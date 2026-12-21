@@ -153,7 +153,7 @@ function draw(el, trip, M, r) {
   if (timer) { cancelAnimationFrame(timer); timer = null; }
   if (!window.L) { $('#tmap').innerHTML = '<p class="mute" style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return; }
   map = L.map('tmap', { zoomControl: true });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
   layer = L.layerGroup().addTo(map);
   const save = msg => { S.saveTrip(trip); toast(msg); draw(fresh(el), trip, M.rebuild(), r); };
   if (M.custom) aiOn().then(on => { const b2 = document.getElementById('askbox'); if (b2 && on) b2.hidden = false; });
