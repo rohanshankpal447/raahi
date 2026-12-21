@@ -231,6 +231,7 @@ function draw(el, trip, M, r) {
     if (t.id === 'eatnear') return showFood(cur, M, t);
     if (t.id === 'ess') return showEssentials(cur, M, t);
     if (t.id === 'miss') return showMissed(cur, M, t);
+    if (t.id === 'indoor') { const mb = document.getElementById('miss'); if (!mb) return; if (missLayer) { map.removeLayer(missLayer); missLayer = null; } return showMissed(cur, M, mb, { indoor: true }); }
     const mz = t.closest('[data-missadd]');
     if (mz) { const m2 = missRows[+mz.dataset.missadd]; if (m2) { M.add(cur.i, { name: m2.title, lat: m2.lat, lng: m2.lng, found: m2.title }); return save(`${m2.title} added to Day ${cur.i + 1}. Shortest route can fit it in.`); } }
     if (t.id === 'del' && confirm('Delete this itinerary?')) { S.deleteTrip(trip.id); location.hash = '#/'; return; }
@@ -465,7 +466,7 @@ async function showFood(cur, M, btn) {
 const CHIP = { food: 'Food', ess: 'ATM and medical', miss: 'Sights to add' };
 function chip(btn, k, on) { btn.textContent = CHIP[k]; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); btn.classList.toggle('on', on); }
 
-async function showMissed(cur, M, btn) {
+async function showMissed(cur, M, btn, { indoor = false } = {}) {
   const box = document.getElementById('missout');
   if (missLayer) { map.removeLayer(missLayer); missLayer = null; chip(btn, 'miss', false); if (box) box.innerHTML = ''; return; }
   const stops = cur.stops.filter(s => s.kind !== 'travel' && s.lat != null);
@@ -475,13 +476,13 @@ async function showMissed(cur, M, btn) {
   btn.disabled = true; btn.textContent = 'Finding';
   try {
     const rows = await wikiNearby(c.lat, c.lng, Math.min(10, spread + 3) * 1000, 120);
-    missRows = missedSights(rows, stops);
+    missRows = missedSights(rows, stops, { indoor, maxKm: indoor ? 8 : 6 });
     missLayer = L.layerGroup().addTo(map);
     missRows.forEach((m2, k) => L.marker([m2.lat, m2.lng], { icon: L.divIcon({ className: '', html: '<span class="pin miss">★</span>', iconSize: [22, 22], iconAnchor: [11, 11] }), title: m2.title })
       .bindPopup(`<div class="tmpop">${m2.photo ? `<img src="${esc(m2.photo)}" alt="" style="width:100%;max-height:120px;object-fit:cover;border-radius:8px">` : ''}<b>${esc(m2.title)}</b><br><span class="small">${esc(m2.desc || '')}</span><br><span class="small mute">${m2.km.toFixed(1)} km from ${esc(m2.near)}</span>
         <div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="button" data-missadd="${k}">Add to Day ${cur.i + 1}</button> <a class="small" href="${esc(m2.url)}" target="_blank" rel="noopener">Read more</a></div></div>`, { maxWidth: 260 }).addTo(missLayer));
-    if (box) box.innerHTML = missRows.length ? `<div class="essbox"><h3>Sights you might miss near Day ${cur.i + 1}</h3><ul class="small">${missRows.map((m2, k) => `<li><b>${esc(m2.title)}</b>${m2.desc ? `, ${esc(m2.desc)}` : ''}. ${m2.km.toFixed(1)} km from ${esc(m2.near)}. <button class="linkish small" type="button" data-missadd="${k}">Add</button></li>`).join('')}</ul><p class="small mute">From Wikipedia articles near your stops. Better known places come first.</p></div>` : '<p class="small mute">Nothing well known nearby that your plan leaves out.</p>';
-    toast(missRows.length ? `${missRows.length} sights near your stops that the plan leaves out` : 'Your plan already covers the well known sights here');
+    if (box) box.innerHTML = missRows.length ? `<div class="essbox"><h3>${indoor ? 'Indoor sights' : 'Sights you might miss'} near Day ${cur.i + 1}</h3><ul class="small">${missRows.map((m2, k) => `<li><b>${esc(m2.title)}</b>${m2.desc ? `, ${esc(m2.desc)}` : ''}. ${m2.km.toFixed(1)} km from ${esc(m2.near)}. <button class="linkish small" type="button" data-missadd="${k}">Add</button></li>`).join('')}</ul><p class="small mute">From Wikipedia articles near your stops. Better known places come first.</p></div>` : '<p class="small mute">Nothing well known nearby that your plan leaves out.</p>';
+    toast(missRows.length ? `${missRows.length} ${indoor ? 'indoor ' : ''}sights near your stops that the plan leaves out` : indoor ? 'No well known indoor sights near these stops' : 'Your plan already covers the well known sights here');
     chip(btn, 'miss', true);
   } catch (e) { toast('Wikipedia did not answer. Try again in a minute.'); chip(btn, 'miss', false); }
   btn.disabled = false;
@@ -515,7 +516,8 @@ async function showEssentials(cur, M, btn) {
 function drawCheck(cur, sunset, wx = null) {
   const box = document.getElementById('dcheck'); if (!box) return;
   const items = dayCheck(cur.stops, cur.legs, { sunset, wx });
-  box.innerHTML = items.length ? `<b>Day check</b><ul>${items.map(x => `<li class="dc-${x.level}">${esc(x.text)}</li>`).join('')}</ul>` : '';
+  const plan = items.some(x => x.indoor) && document.getElementById('miss') ? ' <button class="ghost sm" id="indoor" type="button">Show indoor sights nearby</button>' : '';
+  box.innerHTML = items.length ? `<b>Day check</b><ul>${items.map(x => `<li class="dc-${x.level}">${esc(x.text)}</li>`).join('')}</ul>${plan}` : '';
 }
 
 // Public holidays that fall on the trip: expect crowds, closed offices and higher prices.

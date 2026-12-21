@@ -356,3 +356,19 @@ test('calendar file carries your own note on a stop', async () => {
   const ics = tripIcs('T', [{ date: '2027-01-20', stops: [{ name: 'Taragarh fort', at: 540, kind: 'place', lat: 25.45, lng: 75.63, mine: 'Guide Ramesh at gate' }] }], new Date(Date.UTC(2026, 11, 21)));
   assert.match(ics.replace(/\r\n /g, ''), /DESCRIPTION:Guide Ramesh at gate\\nMap:/);
 });
+
+test('rain or heat offers indoor sights only', async () => {
+  const { missedSights } = await import('../js/missed.js');
+  const { dayCheck } = await import('../js/custom.js');
+  const stops = [{ name: 'Taragarh fort', lat: 25.45, lng: 75.63, at: 600, kind: 'place' }, { name: 'Sukh Mahal lake walk', lat: 25.446, lng: 75.64, at: 720, kind: 'place' }];
+  const rows = [
+    { title: 'Bundi Palace', desc: 'palace in Rajasthan', lat: 25.449, lng: 75.637, length: 9000 },
+    { title: 'Nawal Sagar', desc: 'lake in Bundi', lat: 25.447, lng: 75.638, length: 9000 },
+    { title: 'Bundi Museum', desc: 'museum', lat: 25.44, lng: 75.64, length: 3000 }];
+  const all = missedSights(rows, stops).map(r => r.title);
+  const ind = missedSights(rows, stops, { indoor: true }).map(r => r.title);
+  assert.ok(all.includes('Nawal Sagar'));
+  assert.deepEqual(ind.sort(), ['Bundi Museum', 'Bundi Palace']);
+  const items = dayCheck(stops, [], { wx: { rainPct: 80, max: 25, min: 12 } });
+  assert.ok(items.some(x => x.indoor));
+});

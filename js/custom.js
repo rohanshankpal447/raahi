@@ -174,8 +174,8 @@ export function dayCheck(stops, legs = [], { sunset = null, wx = null } = {}) {
   if (early) out.push({ level: 'info', text: `Most shops at ${early.name} open around 11, so ${hm(early.at)} may be quiet.` });
   if (wx) {
     const outdoor = real.filter(s => s.kind !== 'meal' && OUTDOOR.test(s.name));
-    if (wx.rainPct != null && wx.rainPct >= 60 && outdoor.length) out.push({ level: 'warn', text: `Rain is likely (${Math.round(wx.rainPct)}%). Keep an indoor plan for ${outdoor[0].name}, like a museum or a long lunch.` });
-    if (wx.max != null && wx.max >= 37) out.push({ level: 'warn', text: `A hot day (${Math.round(wx.max)}°). See outdoor sights before 11 or after 4, and carry water.` });
+    if (wx.rainPct != null && wx.rainPct >= 60 && outdoor.length) out.push({ level: 'warn', text: `Rain is likely (${Math.round(wx.rainPct)}%). Keep an indoor plan for ${outdoor[0].name}, like a museum or a long lunch.`, indoor: true });
+    if (wx.max != null && wx.max >= 37) out.push({ level: 'warn', text: `A hot day (${Math.round(wx.max)}°). See outdoor sights before 11 or after 4, and carry water.`, indoor: true });
     if (wx.min != null && wx.min <= 6 && first < 9 * 60) out.push({ level: 'info', text: `A cold start (${Math.round(wx.min)}°). Layers for the early stops.` });
   }
   const meals = stops.filter(s => s.kind === 'meal' || /lunch/i.test(`${s.name} ${s.note || ''}`));
