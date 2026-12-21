@@ -27,9 +27,11 @@ export function same(a, b) {
   const cx = x.replace(/ji\b/g, '').replace(/ /g, ''), cy = y.replace(/ji\b/g, '').replace(/ /g, '');
   if (cx === cy) return true;
   if (Math.min(cx.length, cy.length) >= 6 && (cx.includes(cy) || cy.includes(cx))) return true;
-  const A = new Set(x.split(' ')), B = new Set(y.split(' '));
-  const inter = [...A].filter(w => B.has(w)).length;
-  return inter / new Set([...A, ...B]).size >= 0.6;
+  // Words match when equal or when one spelling extends the other (Vijay and Vijaya, Chittor and Chittorgarh).
+  const A = [...new Set(x.split(' '))], B = [...new Set(y.split(' '))];
+  const eq = (u, v) => u === v || (Math.min(u.length, v.length) >= 5 && (u.startsWith(v) || v.startsWith(u)));
+  const inter = A.filter(u => B.some(v => eq(u, v))).length;
+  return inter / (A.length + B.length - inter) >= 0.6;
 }
 
 // Cache in its own key so trips and profiles stay small in backups.
@@ -87,6 +89,7 @@ const WP_DROP = /\b(village|census town|city in|town in|city of|district|tehsil|
 const WP_KEEP = /\b(fort|palace|mahal|haveli|temple|mandir|mosque|masjid|church|cathedral|basilica|gurdwara|dargah|monastery|gompa|stupa|tomb|mausoleum|cenotaph|chhatri|memorial|monument|stepwell|baori|baoli|kund|lake|reservoir|sagar|garden|park|sanctuary|reserve|waterfall|falls|cave|beach|museum|gallery|zoo|hill|peak|viewpoint|ghat|market|bazaar|heritage|archaeolog|ruins|gate|darwaza|observatory|astronomical|national park|island|dam|castle|square|landmark|tourist attraction|old town|shrine)\b/i;
 export function wpIsSight(title, desc, townName) {
   if (norm(title) === norm(townName)) return false;
+  if (/^(list of|hill forts of|history of|culture of|tourism in|geography of|economy of)\b/i.test(title) || /world heritage site.*(group|serial)|group of/i.test(desc)) return false;
   if (WP_DROP.test(desc)) return false;
   return WP_KEEP.test(`${title} ${desc}`);
 }
@@ -229,6 +232,10 @@ export async function buildTown(town, onStep = () => {}) {
     p.why = whys.join('. ');
     return p;
   });
+  // One wildlife park per area: the best known keeps its safari drives (two allowed), others nearby are the same forest.
+  const parks = places.filter(p => p.kind === 'safari').sort((a, b) => b.score - a.score);
+  parks.slice(1).forEach(p => { if (dist(p, parks[0]) < 40) places.splice(places.indexOf(p), 1); });
+  if (parks[0]) { parks[0].repeat = 2; parks[0].why += '. Up to two drives: each one is a separate chance to see wildlife'; }
   // Priority: the clear leaders are must-sees, then good, then optional.
   const sorted = places.slice().sort((a, b) => b.score - a.score);
   const s3 = Math.max(2.4, sorted[Math.min(4, sorted.length - 1)]?.score ?? 0);
@@ -260,7 +267,8 @@ export async function buildDest(towns, onStep) {
   const bookings = [];
   parts.forEach(p => p.places.filter(x => x.permit).forEach(x => bookings.push({ what: `${x.name} safari or entry permits`, for: x.id, alwaysOpen: true, url: `https://www.google.com/search?q=${encodeURIComponent(x.name + ' safari booking official site')}`, rule: 'Parks sell drives through an official forest department site; book as soon as dates are fixed in peak season' })));
   const tips = [`Sunrise is about ${sun.rise[new Date().getMonth()]} and sunset about ${sun.set[new Date().getMonth()]} this month.`];
-  parts.forEach(p => { if (p.places.some(x => x.hoursGuess)) tips.push(`Some ${p.town.name} hours are not published online: the Why chip says which ones were assumed.`); });
+  const guessed = parts.filter(p => p.places.some(x => x.hoursGuess)).map(p => p.town.name);
+  if (guessed.length) tips.push(`Some opening hours in ${guessed.join(', ')} are not published online: the Why chip says which ones were assumed.`);
   return {
     id: 'live-' + parts.map(p => p.town.id).join('-'), live: true,
     name: parts.map(p => p.town.name).join(', '), region: first.region, center: [first.lat, first.lng],
