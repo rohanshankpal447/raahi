@@ -319,3 +319,15 @@ test('sights you might miss: well known nearby sights not already planned', asyn
   const out = Mi.missedSights(rows, stops).map(r => r.title);
   assert.deepEqual(out, ['Sukh Mahal', 'Nawal Sagar']);
 });
+
+test('adding a sight puts it next to the closest stop and before dinner', () => {
+  const trip = { custom: { days: [{ stops: [
+    { id: 'a', name: 'Fort', kind: 'place', lat: fort.lat, lng: fort.lng, time: 480 },
+    { id: 'b', name: 'Falls', kind: 'place', lat: falls.lat, lng: falls.lng, time: null },
+    { id: 'c', name: 'Dinner', kind: 'meal', note: 'dinner', lat: baori.lat, lng: baori.lng, time: null }
+  ] }] } };
+  C.addStop(trip, 0, { name: 'Near fort', lat: fort.lat + 0.001, lng: fort.lng });
+  assert.deepEqual(trip.custom.days[0].stops.map(s => s.name), ['Fort', 'Near fort', 'Falls', 'Dinner']);
+  C.addStop(trip, 0, { name: 'Near baori', lat: baori.lat + 0.0005, lng: baori.lng });
+  assert.deepEqual(trip.custom.days[0].stops.map(s => s.name), ['Fort', 'Near fort', 'Falls', 'Near baori', 'Dinner']);
+});

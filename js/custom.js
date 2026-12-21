@@ -195,6 +195,18 @@ export function addStop(trip, di, stop) {
   const st = trip.custom.days[di].stops;
   const s = { id: sid(), time: null, kind: 'place', note: '', ...stop };
   if (s.kind === 'meal' && s.time != null) { const k = st.findIndex(x => x.time != null && x.time > s.time); if (k >= 0) { st.splice(k, 0, s); return trip; } }
+  // A new sight goes next to the stop it is closest to, and before an evening meal or the night's stay,
+  // so adding it costs the least extra travel.
+  if (s.kind === 'place' && s.time == null && s.lat != null) {
+    let k = -1, best = Infinity;
+    st.forEach((x, i) => { if (x.lat == null) return; const d = kmBetween(x, s); if (d < best) { best = d; k = i; } });
+    if (k >= 0) {
+      let at = k + 1;
+      const late = x => x && (x.kind === 'stay' || (x.kind === 'meal' && ((x.time ?? 0) >= 17 * 60 || /dinner|supper/i.test(`${x.note || ''} ${x.name}`))));
+      if (late(st[k])) at = k;
+      st.splice(at, 0, s); return trip;
+    }
+  }
   st.push(s); return trip;
 }
 
