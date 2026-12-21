@@ -304,3 +304,18 @@ test('day check: a free afternoon is not a long day; a packed one is', () => {
   const packed = Array.from({ length: 8 }, (_, i) => ({ name: `Sight ${i}`, kind: 'place', at: 480 + i * 100, est: true }));
   assert.ok(C.dayCheck(packed, packed.slice(1).map(() => ({ min: 10 }))).some(x => /full day/.test(x.text)));
 });
+
+test('sights you might miss: well known nearby sights not already planned', async () => {
+  const Mi = await import('../js/missed.js');
+  const stops = [{ name: 'Taragarh fort', ...fort }, { name: 'Raniji ki Baori', ...baori }];
+  const rows = [
+    { title: 'Taragarh Fort, Bundi', desc: 'Fort in Rajasthan', length: 9000, lat: fort.lat, lng: fort.lng },
+    { title: 'Sukh Mahal', desc: 'Palace in Bundi', length: 6000, lat: fort.lat - 0.01, lng: fort.lng, photo: 'x' },
+    { title: 'Nawal Sagar', desc: 'Lake in Bundi', length: 2000, lat: fort.lat, lng: fort.lng + 0.005 },
+    { title: 'Bundi railway station', desc: 'Railway station in Rajasthan', length: 5000, lat: fort.lat, lng: fort.lng },
+    { title: 'Bundi', desc: 'City in Rajasthan, India', length: 30000, lat: fort.lat, lng: fort.lng },
+    { title: 'Far Fort', desc: 'Fort', length: 9000, lat: fort.lat + 0.5, lng: fort.lng }
+  ];
+  const out = Mi.missedSights(rows, stops).map(r => r.title);
+  assert.deepEqual(out, ['Sukh Mahal', 'Nawal Sagar']);
+});

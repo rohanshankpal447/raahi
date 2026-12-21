@@ -17,8 +17,10 @@ import { tripBudget } from '../budget.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
 import { essentials as osmEssentials } from '../live/osm.js';
 import { ESS, EMERGENCY, nearestEssentials } from '../essentials.js';
+import { missedSights } from '../missed.js';
+import { nearby as wikiNearby } from '../live/wiki.js';
 
-let map = null, layer = null, foodLayer = null, essLayer = null, timer = null, foodRows = [];
+let map = null, layer = null, foodLayer = null, essLayer = null, missLayer = null, missRows = [], timer = null, foodRows = [];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DAYCOL = ['#2340a8', '#ff6a13', '#0c7a4a', '#8a3ffc', '#b3261e', '#0b7285', '#a0522d'];
 // Legs coloured by what the ride costs; width grows with minutes on the road.
@@ -117,6 +119,7 @@ function draw(el, trip, M, r) {
         <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
         <button class="ghost sm" id="eatnear" type="button">Restaurants near these stops</button>
         <button class="ghost sm" id="ess" type="button">ATMs, pharmacies, hospitals</button>
+        ${M.custom ? '<button class="ghost sm" id="miss" type="button">Sights you might miss</button>' : ''}
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
         <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute" id="holi" aria-live="polite"></span><span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
         <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
@@ -136,6 +139,7 @@ function draw(el, trip, M, r) {
       ${!cur && M.india && M.custom ? budgetCard(trip, M) : ''}
       ${!cur && M.custom ? stayCard(trip, M) : ''}
       ${!cur && M.custom ? hopCard(M) : ''}
+      <div id="missout" aria-live="polite"></div>
       <div id="essout" aria-live="polite"></div>
       ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
@@ -144,7 +148,7 @@ function draw(el, trip, M, r) {
   </div></section>`;
 
   if (map) { map.remove(); map = null; }
-  foodLayer = null; essLayer = null;
+  foodLayer = null; essLayer = null; missLayer = null;
   if (timer) { cancelAnimationFrame(timer); timer = null; }
   if (!window.L) { $('#tmap').innerHTML = '<p class="mute" style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return; }
   map = L.map('tmap', { zoomControl: true });
@@ -215,6 +219,9 @@ function draw(el, trip, M, r) {
     if (t.id === 'csv') { download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, [csvRow(['Name', 'Latitude', 'Longitude', 'Day', 'Time', 'Description']), ...M.days.flatMap(d => d.stops.map(s => csvRow([s.name, s.lat, s.lng, `Day ${d.i + 1}`, s.at != null ? toHM(s.at) : '', s.note || ''])))].join('\n'), 'text/csv'); return; }
     if (t.id === 'eatnear') return showFood(cur, M, t);
     if (t.id === 'ess') return showEssentials(cur, M, t);
+    if (t.id === 'miss') return showMissed(cur, M, t);
+    const mz = t.closest('[data-missadd]');
+    if (mz) { const m2 = missRows[+mz.dataset.missadd]; if (m2) { M.add(cur.i, { name: m2.title, lat: m2.lat, lng: m2.lng, found: m2.title }); return save(`${m2.title} added to Day ${cur.i + 1}. Shortest route can fit it in.`); } }
     if (t.id === 'del' && confirm('Delete this itinerary?')) { S.deleteTrip(trip.id); location.hash = '#/'; return; }
     if (t.id === 'mask') return askClaude(trip, M, cur, t, save);
     const ma = t.closest('[data-madd]');
@@ -414,6 +421,28 @@ async function showFood(cur, M, btn) {
     toast(foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
     btn.textContent = 'Hide restaurants';
   } catch (e) { toast(e.message || 'Restaurant search is busy'); btn.textContent = 'Restaurants near these stops'; }
+  btn.disabled = false;
+}
+
+async function showMissed(cur, M, btn) {
+  const box = document.getElementById('missout');
+  if (missLayer) { map.removeLayer(missLayer); missLayer = null; btn.textContent = 'Sights you might miss'; if (box) box.innerHTML = ''; return; }
+  const stops = cur.stops.filter(s => s.kind !== 'travel' && s.lat != null);
+  if (!stops.length) return;
+  const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
+  const spread = Math.max(...stops.map(s => kmBetween(s, c)));
+  btn.disabled = true; btn.textContent = 'Looking for sights';
+  try {
+    const rows = await wikiNearby(c.lat, c.lng, Math.min(10, spread + 3) * 1000, 120);
+    missRows = missedSights(rows, stops);
+    missLayer = L.layerGroup().addTo(map);
+    missRows.forEach((m2, k) => L.marker([m2.lat, m2.lng], { icon: L.divIcon({ className: '', html: '<span class="pin miss">★</span>', iconSize: [22, 22], iconAnchor: [11, 11] }), title: m2.title })
+      .bindPopup(`<div class="tmpop">${m2.photo ? `<img src="${esc(m2.photo)}" alt="" style="width:100%;max-height:120px;object-fit:cover;border-radius:8px">` : ''}<b>${esc(m2.title)}</b><br><span class="small">${esc(m2.desc || '')}</span><br><span class="small mute">${m2.km.toFixed(1)} km from ${esc(m2.near)}</span>
+        <div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="button" data-missadd="${k}">Add to Day ${cur.i + 1}</button> <a class="small" href="${esc(m2.url)}" target="_blank" rel="noopener">Read more</a></div></div>`, { maxWidth: 260 }).addTo(missLayer));
+    if (box) box.innerHTML = missRows.length ? `<div class="essbox"><h3>Sights you might miss near Day ${cur.i + 1}</h3><ul class="small">${missRows.map((m2, k) => `<li><b>${esc(m2.title)}</b>${m2.desc ? `, ${esc(m2.desc)}` : ''}. ${m2.km.toFixed(1)} km from ${esc(m2.near)}. <button class="linkish small" type="button" data-missadd="${k}">Add</button></li>`).join('')}</ul><p class="small mute">From Wikipedia articles near your stops. Better known places come first.</p></div>` : '<p class="small mute">Nothing well known nearby that your plan leaves out.</p>';
+    toast(missRows.length ? `${missRows.length} sights near your stops that the plan leaves out` : 'Your plan already covers the well known sights here');
+    btn.textContent = 'Hide sights';
+  } catch (e) { toast('Wikipedia did not answer. Try again in a minute.'); btn.textContent = 'Sights you might miss'; }
   btn.disabled = false;
 }
 
