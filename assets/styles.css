@@ -31,7 +31,7 @@ p{margin:.4em 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* header */
-.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:8px max(4vw,16px);background:var(--ind);color:#fff}
+.top{position:sticky;top:0;z-index:1200;display:flex;align-items:center;gap:14px;padding:8px max(4vw,16px);background:var(--ind);color:#fff}
 .brand{font-family:"Yatra One",Georgia,serif;font-size:26px;color:#fff;text-decoration:none;flex:none}
 nav.main{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none}
 nav.main a{flex:none;color:#fff;text-decoration:none;padding:10px 12px;border-radius:999px;white-space:nowrap;font-weight:500;font-size:15px}
