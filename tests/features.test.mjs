@@ -203,3 +203,172 @@ test('trip budget adds stays, food, rides and tickets', async () => {
   assert.equal(r.nights, 1); assert.equal(r.rooms, 2);
   assert.equal(r.total, 2 * 4500 + 2 * 3 * 1200 + 150 + 2 * 3 * 150);
 });
+
+test('Best for you puts a pure veg place first for a vegetarian, and a closed one last', () => {
+  const rows = [
+    { id: 'a', name: 'Meat house', lat: 26.92, lng: 75.82, cuisine: ['indian'], veg: 'no', kind: 'Restaurant', hours: null },
+    { id: 'b', name: 'Shudh thali', lat: 26.921, lng: 75.821, cuisine: ['thali'], veg: 'only', kind: 'Restaurant', hours: null },
+    { id: 'c', name: 'Cafe', lat: 26.9201, lng: 75.8201, cuisine: [], veg: '', kind: 'Cafe', hours: null }
+  ];
+  const out = F.filterFood(rows, { sort: 'best', diet: 'vegetarian', km: 5 }, [{ lat: 26.92, lng: 75.82, name: 'Stop' }]);
+  assert.equal(out[0].id, 'b');
+  assert.ok(F.foodScore({ veg: 'only', km: 0.2, open: false }, 'vegetarian') < F.foodScore({ veg: 'only', km: 0.2, open: true }, 'vegetarian'));
+});
+
+test('essentials: nearest ATM, pharmacy and hospital per kind, unnamed ones labelled', async () => {
+  const E = await import('../js/essentials.js');
+  const stops = [{ name: 'Fort', ...fort }];
+  const els = [
+    { lat: fort.lat + 0.001, lng: fort.lng, tags: { amenity: 'atm', operator: 'SBI' } },
+    { lat: fort.lat + 0.0011, lng: fort.lng, tags: { amenity: 'atm' } },
+    { lat: fort.lat + 0.01, lng: fort.lng, tags: { amenity: 'pharmacy', name: 'Jan Aushadhi' } },
+    { lat: fort.lat + 0.005, lng: fort.lng, tags: { amenity: 'hospital', name: 'District Hospital', emergency: 'yes' } },
+    { lat: fort.lat + 0.2, lng: fort.lng, tags: { amenity: 'fuel', name: 'Too far' } },
+    { lat: fort.lat, lng: fort.lng, tags: { amenity: 'bench' } }
+  ];
+  const n = E.nearestEssentials(els, stops);
+  assert.equal(n.atm.length, 1, 'two ATMs a few metres apart count once');
+  assert.equal(n.atm[0].name, 'SBI');
+  assert.equal(n.pharmacy[0].near, 'Fort');
+  assert.ok(n.hospital[0].emergency);
+  assert.equal(n.fuel, undefined);
+});
+
+test('food: stray one-word map entries rank below real restaurants', () => {
+  const base = { kind: 'Cafe', cuisine: [], km: 0.3 };
+  assert.ok(F.foodScore({ ...base, name: 'chai' }) < F.foodScore({ ...base, name: 'Sahu Ki Chai' }));
+  assert.ok(F.foodScore({ ...base, name: 'Кафе' }) < F.foodScore({ ...base, name: 'Noir Cafe' }));
+});
+
+test('day check: late for a fixed time, fort after sunset, golden hour, missing lunch', () => {
+  const stops = [
+    { name: 'Amber Fort', kind: 'place', at: 540, est: false },
+    { name: 'Hawa Mahal', kind: 'place', at: 600, est: false },
+    { name: 'Nahargarh Fort', kind: 'place', at: 990, est: true },
+    { name: 'Taragarh Fort', kind: 'place', at: 1140, est: true }
+  ];
+  const legs = [{ min: 30 }, { min: 20 }, { min: 40 }];
+  const out = C.dayCheck(stops, legs, { sunset: 1058 });
+  const t = out.map(x => x.text).join(' | ');
+  assert.match(t, /reach Hawa Mahal around 11:00, 60 min after the 10:00/);
+  assert.match(t, /Taragarh Fort is at 19:00, after sunset/);
+  assert.match(t, /Nahargarh Fort catches the golden hour/);
+  assert.match(t, /No lunch stop/);
+  assert.equal(C.dayCheck([{ name: 'Lake', kind: 'place', at: 600 }], []).length, 0);
+});
+
+test('connectors: town to town links for drive, trains and buses', async () => {
+  const X = await import('../js/connectors.js');
+  const h = X.hopLinks('Jaipur', 'Pushkar');
+  assert.match(h.bus, /redbus\.in\/bus-tickets\/jaipur-to-pushkar$/);
+  assert.match(h.road, /origin=Jaipur&destination=Pushkar/);
+  assert.match(h.trains, /trains%20from%20Jaipur%20to%20Pushkar/);
+  assert.match(X.hopLinks('Lisbon', 'Porto', false).bus, /rome2rio/);
+});
+
+test('day check: crowd and opening hour tips', () => {
+  const out = C.dayCheck([{ name: 'Amber Fort', kind: 'place', at: 720, est: true }, { name: 'Johari Bazaar', kind: 'place', at: 1000, est: true }, { name: 'Sadar Bazaar', kind: 'place', at: 540, est: false }].sort((a, b) => a.at - b.at), []);
+  const t = out.map(x => x.text).join(' | ');
+  assert.match(t, /Amber Fort at 12:00 meets the midday crowds/);
+  assert.match(t, /Sadar Bazaar open around 11/);
+});
+
+test('air quality labels', async () => {
+  const W = await import('../js/weather.js');
+  assert.equal(W.aqiLabel(40).level, 'good');
+  assert.match(W.aqiLabel(180).text, /mask/);
+  assert.match(W.aqiLabel(320).text, /N95/);
+  assert.equal(W.aqiLabel(null), null);
+});
+
+test('paste: dates, weekdays, arrows and time words without Claude', () => {
+  const a = C.parseItinerary('21 Dec - Jaipur: Amber fort, city palace; lunch at Rawat kachori\n22 Dec drive to Ranthambore, safari 2pm, stay at Nahargarh resort', '2027-01-20');
+  assert.deepEqual(a.days.map(d => [d.town, d.date]), [['Jaipur', '2026-12-21'], ['Ranthambore', '2026-12-22']]);
+  assert.equal(a.days[1].stops[0].name, 'Ranthambore safari');
+  assert.equal(a.days[1].stops[0].time, 840);
+  const b = C.parseItinerary('Rajasthan with family\nJan 20 Bundi\n- Taragarh fort 8am\n- dinner: Bundi Vilas\nJan 21 Chittorgarh day trip\n- Chittorgarh Fort, Vijay Stambh', '2026-12-21');
+  assert.deepEqual(b.days.map(d => d.town), ['Bundi', 'Chittorgarh']);
+  assert.equal(b.days[0].date, '2027-01-20');
+  assert.ok(b.days[0].stops.some(s => s.name === 'Bundi Vilas' && s.kind === 'meal'));
+  const c = C.parseItinerary('Day 1 Mumbai -> Goa flight 7am. Check in Taj Fort Aguada. Evening Baga beach, dinner Thalassa 8:30pm', '2027-01-20');
+  assert.equal(c.days[0].town, 'Goa');
+  assert.deepEqual(c.days[0].stops.map(s => s.name), ['Taj Fort Aguada', 'Baga beach', 'Thalassa']);
+  const d = C.parseItinerary('Monday: Hampi. Virupaksha temple at sunrise, Vittala temple, Matanga hill sunset', '2027-01-18');
+  assert.equal(d.days[0].town, 'Hampi');
+  assert.deepEqual(d.days[0].stops.map(s => s.name), ['Virupaksha temple', 'Vittala temple', 'Matanga hill']);
+});
+
+test('day check: a free afternoon is not a long day; a packed one is', () => {
+  const easy = C.dayCheck([{ name: 'Taragarh fort', kind: 'place', at: 480 }, { name: 'Raniji ki Baori', kind: 'place', at: 580, est: true }, { name: 'Bundi Vilas', kind: 'meal', at: 1200, est: true, note: 'dinner' }], [{ min: 10 }, { min: 17 }]);
+  assert.ok(!easy.some(x => /full day/.test(x.text)));
+  const packed = Array.from({ length: 8 }, (_, i) => ({ name: `Sight ${i}`, kind: 'place', at: 480 + i * 100, est: true }));
+  assert.ok(C.dayCheck(packed, packed.slice(1).map(() => ({ min: 10 }))).some(x => /full day/.test(x.text)));
+});
+
+test('sights you might miss: well known nearby sights not already planned', async () => {
+  const Mi = await import('../js/missed.js');
+  const stops = [{ name: 'Taragarh fort', ...fort }, { name: 'Raniji ki Baori', ...baori }];
+  const rows = [
+    { title: 'Taragarh Fort, Bundi', desc: 'Fort in Rajasthan', length: 9000, lat: fort.lat, lng: fort.lng },
+    { title: 'Sukh Mahal', desc: 'Palace in Bundi', length: 6000, lat: fort.lat - 0.01, lng: fort.lng, photo: 'x' },
+    { title: 'Nawal Sagar', desc: 'Lake in Bundi', length: 2000, lat: fort.lat, lng: fort.lng + 0.005 },
+    { title: 'Bundi railway station', desc: 'Railway station in Rajasthan', length: 5000, lat: fort.lat, lng: fort.lng },
+    { title: 'Bundi', desc: 'City in Rajasthan, India', length: 30000, lat: fort.lat, lng: fort.lng },
+    { title: 'Far Fort', desc: 'Fort', length: 9000, lat: fort.lat + 0.5, lng: fort.lng }
+  ];
+  const out = Mi.missedSights(rows, stops).map(r => r.title);
+  assert.deepEqual(out, ['Sukh Mahal', 'Nawal Sagar']);
+});
+
+test('adding a sight puts it next to the closest stop and before dinner', () => {
+  const trip = { custom: { days: [{ stops: [
+    { id: 'a', name: 'Fort', kind: 'place', lat: fort.lat, lng: fort.lng, time: 480 },
+    { id: 'b', name: 'Falls', kind: 'place', lat: falls.lat, lng: falls.lng, time: null },
+    { id: 'c', name: 'Dinner', kind: 'meal', note: 'dinner', lat: baori.lat, lng: baori.lng, time: null }
+  ] }] } };
+  C.addStop(trip, 0, { name: 'Near fort', lat: fort.lat + 0.001, lng: fort.lng });
+  assert.deepEqual(trip.custom.days[0].stops.map(s => s.name), ['Fort', 'Near fort', 'Falls', 'Dinner']);
+  C.addStop(trip, 0, { name: 'Near baori', lat: baori.lat + 0.0005, lng: baori.lng });
+  assert.deepEqual(trip.custom.days[0].stops.map(s => s.name), ['Fort', 'Near fort', 'Falls', 'Near baori', 'Dinner']);
+});
+
+test('day check: rain, heat and cold from the forecast', () => {
+  const stops = [{ name: 'Amber Fort', kind: 'place', at: 480 }, { name: 'Jal Mahal', kind: 'place', at: 660, est: true }];
+  const t = C.dayCheck(stops, [{ min: 20 }], { wx: { rainPct: 80, max: 41, min: 4 } }).map(x => x.text).join(' | ');
+  assert.match(t, /Rain is likely \(80%\)\. Keep an indoor plan for Amber Fort/);
+  assert.match(t, /A hot day \(41°\)/);
+  assert.match(t, /A cold start \(4°\)/);
+  assert.equal(C.dayCheck(stops, [{ min: 20 }], { wx: { rainPct: 10, max: 25, min: 12 } }).filter(x => /Rain|hot|cold/.test(x.text)).length, 0);
+});
+
+test('calendar file to itinerary text, then to days', () => {
+  const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20270120T080000\r\nSUMMARY:Fort walk\r\nLOCATION:Taragarh Fort\\, Bundi\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Asia/Kolkata:20270120T200000\r\nSUMMARY:Dinner at Bundi Vilas\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270121\r\nSUMMARY:Chittorgarh Fort\r\nEND:VEVENT\r\nEND:VCALENDAR';
+  const t = C.icsToText(ics);
+  assert.equal(t, '2027-01-20: Taragarh Fort 08:00, Dinner at Bundi Vilas 20:00\n2027-01-21: Chittorgarh Fort');
+  const p = C.parseItinerary(t, '2027-01-20');
+  assert.equal(p.days.length, 2);
+  assert.equal(p.days[0].date, '2027-01-20');
+  assert.deepEqual(p.days[0].stops.map(s => [s.name, s.time, s.kind]), [['Taragarh Fort', 480, 'place'], ['Bundi Vilas', 1200, 'meal']]);
+});
+
+test('calendar file carries your own note on a stop', async () => {
+  const { tripIcs } = await import('../js/ics.js');
+  const ics = tripIcs('T', [{ date: '2027-01-20', stops: [{ name: 'Taragarh fort', at: 540, kind: 'place', lat: 25.45, lng: 75.63, mine: 'Guide Ramesh at gate' }] }], new Date(Date.UTC(2026, 11, 21)));
+  assert.match(ics.replace(/\r\n /g, ''), /DESCRIPTION:Guide Ramesh at gate\\nMap:/);
+});
+
+test('rain or heat offers indoor sights only', async () => {
+  const { missedSights } = await import('../js/missed.js');
+  const { dayCheck } = await import('../js/custom.js');
+  const stops = [{ name: 'Taragarh fort', lat: 25.45, lng: 75.63, at: 600, kind: 'place' }, { name: 'Sukh Mahal lake walk', lat: 25.446, lng: 75.64, at: 720, kind: 'place' }];
+  const rows = [
+    { title: 'Bundi Palace', desc: 'palace in Rajasthan', lat: 25.449, lng: 75.637, length: 9000 },
+    { title: 'Nawal Sagar', desc: 'lake in Bundi', lat: 25.447, lng: 75.638, length: 9000 },
+    { title: 'Bundi Museum', desc: 'museum', lat: 25.44, lng: 75.64, length: 3000 }];
+  const all = missedSights(rows, stops).map(r => r.title);
+  const ind = missedSights(rows, stops, { indoor: true }).map(r => r.title);
+  assert.ok(all.includes('Nawal Sagar'));
+  assert.deepEqual(ind.sort(), ['Bundi Museum', 'Bundi Palace']);
+  const items = dayCheck(stops, [], { wx: { rainPct: 80, max: 25, min: 12 } });
+  assert.ok(items.some(x => x.indoor));
+});

@@ -4,7 +4,7 @@ import { relayJSON } from './net.js';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let best = 0;
 
-async function overpass(ql) {
+async function overpass(ql, needName = true) {
   let j = null;
   const direct = async i => {
     try {
@@ -19,7 +19,7 @@ async function overpass(ql) {
   for (let k = 1; k < OVERPASS.length && !j; k++) j = await direct((best + k) % OVERPASS.length);
   if (!j) throw new Error('OpenStreetMap is busy, try again in a minute');
   return (j.elements || []).map(e => ({ osm: `${e.type}/${e.id}`, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, tags: e.tags || {} }))
-    .filter(e => e.lat && e.tags.name);
+    .filter(e => e.lat && (!needName || e.tags.name));
 }
 
 export function sights(lat, lng, radius = 12000, limit = 600) {
@@ -68,4 +68,34 @@ export function named(lat, lng, names, radius = 30000) {
   const parts = [...new Set(names.map(clean).filter(n => n.length > 2))].slice(0, 25).map(n => `nwr["name"~"${n}",i](around:${radius},${lat},${lng});`);
   if (!parts.length) return Promise.resolve([]);
   return overpass(`[out:json][timeout:25];(${parts.join('')});out tags center 300;`);
+}
+
+// ATMs, pharmacies, hospitals, fuel, toilets and police within a short walk or ride of each point.
+// Many have no name, so none is required. One small circle per stop keeps the query light.
+export async function essentials(points, radius = 2000, limit = 500) {
+  try { return await essentialsOverpass(points, radius, limit); }
+  catch { return essentialsPhoton(points); }
+}
+
+// Photon's map search, one query per kind near the middle of the day, when Overpass is busy.
+const PHOTON_KINDS = [['atm', 'ATM'], ['pharmacy', 'pharmacy'], ['hospital', 'hospital'], ['clinic', 'clinic'], ['fuel', 'petrol pump'], ['toilets', 'toilet'], ['police', 'police']];
+async function essentialsPhoton(points) {
+  const c = { lat: points.reduce((s, p) => s + +p.lat, 0) / points.length, lng: points.reduce((s, p) => s + +p.lng, 0) / points.length };
+  const one = async ([tag, q]) => {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${c.lat.toFixed(5)}&lon=${c.lng.toFixed(5)}&limit=25&lang=en&osm_tag=amenity:${tag}`;
+    let j;
+    try { const r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined }); if (!r.ok) throw new Error('photon'); j = await r.json(); }
+    catch { j = await relayJSON(url); }
+    return (j.features || []).map(f => ({ osm: `${f.properties.osm_type}/${f.properties.osm_id}`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], tags: { amenity: f.properties.osm_value || tag, name: f.properties.name || '' } }));
+  };
+  const got = await Promise.allSettled(PHOTON_KINDS.map(one));
+  const els = got.flatMap(g => g.value || []);
+  if (!els.length) throw new Error('The map services did not answer');
+  return els;
+}
+
+function essentialsOverpass(points, radius, limit) {
+  const pts = points.slice(0, 12).map(p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}`);
+  const parts = pts.map(p => `nwr["amenity"~"^(atm|pharmacy|hospital|clinic|fuel|toilets|police)$"](around:${radius},${p});`).join('');
+  return overpass(`[out:json][timeout:25];(${parts});out tags center ${limit};`, false);
 }

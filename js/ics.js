@@ -13,7 +13,7 @@ function fold(line) {
   return out.join('\r\n');
 }
 
-// days: [{ date, stops: [{ name, at (minutes), end?, kind, lat, lng, note? }] }]
+// days: [{ date, stops: [{ name, at (minutes), end?, kind, lat, lng, note?, mine? (the traveller's own note) }] }]
 export function tripIcs(title, days, now = new Date()) {
   const dt = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Raahi//Trip planner//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(title)}`];
@@ -29,7 +29,7 @@ export function tripIcs(title, days, now = new Date()) {
         `DTSTART:${stamp(d.date, s.at)}`, `DTEND:${stamp(d.date, Math.min(s.at + dur, 23 * 60 + 59))}`,
         `SUMMARY:${esc(s.name)}`);
       if (loc) lines.push(`LOCATION:${esc(s.name)}`, `GEO:${loc.replace(',', ';')}`,
-        `DESCRIPTION:${esc(`${s.note ? s.note + '\n' : ''}Map: https://www.google.com/maps/search/?api=1&query=${loc}`)}`);
+        `DESCRIPTION:${esc(`${s.mine ? s.mine + '\n' : ''}${s.note ? s.note + '\n' : ''}Map: https://www.google.com/maps/search/?api=1&query=${loc}`)}`);
       lines.push('END:VEVENT');
     });
   }

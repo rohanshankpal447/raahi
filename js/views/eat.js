@@ -75,7 +75,7 @@ export async function render(el, r) {
   </div></section>
   <section class="band"><div class="wrap" id="eat-body">${ctx ? '' : '<p class="mute">Search a place, or open a day of your trip, to see food around it.</p>'}</div></section>`;
 
-  const saveDiet = () => { const p = S.active(); p.diet = $('#diet').value; p.avoid = $('#avoid').value.trim(); S.upsertProfile(p); return p; };
+  const saveDiet = () => { const p = S.active(); p.diet = $('#diet').value; p.dietSet = true; p.avoid = $('#avoid').value.trim(); S.upsertProfile(p); return p; };
   $('#diet', el).addEventListener('change', () => { saveDiet(); if (ctx) results($('#eat-body', el), ctx, S.active(), q); toast('Diet saved to your travel style'); });
   $('#avoid', el).addEventListener('change', saveDiet);
   attach($('#eat-where', el), null);
@@ -107,7 +107,7 @@ async function results(box, ctx, prof, q) {
   catch (e) { box.innerHTML = `${head}<p>${esc(e.message || 'Restaurant search is busy')}. <button class="ghost sm" id="eat-retry" type="button">Try again</button></p>`; $('#eat-retry').addEventListener('click', () => results(box, ctx, prof, q)); return; }
   const cuisines = [...new Set(data.rows.flatMap(r => r.cuisine))].sort();
   const diet = prof.diet || 'any';
-  const f = { cuisine: '', veg: vegFor(diet), price: 0, open: q.open === '1', rating: 0, km: ctx.trip ? 2 : q.open === '1' ? 1.5 : 3, sort: 'near' };
+  const f = { cuisine: '', veg: vegFor(diet), price: 0, open: q.open === '1', rating: 0, km: ctx.trip ? 2 : q.open === '1' ? 1.5 : 3, sort: 'best', diet };
   let picks = null;
   const ai = await aiOn();
 
@@ -118,7 +118,7 @@ async function results(box, ctx, prof, q) {
       <label class="f">Price<select id="fp" ${data.google ? '' : 'disabled title="Needs a Google key"'}><option value="0">Any</option><option value="1">₹ only</option><option value="2">Up to ₹₹</option><option value="3">Up to ₹₹₹</option></select></label>
       <label class="f">Rating<select id="fr" ${data.google ? '' : 'disabled title="Needs a Google key"'}><option value="0">Any</option><option value="4">4.0 and up</option><option value="4.4">4.4 and up</option></select></label>
       <label class="f">Within<select id="fk"><option value="0.5">0.5 km</option><option value="1">1 km</option><option value="1.5" ${f.km === 1.5 ? 'selected' : ''}>1.5 km</option><option value="2" ${f.km === 2 ? 'selected' : ''}>2 km</option><option value="3" ${f.km === 3 ? 'selected' : ''}>3 km</option></select></label>
-      <label class="f">Sort<select id="fs"><option value="near">Nearest</option>${data.google ? '<option value="rating">Top rated</option>' : ''}</select></label>
+      <label class="f">Sort<select id="fs"><option value="best">Best for you</option><option value="near">Nearest</option>${data.google ? '<option value="rating">Top rated</option>' : ''}</select></label>
       <label class="chip" style="align-self:end;min-height:40px"><input type="checkbox" id="fo" style="width:auto;min-height:auto" ${f.open ? 'checked' : ''}> Open now</label>
     </div>
     ${ai ? `<div class="card" style="margin-bottom:14px"><div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 260px">Ask Claude to pick ${whyChip(['Claude ranks the places on this list for your diet, allergies, budget and the day\'s stops, with a reason for each.', 'It only chooses from places shown here, so every pick is real and on the map.'])}<input id="ai-wish" maxlength="200" placeholder="Optional: local thali, quiet place, good for kids"></label><button class="ghost" id="ai-go" type="button">Pick for me</button></div><div id="ai-out"></div></div>` : ''}
@@ -137,7 +137,8 @@ async function results(box, ctx, prof, q) {
     </div></article>`;
   const paint = () => {
     const rows = list();
-    $('#cnt').textContent = `${rows.length} of ${data.rows.length} places match${f.veg === 'only' ? ' (pure vegetarian)' : ''}`;
+    $('#cnt').innerHTML = `${rows.length} of ${data.rows.length} places match${f.veg === 'only' ? ' (pure vegetarian)' : ''}${f.veg === 'only' && rows.length < 6 && data.rows.length > rows.length ? '. Few places are tagged pure veg on the map. <button class="linkish small" id="vegwide" type="button">Show all places, veg ones first</button>' : ''}`;
+    $('#vegwide')?.addEventListener('click', () => { const sel = $('#fv'); sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); });
     const top = picks ? picks.map(p => [rows.find(x => x.id === p.id) || filterFood(data.rows.filter(x => x.id === p.id), {}, ctx.stops)[0], p.why]).filter(([x]) => x) : [];
     const shown = new Set(top.map(([x]) => x.id));
     $('#eat-list').innerHTML = (top.map(([x, w]) => card(x, w)).join('') + rows.filter(x => !shown.has(x.id)).slice(0, 60).map(x => card(x)).join('')) || `<p class="mute">Nothing matches these filters. ${f.veg ? 'Many pure vegetarian places are not tagged on the map yet: try Veg options, a wider distance, or the live searches below.' : 'Widen the distance or clear a filter.'}</p>`;

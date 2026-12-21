@@ -30,7 +30,7 @@ let client = null;
 const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'netlify-cdn-cache-control': 'no-store' } });
 
 export default async (req, context) => {
-  const key = env('ANTHROPIC_API_KEY');
+  const key = env('ANTHROPIC_API_KEY') || env('CLAUDE_API_KEY') || env('ANTHROPIC_KEY');
   const model = env('CLAUDE_MODEL') || MODEL_DEFAULT;
   if (req.method === 'GET') return json(200, { enabled: !!key, model, at: new Date().toISOString() });
   if (req.method !== 'POST') return json(405, { error: 'Use POST' });

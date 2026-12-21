@@ -24,10 +24,17 @@ export const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 
 export const toHM = m => `${pad(Math.floor(m / 60) % 24)}:${pad(Math.round(m % 60))}`;
 export { WD, MO };
 
-export function toast(msg) {
+// A short message at the bottom. With an action ({ label, fn }) it shows a button, like Undo, for longer.
+export function toast(msg, action = null) {
   const t = $('#toast');
   t.textContent = msg; t.style.display = 'block';
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 2600);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-act'; b.textContent = action.label;
+    b.addEventListener('click', () => { t.style.display = 'none'; action.fn(); });
+    t.append(' ', b);
+  }
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', action ? 9000 : 2600);
 }
 
 // "Why" chips: <button class="why" data-why='["reason 1","reason 2"]'>Why</button>

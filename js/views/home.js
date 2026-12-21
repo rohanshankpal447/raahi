@@ -1,9 +1,10 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, addDays, today, toast, diffDays } from '../ui.js';
+import { esc, $, $$, fmtDay, addDays, today, toast, diffDays, toHM } from '../ui.js';
 import { attach, resolve } from '../live/ac.js';
 import { toParam } from '../live/geo.js';
 import { slug } from '../live/build.js';
 import { go } from '../app.js';
+import { fillTimes } from '../custom.js';
 
 const TABS = [['plan', 'Plan a trip'], ['explore', 'Explore'], ['flights', 'Flights'], ['stays', 'Stays'], ['do', 'Things to do'], ['trains', 'Trains']];
 
@@ -36,6 +37,7 @@ export async function render(el, r) {
 
   ${!prof.quizDone ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card row" style="justify-content:space-between"><span><b>Plans fit better once Raahi knows your style.</b> <span class="mute">Seven questions, under a minute.</span></span><a class="btn ind" href="#/profile?quiz=1">Set my travel style</a></div></div></section>` : ''}
 
+  ${todayCard(trips)}
   <section class="band" style="padding-bottom:0"><div class="wrap starts">
     <a href="#/"><b>Plan from a place</b><span class="small mute">Type any town above. Raahi builds day plans around your pace and interests, with a Why on every choice.</span></a>
     <a href="#/import"><b>Map my own itinerary</b><span class="small mute">Paste the plan you have. See every stop on one map with ride times and costs, and edit it there.</span></a>
@@ -45,7 +47,7 @@ export async function render(el, r) {
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
     <div class="grid g3">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null; return `<div class="card tripcard">
-      <a class="tc-main" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}"><h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${esc(fmtDay(first))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p>${away != null && away >= 0 && away <= 120 ? `<span class="chip gem small">${away === 0 ? 'Starts today' : away === 1 ? 'Starts tomorrow' : `In ${away} days`}</span>` : ''}</a>
+      <a class="tc-main" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}"><h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${esc(fmtDay(first))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p>${away != null && away >= 0 && away <= 120 ? `<span class="chip gem small">${away === 0 ? 'Starts today' : away === 1 ? 'Starts tomorrow' : `In ${away} days`}</span>` : ''}${(() => { const n = Object.values(t.booked || {}).filter(Boolean).length; return n ? ` <span class="chip small">${n} booked</span>` : ''; })()}</a>
       <div class="row tc-acts">${t.custom ? '' : `<a class="ghost sm" href="#/trip/${id}">Plan</a>`}<a class="ghost sm" href="#/map/${id}?day=0">Map</a><a class="ghost sm" href="#/eat?trip=${id}&day=0">Food</a><a class="ghost sm" href="#/pack/${id}">Packing</a></div>
     </div>`; }).join('')}</div>
   </div></section>` : ''}
@@ -114,4 +116,24 @@ export async function render(el, r) {
     };
     S.saveTrip(trip); go(`#/trip/${trip.id}`);
   });
+}
+
+// On the road: today's day of a trip in progress, with the next stop for a pasted itinerary.
+function todayCard(trips) {
+  const t0 = today();
+  const live = trips.filter(t => t.start?.date && diffDays(t.start.date, t0) >= 0 && diffDays(t0, t.end?.date || (t.custom ? addDays(t.start.date, t.custom.days.length - 1) : t.start.date)) >= 0);
+  if (!live.length) return '';
+  return `<section class="band" style="padding-bottom:0"><div class="wrap">${live.slice(0, 2).map(t => {
+    const di = diffDays(t.start.date, t0), id = esc(t.id);
+    let next = '';
+    if (t.custom) {
+      const d = t.custom.days[di];
+      const now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+      const stops = d ? fillTimes(d.stops.filter(x => x.lat != null), t.custom.india !== false) : [];
+      const n = stops.find(x => x.at >= mins - 15);
+      if (n) next = `<p><b>Next: ${esc(n.name)}</b> at ${esc(toHM(n.at))}${n.est ? ' (estimated)' : ''}. <a href="https://www.google.com/maps/dir/?api=1&destination=${(+n.lat).toFixed(6)},${(+n.lng).toFixed(6)}" target="_blank" rel="noopener">Directions from here</a></p>`;
+      else if (stops.length) next = '<p class="mute">That was the last stop for today. Rest well.</p>';
+    }
+    return `<div class="card today"><p class="small mute">Today on your trip</p><h3>${esc(t.title)}: Day ${di + 1}</h3>${next}<div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/map/${id}?day=${di}">Today's map</a><a class="ghost sm" href="#/eat?trip=${id}&day=${di}&open=1">Food open now</a><a class="ghost sm" href="#/pack/${id}">Packing</a></div></div>`;
+  }).join('')}</div></section>`;
 }

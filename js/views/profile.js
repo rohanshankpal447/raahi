@@ -25,7 +25,7 @@ function quiz(el, p) {
     const f = new FormData(e.target);
     const picked = f.getAll('int');
     const g = f.get('gems');
-    p.pace = f.get('pace') || 'medium'; p.earlyRiser = f.get('early') === '1'; p.gems = g !== 'icons'; p.budget = f.get('budget') || 'mid'; p.diet = f.get('diet') || 'any';
+    p.pace = f.get('pace') || 'medium'; p.earlyRiser = f.get('early') === '1'; p.gems = g !== 'icons'; p.budget = f.get('budget') || 'mid'; p.diet = f.get('diet') || 'any'; p.dietSet = true;
     S.INTERESTS.forEach(k => p.weights[k] = picked.includes(k) ? 0.9 : g === 'gems' && k === 'photography' ? 0.6 : 0.4);
     p.visited = $('#qz-vis').value.split('\n').map(x => x.trim()).filter(Boolean);
     p.quizDone = true;
@@ -72,7 +72,7 @@ export async function render(el, r = { query: {} }) {
   $$('[data-w]').forEach(r => r.addEventListener('input', () => r.nextElementSibling.textContent = r.value));
   $('#pf').addEventListener('submit', e => {
     e.preventDefault();
-    Object.assign(p, { name: $('#p-name').value.trim() || p.name, home: $('#p-home').value.trim(), homeRail: $('#p-rail').value.trim().toUpperCase(), homeAir: $('#p-air').value.trim().toUpperCase(), upi: $('#p-upi').value.trim(), pace: $('#p-pace').value, budget: $('#p-budget').value, diet: $('#p-diet').value, earlyRiser: $('#p-early').checked, gems: $('#p-gems').checked, visited: $('#p-vis').value.split('\n').map(x => x.trim()).filter(Boolean) });
+    Object.assign(p, { name: $('#p-name').value.trim() || p.name, home: $('#p-home').value.trim(), homeRail: $('#p-rail').value.trim().toUpperCase(), homeAir: $('#p-air').value.trim().toUpperCase(), upi: $('#p-upi').value.trim(), pace: $('#p-pace').value, budget: $('#p-budget').value, diet: $('#p-diet').value, dietSet: true, earlyRiser: $('#p-early').checked, gems: $('#p-gems').checked, visited: $('#p-vis').value.split('\n').map(x => x.trim()).filter(Boolean) });
     $$('[data-w]').forEach(r => p.weights[r.dataset.w] = +r.value / 100);
     S.upsertProfile(p); dispatchEvent(new Event('raahi:profiles')); toast('Saved');
   });

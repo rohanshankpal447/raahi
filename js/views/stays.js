@@ -91,7 +91,7 @@ export async function render(el, r) {
     if (view === 'map' && window.L) {
       $('#out').innerHTML = '<div id="map" role="region" aria-label="Map of stays"></div>';
       map = L.map('map').setView([place.lat, place.lng], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
       list.forEach(s => L.circleMarker([s.lat, s.lng], { radius: 7, color: '#2340a8', weight: 1.5, fillColor: s.band === want ? '#ff6a13' : '#2340a8', fillOpacity: .85 }).addTo(map)
         .bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.type)} · ${esc(s.band)}${s.rating ? ` · ${esc(s.rating)}` : ''}<br>${chosen.slice(0, 3).map(x => `<a href="${esc(x.url(h(s.name)))}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(' · ')}`));
       if (list.length > 1) map.fitBounds(list.map(s => [s.lat, s.lng]), { padding: [24, 24], maxZoom: 15 });

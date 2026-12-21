@@ -3,20 +3,25 @@
 // cost) with mode, time and rough cost, a Play button that walks the day, and edits on the map:
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays } from '../ui.js';
+import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
-import { tripWeather } from '../weather.js';
-import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder } from '../custom.js';
+import { tripWeather, dayAir } from '../weather.js';
+import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder, dayCheck } from '../custom.js';
 import { locate } from '../live/findstops.js';
 import { findFood, filterFood } from '../live/food.js';
-import { mapsSearch } from '../connectors.js';
+import { mapsSearch, hopLinks } from '../connectors.js';
 import { tripIcs } from '../ics.js';
 import { tripBudget } from '../budget.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
+import { essentials as osmEssentials } from '../live/osm.js';
+import { ESS, EMERGENCY, nearestEssentials } from '../essentials.js';
+import { missedSights } from '../missed.js';
+import { DIETS, vegFor } from './eat.js';
+import { nearby as wikiNearby } from '../live/wiki.js';
 
-let map = null, layer = null, foodLayer = null, timer = null, foodRows = [];
+let map = null, layer = null, foodLayer = null, essLayer = null, missLayer = null, missRows = [], timer = null, foodRows = [];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DAYCOL = ['#2340a8', '#ff6a13', '#0c7a4a', '#8a3ffc', '#b3261e', '#0b7285', '#a0522d'];
 // Legs coloured by what the ride costs; width grows with minutes on the road.
@@ -70,7 +75,7 @@ function planModel(trip, pack) {
 function customModel(trip) {
   const c = trip.custom, india = c.india !== false;
   return {
-    custom: true, back: '#/', backLabel: 'Your trips', india,
+    custom: true, back: '#/', backLabel: 'Your trips', india, trip,
     rebuild: () => customModel(trip),
     town: di => c.days[di]?.town || '',
     days: c.days.map((d, i) => {
@@ -91,7 +96,10 @@ function customModel(trip) {
 }
 
 /* ---------- page ---------- */
+// The element the map view is drawn in right now; edits replace it, so Undo must not keep an old one.
+let live = null;
 function draw(el, trip, M, r) {
+  live = el;
   const all = r.query.day === 'all';
   const di = all ? -1 : Math.min(M.days.length - 1, Math.max(0, +(r.query.day || 0)));
   const cur = all ? null : M.days[di];
@@ -113,9 +121,12 @@ function draw(el, trip, M, r) {
       <div class="row tmbar">
         ${cur ? `<button class="btn" id="play" type="button">Play ${esc(dayName(cur))}</button>
         <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
-        <button class="ghost sm" id="eatnear" type="button">Restaurants near these stops</button>
+        <span class="nearby" role="group" aria-label="Show near these stops"><span class="small mute">Near these stops:</span>
+          <button class="ghost sm" id="eatnear" type="button" aria-pressed="false">${CHIP.food}</button>
+          <button class="ghost sm" id="ess" type="button" aria-pressed="false">${CHIP.ess}</button>
+          ${M.custom ? `<button class="ghost sm" id="miss" type="button" aria-pressed="false">${CHIP.miss}</button>` : ''}</span>
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
-        <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${Math.round(t.min / 60 * 10) / 10} hours on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
+        <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute" id="holi" aria-live="polite"></span><span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${t.min < 90 ? `${Math.round(t.min)} minutes` : `${Math.round(t.min / 60 * 10) / 10} hours`} on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
         <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
         <details class="more"><summary class="ghost sm">Save or share</summary><div class="menu">
           <button id="ics" type="button">Add every stop to my calendar</button>
@@ -125,26 +136,36 @@ function draw(el, trip, M, r) {
         </div></details>
       </div>
       ${cur ? `<div class="legend small mute" aria-hidden="true"><span><i style="background:#1f9d55"></i>Free</span><span><i style="background:#2340a8"></i>Under Rs 200</span><span><i style="background:#ff6a13"></i>Under Rs 800</span><span><i style="background:#b3261e"></i>More</span><span><i class="thin"></i>Short ride</span><span><i class="thick"></i>Long ride</span></div>` : ''}
+      ${cur ? '<div id="dcheck" class="dcheck small" aria-live="polite"></div>' : ''}
       <div id="tmap" role="region" aria-label="Map of the trip"></div>
       <p class="small mute">${M.draggable && cur ? 'Drag a pin to correct its spot. Tap anywhere on the map to add a stop there. ' : ''}Pins are numbered in visiting order and arrows run in the direction of travel. Map data: OpenStreetMap.</p>
     </div>
     <aside class="card tmside" aria-label="Stops in order">
       ${!cur && M.india && M.custom ? budgetCard(trip, M) : ''}
       ${!cur && M.custom ? stayCard(trip, M) : ''}
-      ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
+      ${!cur && M.custom ? hopCard(M) : ''}
+      <div id="missout" aria-live="polite"></div>
+      <div id="essout" aria-live="polite"></div>
+      ${cur ? sideList(cur, M, trip) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
     </aside>
   </div></section>`;
 
   if (map) { map.remove(); map = null; }
-  foodLayer = null;
+  foodLayer = null; essLayer = null; missLayer = null;
   if (timer) { cancelAnimationFrame(timer); timer = null; }
   if (!window.L) { $('#tmap').innerHTML = '<p class="mute" style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return; }
   map = L.map('tmap', { zoomControl: true });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
   layer = L.layerGroup().addTo(map);
-  const save = msg => { S.saveTrip(trip); toast(msg); draw(fresh(el), trip, M.rebuild(), r); };
+  // Every edit can be undone once: the trip as it was drawn is kept until the next edit.
+  const before = JSON.stringify({ custom: trip.custom, skip: trip.skip, pins: trip.pins, eats: trip.eats });
+  const save = msg => {
+    S.saveTrip(trip);
+    toast(msg, { label: 'Undo', fn: () => { Object.assign(trip, { custom: undefined, skip: undefined, pins: undefined, eats: undefined }, JSON.parse(before)); if (!trip.custom) delete trip.custom; S.saveTrip(trip); if (live && live.isConnected && location.hash.includes(trip.id)) draw(fresh(live), trip, M.rebuild(), r); toast('Undone'); } });
+    draw(fresh(el), trip, M.rebuild(), r);
+  };
   if (M.custom) aiOn().then(on => { const b2 = document.getElementById('askbox'); if (b2 && on) b2.hidden = false; });
   const pts = [];
   (cur ? [cur] : M.days).forEach(day => {
@@ -157,7 +178,7 @@ function draw(el, trip, M, r) {
         icon: L.divIcon({ className: '', html: `<span class="pin k-${esc(s.eat ? 'eat' : s.kind)}${s.approx ? ' approx' : ''}" style="--c:${col}"><b>${esc(label)}</b></span>`, iconSize: [30, 30], iconAnchor: [15, 15] }),
         title: s.name, keyboard: true, draggable: !!(cur && M.draggable)
       });
-      m.bindPopup(popup(s, day, M), { maxWidth: 280 });
+      m.bindPopup(popup(s, day, M, trip), { maxWidth: 280 });
       if (cur && M.draggable) m.on('dragend', () => { M.drag(day.i, s, m.getLatLng()); save('Pin moved. Times and rides updated.'); });
       m.addTo(layer); s.marker = m;
     });
@@ -174,7 +195,7 @@ function draw(el, trip, M, r) {
   if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else if (pts.length) map.setView(pts[0], 14);
   else { const t = trip.custom?.days.find(d => d.lat != null); map.setView(t ? [t.lat, t.lng] : [22.5, 79], t ? 12 : 4); }
 
-  if (cur) dayWeather(cur, M);
+  if (cur) { drawCheck(cur, null); dayWeather(cur, M); } else tripHolidays(M);
   if (cur && M.add) map.on('click', e => {
     L.popup().setLatLng(e.latlng).setContent(`<form class="tmpop" id="addhere"><label class="f small">Add a stop here<input id="addname" maxlength="80" placeholder="Name of the place" required></label><div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="submit">Add to ${esc(dayName(cur))}</button></div></form>`).openOn(map);
     setTimeout(() => {
@@ -200,14 +221,19 @@ function draw(el, trip, M, r) {
       const lines = [`*${trip.title}*`];
       M.days.forEach(d => {
         lines.push('', `*${dayName(d)}*${d.title ? ` · ${d.title}` : ''}`);
-        d.stops.filter(x => x.kind !== 'stay').forEach((x, k) => lines.push(`${x.at != null ? toHM(x.at) : '•'} ${x.name}${x.lat != null ? ` https://maps.google.com/?q=${(+x.lat).toFixed(5)},${(+x.lng).toFixed(5)}` : ''}`));
+        d.stops.filter(x => x.kind !== 'stay').forEach((x, k) => { lines.push(`${x.at != null ? toHM(x.at) : '•'} ${x.name}${x.lat != null ? ` https://maps.google.com/?q=${(+x.lat).toFixed(5)},${(+x.lng).toFixed(5)}` : ''}`); const n = myNote(trip, x); if (n) lines.push(`   Note: ${n}`); });
       });
       lines.push('', 'Planned on Raahi');
       copy(lines.join('\n')); toast('Copied. Paste it into your group chat.'); return;
     }
-    if (t.id === 'ics') { download(`${trip.title.replace(/[^\w ]+/g, '')}.ics`, tripIcs(trip.title, M.days), 'text/calendar'); toast('Calendar file saved. Open it to add every stop to your calendar.'); return; }
+    if (t.id === 'ics') { download(`${trip.title.replace(/[^\w ]+/g, '')}.ics`, tripIcs(trip.title, withNotes(trip, M.days)), 'text/calendar'); toast('Calendar file saved. Open it to add every stop to your calendar.'); return; }
     if (t.id === 'csv') { download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, [csvRow(['Name', 'Latitude', 'Longitude', 'Day', 'Time', 'Description']), ...M.days.flatMap(d => d.stops.map(s => csvRow([s.name, s.lat, s.lng, `Day ${d.i + 1}`, s.at != null ? toHM(s.at) : '', s.note || ''])))].join('\n'), 'text/csv'); return; }
     if (t.id === 'eatnear') return showFood(cur, M, t);
+    if (t.id === 'ess') return showEssentials(cur, M, t);
+    if (t.id === 'miss') return showMissed(cur, M, t);
+    if (t.id === 'indoor') { const mb = document.getElementById('miss'); if (!mb) return; if (missLayer) { map.removeLayer(missLayer); missLayer = null; } return showMissed(cur, M, mb, { indoor: true }); }
+    const mz = t.closest('[data-missadd]');
+    if (mz) { const m2 = missRows[+mz.dataset.missadd]; if (m2) { M.add(cur.i, { name: m2.title, lat: m2.lat, lng: m2.lng, found: m2.title }); return save(`${m2.title} added to Day ${cur.i + 1}. Shortest route can fit it in.`); } }
     if (t.id === 'del' && confirm('Delete this itinerary?')) { S.deleteTrip(trip.id); location.hash = '#/'; return; }
     if (t.id === 'mask') return askClaude(trip, M, cur, t, save);
     const ma = t.closest('[data-madd]');
@@ -230,6 +256,10 @@ function draw(el, trip, M, r) {
     }
   });
   el.addEventListener('change', e => {
+    const nt = e.target.closest('textarea[data-mynote]');
+    if (nt) { const v = nt.value.trim().slice(0, 300); const all = { ...(trip.mynotes || {}) }; if (v) all[nt.dataset.mynote] = v; else delete all[nt.dataset.mynote]; trip.mynotes = all; S.saveTrip(trip); const sm = nt.closest('details')?.querySelector('summary'); if (sm) sm.textContent = v ? 'My note' : 'Add a note'; toast(v ? 'Note saved on this phone' : 'Note removed'); return; }
+    const bk = e.target.closest('input[data-book]');
+    if (bk) { trip.booked = { ...(trip.booked || {}), [bk.dataset.book]: bk.checked }; S.saveTrip(trip); const n = Object.values(trip.booked).filter(Boolean).length; toast(bk.checked ? `Marked booked. ${n} booking${n === 1 ? '' : 's'} done for this trip.` : 'Marked not booked'); return; }
     if (e.target.id === 'bud-n') { trip.travellers = Math.max(1, Math.min(20, +e.target.value || 1)); return save('Budget updated'); }
     const mv = e.target.closest('select[data-move]');
     if (mv && mv.value !== '') { const s = stopOf(mv.dataset.move); if (s) { M.move(cur.i, s, +mv.value); save(`${s.name} moved to Day ${+mv.value + 1}`); } return; }
@@ -256,6 +286,9 @@ async function askClaude(trip, M, cur, btn, save) {
 }
 
 // Where to sleep: for each run of days in one town, the middle of those days' stops and the stop nearest it.
+// A "Booked" tick next to each stay and town to town move, kept on the trip.
+const bookBox = (trip, key) => trip ? `<label class="booked"><input type="checkbox" data-book="${esc(key)}" ${trip.booked?.[key] ? 'checked' : ''}> Booked</label>` : '';
+
 function stayCard(trip, M) {
   const runs = [];
   M.days.forEach(d => {
@@ -271,22 +304,40 @@ function stayCard(trip, M) {
     const inD = r2.days[0].date, outD = r2.days[r2.days.length - 1].date;
     const out = outD ? addDays(outD, 1) : '';
     const p = `${`${near.name}${r2.town ? `, ${r2.town}` : ''}`.replace(/\|/g, ' ')}|${near.lat.toFixed(5)}|${near.lng.toFixed(5)}`;
-    return `<li><b>${esc(r2.town || `Day ${r2.days[0].i + 1}`)}</b>: stay near ${esc(near.name)}, about ${avg.toFixed(1)} km on average to that town's stops. <a href="#/stays?p=${encodeURIComponent(p)}${inD ? `&in=${inD}&out=${out}` : ''}&n=${trip.travellers || 2}">See stays there</a></li>`;
+    return `<li><b>${esc(r2.town || `Day ${r2.days[0].i + 1}`)}</b>: stay near ${esc(near.name)}, about ${avg.toFixed(1)} km on average to that town's stops. <a href="#/stays?p=${encodeURIComponent(p)}${inD ? `&in=${inD}&out=${out}` : ''}&n=${trip.travellers || 2}">See stays there</a> ${bookBox(trip, `stay:${r2.town || r2.days[0].i}`)}</li>`;
   });
   return rows.length ? `<div class="budget"><h3>Where to stay ${whyChip(['The middle of each town\'s stops, so rides each day stay short.', 'Opens Stays with your dates; compare prices on your booking sites.'])}</h3><ul class="small" style="padding-left:18px;margin:6px 0">${rows.join('')}</ul></div>` : '';
+}
+
+// Town to town moves in a pasted itinerary: the last stop of one day to the first of the next, over 25 km.
+function hops(M) {
+  const out = [];
+  M.days.slice(1).forEach((d, k) => { const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null); if (a && z && kmBetween(a, z) >= 25) { const leg = legInfo(a, z, { india: M.india }); out.push({ day: k + 2, from: prev.title || M.town(prev.i) || a.name, to: d.title || M.town(d.i) || z.name, km: +leg.km, min: leg.min }); } });
+  return out;
+}
+
+function hopCard(M) {
+  const list = hops(M);
+  if (!list.length) return '';
+  return `<div class="budget"><h3>Between towns</h3><ul class="small">${list.map(h => { const L2 = hopLinks(h.from, h.to, M.india); const hrs = (h.min || h.km / (M.india ? 50 : 70) * 60) / 60; return `<li><b>Day ${h.day}: ${esc(h.from)} to ${esc(h.to)}</b>, about ${Math.round(h.km)} km by road, ${hrs < 1 ? 'under an hour' : `${Math.round(hrs * 2) / 2} hours`} driving. <a href="${esc(L2.road)}" target="_blank" rel="noopener">Drive</a> · <a href="${esc(L2.trains)}" target="_blank" rel="noopener">Trains</a> · <a href="${esc(L2.bus)}" target="_blank" rel="noopener">${M.india ? 'Buses on redBus' : 'All options'}</a> ${bookBox(M.trip, `hop:${h.day}`)}</li>`; }).join('')}</ul><p class="small mute">Road distance is estimated from the map. Book trains early in peak season.</p></div>`;
 }
 
 function budgetCard(trip, M) {
   const band = profFor(trip).budget || 'mid';
   const transfers = [];
-  if (M.custom) M.days.slice(1).forEach((d, k) => { const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null); if (a && z && kmBetween(a, z) > 25) transfers.push({ from: prev.title || M.town(prev.i) || `Day ${k + 1}`, to: d.title || M.town(d.i) || `Day ${k + 2}`, km: kmBetween(a, z) * 1.25 }); });
+  if (M.custom) hops(M).forEach(h => transfers.push(h));
   else M.days.forEach(d => d.legs.forEach((l, k) => { if (l.short === 'Car' && l.km) transfers.push({ from: d.stops[k]?.name?.replace(/^Your stay in /, '') || 'town', to: d.stops[k + 1]?.name || 'town', km: l.km }); }));
   const b = tripBudget({ days: M.days, travellers: trip.travellers || 1, band, transfers });
   return `<div class="budget"><h3>Rough budget: ${inr(b.total)}</h3><p class="small mute">About ${inr(b.perPerson)} a person for ${trip.travellers || 1} traveller${(trip.travellers || 1) > 1 ? 's' : ''}, before flights and trains. <label class="small">Travellers <input id="bud-n" type="number" min="1" max="20" value="${esc(trip.travellers || 1)}" style="width:64px;min-height:32px"></label> ${whyChip(['Stays follow the stay style in your profile (simple, comfortable or special).', 'Rides add up every leg on this map. Tickets assume about Rs 150 a stop; forts and palaces can cost more.', 'A planning guide, not a quote. Check prices on the booking sites.'])}</p>
     <table class="small">${b.lines.map(([k, v, why]) => `<tr><th>${esc(k)}</th><td>${inr(v)}</td><td class="mute">${esc(why)}</td></tr>`).join('')}</table></div>`;
 }
 
-function sideList(cur, M) {
+// Your own note on a stop (booking number, who to ask for, what to order). Kept by place name, so it follows the stop to another day.
+const noteKey = s => String(s.name || '').trim().toLowerCase().slice(0, 80);
+const myNote = (trip, s) => (trip.mynotes && trip.mynotes[noteKey(s)]) || '';
+const withNotes = (trip, days) => days.map(d => ({ ...d, stops: d.stops.map(s => ({ ...s, mine: myNote(trip, s) })) }));
+
+function sideList(cur, M, trip) {
   const days = M.days;
   return `<h3>Day ${cur.i + 1}${cur.date ? ` · ${esc(fmtDay(cur.date))}` : ''}${cur.title ? ` · ${esc(cur.title)}` : ''}</h3>
   ${cur.missing ? `<p class="small" style="color:var(--bad)">${cur.missing} place${cur.missing > 1 ? 's' : ''} could not be found and ${cur.missing > 1 ? 'are' : 'is'} not on the map.</p>` : ''}
@@ -301,6 +352,7 @@ function sideList(cur, M) {
         : s.time != null ? `<span class="small mute">${esc(toHM(s.time))}${s.end && s.end !== s.time ? ` to ${esc(toHM(s.end))}` : ''}</span>` : ''}
       ${s.note ? `<span class="chip">${esc(s.note)}</span>` : ''}
       ${s.place?.blurb ? `<details><summary class="small">About</summary><p class="small">${esc(s.place.blurb)}</p>${s.place.tip ? `<p class="small mute">${esc(s.place.tip)}</p>` : ''}</details>` : ''}
+      ${s.kind === 'travel' ? '' : (() => { const n = myNote(trip, s); return `<details class="mynote"${n ? ' open' : ''}><summary class="small">${n ? 'My note' : 'Add a note'}</summary><label><span class="sr">Your note on ${esc(s.name)}</span><textarea data-mynote="${esc(noteKey(s))}" rows="2" maxlength="300" placeholder="Booking number, who to ask for, what to order">${esc(n)}</textarea></label></details>`; })()}
       <div class="row" style="gap:6px;margin-top:4px">${M.canShift ? `<button class="ghost sm" type="button" data-shift="-1" data-id="${id}" ${k === 0 ? 'disabled' : ''} aria-label="Move ${esc(s.name)} earlier">Up</button><button class="ghost sm" type="button" data-shift="1" data-id="${id}" ${k === cur.stops.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(s.name)} later">Down</button>` : ''}${moveSel}${(s.place && s.kind !== 'travel' && s.kind !== 'stay') || M.custom ? `<button class="ghost sm" type="button" data-rm="${id}">Remove</button>` : ''}</div>
     </li>`;
   }).join('')}</ol>
@@ -308,13 +360,15 @@ function sideList(cur, M) {
   ${M.custom ? '' : `<p class="small mute">Changes rebuild the day around what you keep. <a href="${esc(M.back)}">Back to the full plan</a></p>`}`;
 }
 
-function popup(s, day, M) {
+function popup(s, day, M, trip) {
   const p = s.place;
+  const mine = trip ? myNote(trip, s) : '';
   const id = esc(String(s.id));
   return `<div class="tmpop"><b>${esc(s.name)}</b>${s.time != null ? `<br><span class="small">Day ${day.i + 1}, ${esc(toHM(s.time))}${s.est ? ' (estimated)' : ''}</span>` : ''}
     ${p?.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
     ${p?.blurb ? `<p class="small">${esc(p.blurb.slice(0, 220))}${p.blurb.length > 220 ? '…' : ''}</p>` : ''}
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}
+    ${mine ? `<p class="small"><b>My note:</b> ${esc(mine)}</p>` : ''}
     <p class="small"><a href="${esc(p?.gUrl || s.url || mapsSearch(p?.q || s.name))}" target="_blank" rel="noopener">Open in Google Maps</a></p>
     ${(p && s.kind !== 'travel' && s.kind !== 'stay') || M.custom ? `<button class="ghost sm" type="button" data-rm="${id}">Remove</button>` : ''}</div>`;
 }
@@ -375,26 +429,107 @@ function play(cur) {
 }
 
 async function showFood(cur, M, btn) {
-  if (foodLayer) { map.removeLayer(foodLayer); foodLayer = null; btn.textContent = 'Restaurants near these stops'; return; }
+  if (foodLayer) { map.removeLayer(foodLayer); foodLayer = null; chip(btn, 'food', false); return; }
   const stops = cur.stops.filter(s => s.kind !== 'travel');
   if (!stops.length) return;
   const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
-  btn.disabled = true; btn.textContent = 'Finding restaurants';
+  // Ask the diet once, before the first search, so the pins suit the traveller.
+  const box = document.getElementById('essout');
+  if (!S.active().dietSet && (S.active().diet || 'any') === 'any') {
+    if (box) box.innerHTML = `<div class="essbox"><h3>What do you eat?</h3><p class="small mute">Raahi shows places that suit it, and remembers it for every trip.</p><div class="row" style="gap:6px">${DIETS.map(([v, l]) => `<button class="ghost sm" type="button" data-diet="${v}">${esc(l)}</button>`).join('')}</div></div>`;
+    box?.querySelectorAll('[data-diet]').forEach(b => b.addEventListener('click', () => { const p = S.active(); p.diet = b.dataset.diet; p.dietSet = true; S.upsertProfile(p); box.innerHTML = ''; showFood(cur, M, btn); }));
+    box?.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'nearest' });
+    return;
+  }
+  btn.disabled = true; btn.textContent = 'Finding';
   const diet = S.active().diet || 'any';
-  const veg = /veg|jain/i.test(diet) && !/non/i.test(diet);
+  const vf = vegFor(diet), veg = vf === 'only';
   try {
     const town = M.town(cur.i);
     const { rows } = await findFood(c, town, 3);
-    foodRows = filterFood(rows, { km: 1.5, veg: veg ? 'only' : '' }, stops).slice(0, 60);
+    foodRows = filterFood(rows, { km: 1.5, veg: vf, sort: 'best', diet }, stops).slice(0, 60);
+    // Few places are tagged pure veg on the map; when that leaves too few, show the rest too, marked unchecked.
+    let widened = 0;
+    if (vf && foodRows.length < 6) { const more = filterFood(rows, { km: 1.5, sort: 'best', diet }, stops).filter(x => x.veg !== 'no' && !foodRows.some(y => y.id === x.id)).slice(0, 30).map(x => ({ ...x, unsure: true })); widened = more.length; foodRows = [...foodRows, ...more]; }
     foodLayer = L.layerGroup().addTo(map);
     foodRows.forEach(f => L.marker([f.lat, f.lng], { icon: L.divIcon({ className: '', html: `<span class="pin cand${f.veg === 'only' ? ' veg' : ''}"></span>`, iconSize: [16, 16], iconAnchor: [8, 8] }), title: f.name })
-      .bindPopup(`<div class="tmpop"><b>${esc(f.name)}</b><br><span class="small">${esc([f.kind, ...f.cuisine].join(', '))}${f.veg === 'only' ? ' · Pure veg' : f.veg === 'yes' ? ' · Veg options' : ''}${f.rating ? ` · ${f.rating} on Google` : ''}</span><br><span class="small mute">${f.km.toFixed(1)} km from ${esc(f.near)}</span>
+      .bindPopup(`<div class="tmpop"><b>${esc(f.name)}</b><br><span class="small">${esc([f.kind, ...f.cuisine].join(', '))}${f.veg === 'only' ? ' · Pure veg' : f.veg === 'yes' ? ' · Veg options' : f.unsure ? ' · Veg food not confirmed on the map, ask before you order' : ''}${f.rating ? ` · ${f.rating} on Google` : ''}</span><br><span class="small mute">${f.km.toFixed(1)} km from ${esc(f.near)}</span>
         <div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="lunch">Lunch here</button><button class="ghost sm" type="button" data-addeat="${esc(f.id)}" data-meal="dinner">Dinner here</button></div>
         <p class="small"><a href="${esc(f.url || mapsSearch(`${f.name} ${town}`))}" target="_blank" rel="noopener">Google Maps</a></p></div>`, { maxWidth: 260 }).addTo(foodLayer));
-    toast(foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
-    btn.textContent = 'Hide restaurants';
-  } catch (e) { toast(e.message || 'Restaurant search is busy'); btn.textContent = 'Restaurants near these stops'; }
+    toast(widened && foodRows.length === widened ? `No place within 1.5 km is tagged ${veg ? 'pure veg' : 'veg friendly'} on the map. These ${widened} (gold) may serve veg food; ask before you order.` : widened ? `${foodRows.length - widened} tagged ${veg ? 'pure veg' : 'veg friendly'} (green) and ${widened} more where veg food is not confirmed (gold), within 1.5 km.` : foodRows.length ? `${foodRows.length} ${veg ? 'vegetarian ' : vf ? 'veg friendly ' : ''}places within 1.5 km. Tap one to make it lunch or dinner.` : 'No mapped restaurants within 1.5 km of these stops');
+    chip(btn, 'food', true);
+  } catch (e) { toast(e.message || 'Restaurant search is busy'); chip(btn, 'food', false); }
   btn.disabled = false;
+}
+
+// The three "near these stops" layers are toggles: the label stays, the pressed state shows it is on.
+const CHIP = { food: 'Food', ess: 'ATM and medical', miss: 'Sights to add' };
+function chip(btn, k, on) { btn.textContent = CHIP[k]; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); btn.classList.toggle('on', on); }
+
+async function showMissed(cur, M, btn, { indoor = false } = {}) {
+  const box = document.getElementById('missout');
+  if (missLayer) { map.removeLayer(missLayer); missLayer = null; chip(btn, 'miss', false); if (box) box.innerHTML = ''; return; }
+  const stops = cur.stops.filter(s => s.kind !== 'travel' && s.lat != null);
+  if (!stops.length) return;
+  const c = { lat: stops.reduce((s, x) => s + x.lat, 0) / stops.length, lng: stops.reduce((s, x) => s + x.lng, 0) / stops.length };
+  const spread = Math.max(...stops.map(s => kmBetween(s, c)));
+  btn.disabled = true; btn.textContent = 'Finding';
+  try {
+    const rows = await wikiNearby(c.lat, c.lng, Math.min(10, spread + 3) * 1000, 120);
+    missRows = missedSights(rows, stops, { indoor, maxKm: indoor ? 8 : 6 });
+    missLayer = L.layerGroup().addTo(map);
+    missRows.forEach((m2, k) => L.marker([m2.lat, m2.lng], { icon: L.divIcon({ className: '', html: '<span class="pin miss">★</span>', iconSize: [22, 22], iconAnchor: [11, 11] }), title: m2.title })
+      .bindPopup(`<div class="tmpop">${m2.photo ? `<img src="${esc(m2.photo)}" alt="" style="width:100%;max-height:120px;object-fit:cover;border-radius:8px">` : ''}<b>${esc(m2.title)}</b><br><span class="small">${esc(m2.desc || '')}</span><br><span class="small mute">${m2.km.toFixed(1)} km from ${esc(m2.near)}</span>
+        <div class="row" style="gap:6px;margin-top:6px"><button class="ghost sm" type="button" data-missadd="${k}">Add to Day ${cur.i + 1}</button> <a class="small" href="${esc(m2.url)}" target="_blank" rel="noopener">Read more</a></div></div>`, { maxWidth: 260 }).addTo(missLayer));
+    if (box) box.innerHTML = missRows.length ? `<div class="essbox"><h3>${indoor ? 'Indoor sights' : 'Sights you might miss'} near Day ${cur.i + 1}</h3><ul class="small">${missRows.map((m2, k) => `<li><b>${esc(m2.title)}</b>${m2.desc ? `, ${esc(m2.desc)}` : ''}. ${m2.km.toFixed(1)} km from ${esc(m2.near)}. <button class="linkish small" type="button" data-missadd="${k}">Add</button></li>`).join('')}</ul><p class="small mute">From Wikipedia articles near your stops. Better known places come first.</p></div>` : '<p class="small mute">Nothing well known nearby that your plan leaves out.</p>';
+    toast(missRows.length ? `${missRows.length} ${indoor ? 'indoor ' : ''}sights near your stops that the plan leaves out` : indoor ? 'No well known indoor sights near these stops' : 'Your plan already covers the well known sights here');
+    chip(btn, 'miss', true);
+  } catch (e) { toast('Wikipedia did not answer. Try again in a minute.'); chip(btn, 'miss', false); }
+  btn.disabled = false;
+}
+
+async function showEssentials(cur, M, btn) {
+  const box = document.getElementById('essout');
+  if (essLayer) { map.removeLayer(essLayer); essLayer = null; chip(btn, 'ess', false); if (box) box.innerHTML = ''; return; }
+  const stops = cur.stops.filter(s => s.kind !== 'travel' && s.lat != null);
+  if (!stops.length) return;
+  btn.disabled = true; btn.textContent = 'Finding';
+  try {
+    const els = await osmEssentials(stops, 2000);
+    const near = nearestEssentials(els, stops);
+    essLayer = L.layerGroup().addTo(map);
+    const dir = r => `https://www.google.com/maps/dir/?api=1&destination=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`;
+    const rows = [];
+    for (const kind of ESS) {
+      const list = near[kind.k] || [];
+      list.forEach(r => L.marker([r.lat, r.lng], { icon: L.divIcon({ className: '', html: `<span class="pin ess" style="--ec:${kind.col}">${kind.short}</span>`, iconSize: [26, 20], iconAnchor: [13, 10] }), title: r.name })
+        .bindPopup(`<div class="tmpop"><b>${esc(r.name)}</b><br><span class="small">${esc(kind.label)}${r.open24 ? ' · open 24 hours' : ''}${r.emergency ? ' · emergency' : ''}</span><br><span class="small mute">${r.km.toFixed(1)} km from ${esc(r.near)}</span><p class="small"><a href="${esc(dir(r))}" target="_blank" rel="noopener">Directions</a></p></div>`, { maxWidth: 240 }).addTo(essLayer));
+      if (list[0]) rows.push(`<li><b>${esc(kind.label)}:</b> <a href="${esc(dir(list[0]))}" target="_blank" rel="noopener">${esc(list[0].name)}</a>, ${list[0].km < 0.1 ? 'right at' : `${list[0].km.toFixed(1)} km from`} ${esc(list[0].near)}${list[0].open24 ? ', 24 hours' : ''}</li>`);
+    }
+    if (box) box.innerHTML = `<div class="essbox"><h3>Essentials near Day ${cur.i + 1}</h3>${rows.length ? `<ul class="small">${rows.join('')}</ul>` : '<p class="small mute">None mapped within 3 km of these stops.</p>'}${M.india ? `<p class="small">${EMERGENCY.india.map(([n, x]) => `${esc(n)} <a href="tel:${x}">${x}</a>`).join(' · ')}</p>` : '<p class="small">Emergency: <a href="tel:112">112</a> works across the EU and on most mobile phones.</p>'}<p class="small mute">From OpenStreetMap. Hours are not always mapped, so call ahead at night.</p></div>`;
+    toast(rows.length ? 'Nearest ATM, pharmacy, hospital and more are on the map.' : 'Nothing mapped nearby');
+    chip(btn, 'ess', true);
+  } catch (e) { toast(e.message || 'Map search is busy'); chip(btn, 'ess', false); }
+  btn.disabled = false;
+}
+
+function drawCheck(cur, sunset, wx = null) {
+  const box = document.getElementById('dcheck'); if (!box) return;
+  const items = dayCheck(cur.stops, cur.legs, { sunset, wx });
+  const plan = items.some(x => x.indoor) && document.getElementById('miss') ? ' <button class="ghost sm" id="indoor" type="button">Show indoor sights nearby</button>' : '';
+  box.innerHTML = items.length ? `<b>Day check</b><ul>${items.map(x => `<li class="dc-${x.level}">${esc(x.text)}</li>`).join('')}</ul>${plan}` : '';
+}
+
+// Public holidays that fall on the trip: expect crowds, closed offices and higher prices.
+async function tripHolidays(M) {
+  const dates = M.days.map(d => d.date).filter(Boolean);
+  if (!dates.length || !M.india) return;
+  try {
+    const data = await loadJSON('data/holidays-2027.json');
+    const hits = data.list.filter(h => dates.includes(h.date));
+    const box = document.getElementById('holi');
+    if (box && hits.length) box.innerHTML = `<b>Holiday on your trip:</b> ${hits.map(h => `${esc(h.name)} (Day ${dates.indexOf(h.date) + 1})`).join(', ')}. Expect crowds at big sights and book rides and tables early. `;
+  } catch { /* optional */ }
 }
 
 // The day's weather where its first stop is: forecast within 16 days, else the same date last year.
@@ -404,6 +539,8 @@ async function dayWeather(cur, M) {
     const p = cur.stops.find(s => s.kind !== 'stay') || cur.stops[0];
     const w = await tripWeather([{ date: cur.date, town: M.town(cur.i) || 'here', lat: p.lat, lng: p.lng }]);
     const x = w.rows[0]; if (!x || !document.getElementById('wxday')) return;
+    drawCheck(cur, x.sunset ? toMin(x.sunset) : null, { max: x.max, min: x.min, rainPct: w.mode === 'forecast' ? x.rain : null });
     box.innerHTML = `${Math.round(x.min)}° to ${Math.round(x.max)}°${x.rain != null ? w.mode === 'forecast' ? `, rain ${Math.round(x.rain)}%` : `, ${x.rain.toFixed(0)} mm rain` : ''}${x.sunrise ? `, sunrise ${esc(x.sunrise)}, sunset ${esc(x.sunset)}` : ''} ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for this day.' : 'More than 16 days away, so this is the same date last year from the Open-Meteo archive, not a forecast.'])}`;
+    dayAir(p.lat, p.lng, cur.date).then(a => { const b2 = document.getElementById('wxday'); if (a && b2) b2.insertAdjacentHTML('beforeend', ` <span class="aqi aqi-${a.level}">AQI ${a.aqi}, ${esc(a.text)}</span>`); }).catch(() => {});
   } catch { /* weather is a nice extra; the map works without it */ }
 }

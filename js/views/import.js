@@ -2,7 +2,7 @@
 // and opens the trip map where every stop can be dragged, moved, reordered or removed.
 import * as S from '../store.js';
 import { esc, $, toast, whyChip, today } from '../ui.js';
-import { parseItinerary, newCustomTrip } from '../custom.js';
+import { parseItinerary, newCustomTrip, icsToText } from '../custom.js';
 import { findStops } from '../live/findstops.js';
 import { aiOn, claude } from '../live/ai.js';
 import { go } from '../app.js';
@@ -23,6 +23,7 @@ export async function render(el) {
     <form class="card grid" id="imp">
       <label class="f">Your itinerary ${whyChip(['Start a day with "Day 1" or leave a blank line between days.', 'Write the town after the day ("Day 2 Udaipur:"), then places separated by commas.', 'Times like 9am or 19:30 are kept; the rest are worked out from visit and travel times.', ai ? 'Claude reads messy or mixed-language text when the simple reader misses things.' : 'Plain keywords work best: place names, meals and times.'])}
         <textarea id="imp-t" rows="10" placeholder="${esc(SAMPLE)}"></textarea></label>
+      <label class="small">Or open a file: a note (.txt) or a calendar (.ics) <input id="imp-f" type="file" accept=".txt,.md,.ics,text/plain,text/calendar" style="min-height:auto"></label>
       <div class="grid g3">
         <label class="f">First day<input id="imp-d" type="date" value="${esc(today())}"></label>
         <label class="f">Trip name (optional)<input id="imp-n" placeholder="Rajasthan with family"></label>
@@ -40,6 +41,16 @@ export async function render(el) {
   </div></section>`;
 
   $('#imp-s').addEventListener('click', () => { $('#imp-t').value = SAMPLE; });
+  $('#imp-f').addEventListener('change', async e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    if (f.size > 400000) { toast('That file is too big. Paste the itinerary part instead.'); return; }
+    const raw = await f.text();
+    const text = /BEGIN:VCALENDAR/i.test(raw) ? icsToText(raw) : raw;
+    if (!text.trim()) { toast('No events with dates found in that file'); return; }
+    $('#imp-t').value = text.slice(0, 8000);
+    const first = text.match(/^(\d{4}-\d{2}-\d{2})/m); if (first) $('#imp-d').value = first[1];
+    toast(/BEGIN:VCALENDAR/i.test(raw) ? 'Calendar read: one line per day. Check it, then put it on the map.' : 'File read. Check it, then put it on the map.');
+  });
   $('#imp').addEventListener('submit', async e => {
     e.preventDefault();
     const text = $('#imp-t').value.trim(), start = $('#imp-d').value || today();

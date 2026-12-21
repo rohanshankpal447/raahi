@@ -14,6 +14,13 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Trip map**: numbered pins in visiting order, animated arrows sized by ride time and coloured by cost, Uber, Ola and Google directions for each leg, weather with sunrise and sunset, a Play button, and edits right on the map.
 - **Map my own itinerary**: paste any plan (notes, an agent's mail, a chat) and get the same map; Shortest route reorders a day without moving timed stops or meals; Ask Claude suggests stops to add or drop.
 - **Eat**: diet first (vegetarian, Jain, vegan, eggs fine) and allergies, restaurants near each day's stops or Near me now, filters, and Claude's picks; one tap makes a place lunch or dinner.
+- **Day check**: on each day of the map, flags a fixed time you cannot make, a very long day, many hours in rides, sights after sunset, forts at midday and a missing lunch, and points out golden hour. On a rainy or very hot day it offers indoor sights nearby.
+- **Notes on stops**: add your own note to any stop (booking number, who to ask for, what to order). It shows on the pin, in the WhatsApp copy, in the calendar file and on print, and stays on your phone.
+- **Undo**: every edit on the map shows an Undo button for a few seconds.
+- **Essentials near each day**: nearest ATM, pharmacy, hospital, fuel, toilets and police from OpenStreetMap, with India's emergency numbers.
+- **Between towns**: for a pasted trip, each town to town move with road distance and time, plus drive, train and redBus links.
+- **Offline maps you have opened**: the app, the map library and every map tile you have looked at stay on the phone, so a day's map still works in a fort with no signal.
+- **Air quality**: the day's worst daytime AQI beside the weather, about 5 days ahead (Open-Meteo, no key).
 - **Packing list**: built from each day's weather and the places on the plan, ticked off as you pack; Claude can tailor it.
 - **Take it with you**: add every stop to your calendar (.ics), copy the plan for WhatsApp, or send it to Google My Maps.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
@@ -104,6 +111,7 @@ netlify/lib/            Claude task rules and spend guards (tested offline)
 js/tripgeo.js           Trip map legs (mode, time, cost) and restaurant meals in the plan
 js/custom.js            Reads a pasted itinerary into days and stops
 js/pack.js              Packing list from weather and places
+js/essentials.js        ATMs, pharmacies, hospitals near stops
 js/ics.js               Calendar file for a trip
 data/holidays-2027.json Gazetted holidays
 tests/                  Unit and live-data tests with mocked APIs
