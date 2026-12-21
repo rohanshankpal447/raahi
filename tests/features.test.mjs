@@ -203,3 +203,14 @@ test('trip budget adds stays, food, rides and tickets', async () => {
   assert.equal(r.nights, 1); assert.equal(r.rooms, 2);
   assert.equal(r.total, 2 * 4500 + 2 * 3 * 1200 + 150 + 2 * 3 * 150);
 });
+
+test('Best for you puts a pure veg place first for a vegetarian, and a closed one last', () => {
+  const rows = [
+    { id: 'a', name: 'Meat house', lat: 26.92, lng: 75.82, cuisine: ['indian'], veg: 'no', kind: 'Restaurant', hours: null },
+    { id: 'b', name: 'Shudh thali', lat: 26.921, lng: 75.821, cuisine: ['thali'], veg: 'only', kind: 'Restaurant', hours: null },
+    { id: 'c', name: 'Cafe', lat: 26.9201, lng: 75.8201, cuisine: [], veg: '', kind: 'Cafe', hours: null }
+  ];
+  const out = F.filterFood(rows, { sort: 'best', diet: 'vegetarian', km: 5 }, [{ lat: 26.92, lng: 75.82, name: 'Stop' }]);
+  assert.equal(out[0].id, 'b');
+  assert.ok(F.foodScore({ veg: 'only', km: 0.2, open: false }, 'vegetarian') < F.foodScore({ veg: 'only', km: 0.2, open: true }, 'vegetarian'));
+});

@@ -99,6 +99,23 @@ export function openNow(r, lng, lat, now = new Date()) {
 }
 
 // Filters and order for the list. f = { cuisine, veg, price, open, rating, km, sort }; stops = the day's stops.
+// How well a place suits this traveller now: diet first, then rating, closeness, open or not, and a local kitchen.
+const LOCAL = /indian|regional|rajasthani|gujarati|punjabi|bengali|kerala|maharashtrian|thali|south_indian|north_indian|chaat|sweets/i;
+export function foodScore(r, diet = 'any') {
+  let s = 0;
+  if (['vegetarian', 'jain', 'vegan'].includes(diet)) s += r.veg === 'only' ? 3 : r.veg === 'yes' ? 0.5 : 0;
+  else if (diet === 'eggetarian') s += r.veg === 'only' || r.veg === 'yes' ? 1.5 : 0;
+  if (diet === 'jain' && r.jain) s += 1.5;
+  if (diet === 'vegan' && r.vegan) s += 1.5;
+  if (r.rating != null) s += (r.rating - 3.8) * 2.5 + Math.min(1, Math.log10((r.reviews || 0) + 1) / 3);
+  s -= (r.km || 0) * 0.8;
+  if (r.open === true) s += 0.5; else if (r.open === false) s -= 2;
+  if (r.cuisine?.some(c => LOCAL.test(c))) s += 0.6;
+  s += r.kind === 'Restaurant' ? 0.3 : r.kind === 'Fast food' ? -0.5 : 0;
+  if (r.hoursText || r.web) s += 0.2;
+  return Math.round(s * 100) / 100;
+}
+
 export function filterFood(rows, f, stops, now = new Date()) {
   const withDist = rows.map(r => {
     const n = stops.length ? stops.reduce((b, s) => { const k = kmBetween(r, s); return k < b.km ? { km: k, name: s.name } : b; }, { km: Infinity, name: '' }) : { km: 0, name: '' };
@@ -111,5 +128,5 @@ export function filterFood(rows, f, stops, now = new Date()) {
     (!f.open || r.open === true) &&
     (!f.rating || (r.rating != null && r.rating >= f.rating)) &&
     (!f.km || r.km <= f.km)
-  ).sort(f.sort === 'rating' ? (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.km - b.km : (a, b) => a.km - b.km);
+  ).sort(f.sort === 'rating' ? (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.km - b.km : f.sort === 'best' ? (a, b) => foodScore(b, f.diet) - foodScore(a, f.diet) || a.km - b.km : (a, b) => a.km - b.km);
 }
