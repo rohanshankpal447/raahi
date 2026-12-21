@@ -84,6 +84,15 @@ export function status(p) {
 
 export const mapsSearch = query => `https://www.google.com/maps/search/?api=1&query=${q(query)}`;
 export const mapsEmbed = (query, zoom = 13) => `https://maps.google.com/maps?q=${q(query)}&z=${zoom}&output=embed`;
+// Ways to get from one town to the next: train timetables, buses on redBus and the drive.
+export function hopLinks(from, to, india = true) {
+  return {
+    road: mapsRoute(from, to),
+    trains: `https://www.google.com/search?q=${q(`trains from ${from} to ${to}`)}`,
+    bus: india ? `https://www.redbus.in/bus-tickets/${slug(from)}-to-${slug(to)}` : `https://www.rome2rio.com/map/${encodeURIComponent(from)}/${encodeURIComponent(to)}`
+  };
+}
+
 export function mapsRoute(origin, dest, waypoints = []) {
   let u = `https://www.google.com/maps/dir/?api=1&origin=${q(origin)}&destination=${q(dest)}&travelmode=driving`;
   if (waypoints.length) u += `&waypoints=${waypoints.map(q).join('%7C')}`;

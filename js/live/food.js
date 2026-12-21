@@ -29,7 +29,9 @@ async function nominatimFood(lat, lng, radius) {
   const box = [lng - d, lat + d, lng + d, lat - d].join(',');
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=restaurant&viewbox=${box}&bounded=1&limit=40&extratags=1`;
   const j = await getJSON(url, { max: 1, tries: 1 }).catch(() => relayJSON(url));
-  return j.map(r => fromOsm({ osm: `${r.osm_type}/${r.osm_id}`, lat: +r.lat, lng: +r.lon, tags: { name: r.name || r.display_name.split(',')[0], amenity: r.type, ...(r.extratags || {}) } }));
+  // Only real food places with their own name: the text search also returns roads and areas named after one.
+  return j.filter(r => r.name && (!r.category || r.category === 'amenity') && /^(restaurant|cafe|fast_food|food_court|ice_cream)$/.test(r.type || ''))
+    .map(r => fromOsm({ osm: `${r.osm_type}/${r.osm_id}`, lat: +r.lat, lng: +r.lon, tags: { name: r.name, amenity: r.type, ...(r.extratags || {}) } }));
 }
 
 // Photon's map search for food places near a point: names and kinds only, used when Overpass is busy.

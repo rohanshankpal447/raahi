@@ -11,7 +11,7 @@ import { tripWeather } from '../weather.js';
 import { fillTimes, removeStop, moveStop, shiftStop, addStop, bestOrder, dayCheck } from '../custom.js';
 import { locate } from '../live/findstops.js';
 import { findFood, filterFood } from '../live/food.js';
-import { mapsSearch } from '../connectors.js';
+import { mapsSearch, hopLinks } from '../connectors.js';
 import { tripIcs } from '../ics.js';
 import { tripBudget } from '../budget.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
@@ -135,6 +135,7 @@ function draw(el, trip, M, r) {
     <aside class="card tmside" aria-label="Stops in order">
       ${!cur && M.india && M.custom ? budgetCard(trip, M) : ''}
       ${!cur && M.custom ? stayCard(trip, M) : ''}
+      ${!cur && M.custom ? hopCard(M) : ''}
       <div id="essout" aria-live="polite"></div>
       ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
@@ -282,10 +283,23 @@ function stayCard(trip, M) {
   return rows.length ? `<div class="budget"><h3>Where to stay ${whyChip(['The middle of each town\'s stops, so rides each day stay short.', 'Opens Stays with your dates; compare prices on your booking sites.'])}</h3><ul class="small" style="padding-left:18px;margin:6px 0">${rows.join('')}</ul></div>` : '';
 }
 
+// Town to town moves in a pasted itinerary: the last stop of one day to the first of the next, over 25 km.
+function hops(M) {
+  const out = [];
+  M.days.slice(1).forEach((d, k) => { const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null); if (a && z && kmBetween(a, z) > 25) out.push({ day: k + 2, from: prev.title || M.town(prev.i) || a.name, to: d.title || M.town(d.i) || z.name, km: kmBetween(a, z) * 1.25 }); });
+  return out;
+}
+
+function hopCard(M) {
+  const list = hops(M);
+  if (!list.length) return '';
+  return `<div class="budget"><h3>Between towns</h3><ul class="small">${list.map(h => { const L2 = hopLinks(h.from, h.to, M.india); const hrs = h.km / (M.india ? 50 : 70); return `<li><b>Day ${h.day}: ${esc(h.from)} to ${esc(h.to)}</b>, about ${Math.round(h.km / 10) * 10} km by road, ${hrs < 1 ? 'under an hour' : `${Math.round(hrs * 2) / 2} hours`} driving. <a href="${esc(L2.road)}" target="_blank" rel="noopener">Drive</a> · <a href="${esc(L2.trains)}" target="_blank" rel="noopener">Trains</a> · <a href="${esc(L2.bus)}" target="_blank" rel="noopener">${M.india ? 'Buses on redBus' : 'All options'}</a></li>`; }).join('')}</ul><p class="small mute">Road distance is estimated from the map. Book trains early in peak season.</p></div>`;
+}
+
 function budgetCard(trip, M) {
   const band = profFor(trip).budget || 'mid';
   const transfers = [];
-  if (M.custom) M.days.slice(1).forEach((d, k) => { const prev = M.days[k], a = [...prev.stops].reverse().find(x => x.lat != null), z = d.stops.find(x => x.lat != null); if (a && z && kmBetween(a, z) > 25) transfers.push({ from: prev.title || M.town(prev.i) || `Day ${k + 1}`, to: d.title || M.town(d.i) || `Day ${k + 2}`, km: kmBetween(a, z) * 1.25 }); });
+  if (M.custom) hops(M).forEach(h => transfers.push(h));
   else M.days.forEach(d => d.legs.forEach((l, k) => { if (l.short === 'Car' && l.km) transfers.push({ from: d.stops[k]?.name?.replace(/^Your stay in /, '') || 'town', to: d.stops[k + 1]?.name || 'town', km: l.km }); }));
   const b = tripBudget({ days: M.days, travellers: trip.travellers || 1, band, transfers });
   return `<div class="budget"><h3>Rough budget: ${inr(b.total)}</h3><p class="small mute">About ${inr(b.perPerson)} a person for ${trip.travellers || 1} traveller${(trip.travellers || 1) > 1 ? 's' : ''}, before flights and trains. <label class="small">Travellers <input id="bud-n" type="number" min="1" max="20" value="${esc(trip.travellers || 1)}" style="width:64px;min-height:32px"></label> ${whyChip(['Stays follow the stay style in your profile (simple, comfortable or special).', 'Rides add up every leg on this map. Tickets assume about Rs 150 a stop; forts and palaces can cost more.', 'A planning guide, not a quote. Check prices on the booking sites.'])}</p>

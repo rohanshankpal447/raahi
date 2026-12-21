@@ -146,6 +146,10 @@ export function dayCheck(stops, legs = [], { sunset = null } = {}) {
     const golden = real.find(s => OUTDOOR.test(s.name) && s.at <= sunset - 30 && s.at + dur(s) >= sunset - 45);
     if (golden) out.push({ level: 'good', text: `${golden.name} catches the golden hour before sunset at ${hm(sunset)}.` });
   }
+  const midday = real.find(s => s.kind !== 'meal' && /\b(fort|qila|garh)\b/i.test(s.name) && s.at >= 11 * 60 && s.at < 15 * 60);
+  if (midday) out.push({ level: 'info', text: `${midday.name} at ${hm(midday.at)} meets the midday crowds and heat. Forts are calmer before 10 or after 3.` });
+  const early = real.find(s => /\b(bazaar|bazar|market|haat)\b/i.test(s.name) && s.at < 10 * 60 + 30);
+  if (early) out.push({ level: 'info', text: `Most shops at ${early.name} open around 11, so ${hm(early.at)} may be quiet.` });
   const meals = stops.filter(s => s.kind === 'meal' || /lunch/i.test(`${s.name} ${s.note || ''}`));
   if (first <= 12 * 60 && last.at >= 15 * 60 && !meals.some(m => m.at != null && m.at >= 11 * 60 + 30 && m.at <= 15 * 60 + 30))
     out.push({ level: 'info', text: 'No lunch stop between 12 and 3. Restaurants near these stops can add one.' });

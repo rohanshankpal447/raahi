@@ -256,3 +256,19 @@ test('day check: late for a fixed time, fort after sunset, golden hour, missing 
   assert.match(t, /No lunch stop/);
   assert.equal(C.dayCheck([{ name: 'Lake', kind: 'place', at: 600 }], []).length, 0);
 });
+
+test('connectors: town to town links for drive, trains and buses', async () => {
+  const X = await import('../js/connectors.js');
+  const h = X.hopLinks('Jaipur', 'Pushkar');
+  assert.match(h.bus, /redbus\.in\/bus-tickets\/jaipur-to-pushkar$/);
+  assert.match(h.road, /origin=Jaipur&destination=Pushkar/);
+  assert.match(h.trains, /trains%20from%20Jaipur%20to%20Pushkar/);
+  assert.match(X.hopLinks('Lisbon', 'Porto', false).bus, /rome2rio/);
+});
+
+test('day check: crowd and opening hour tips', () => {
+  const out = C.dayCheck([{ name: 'Amber Fort', kind: 'place', at: 720, est: true }, { name: 'Johari Bazaar', kind: 'place', at: 1000, est: true }, { name: 'Sadar Bazaar', kind: 'place', at: 540, est: false }].sort((a, b) => a.at - b.at), []);
+  const t = out.map(x => x.text).join(' | ');
+  assert.match(t, /Amber Fort at 12:00 meets the midday crowds/);
+  assert.match(t, /Sadar Bazaar open around 11/);
+});
