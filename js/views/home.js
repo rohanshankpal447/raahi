@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, addDays, today, toast } from '../ui.js';
+import { esc, $, $$, fmtDay, addDays, today, toast, diffDays } from '../ui.js';
 import { attach, resolve } from '../live/ac.js';
 import { toParam } from '../live/geo.js';
 import { slug } from '../live/build.js';
@@ -44,8 +44,10 @@ export async function render(el, r) {
 
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
-    <div class="grid g3">${trips.map(t => `<a class="card" style="text-decoration:none;color:inherit" href="${t.custom ? `#/map/${esc(t.id)}?day=0` : `#/trip/${esc(t.id)}`}">
-      <h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${t.start.date ? ` from ${esc(fmtDay(t.start.date))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p></a>`).join('')}</div>
+    <div class="grid g3">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null; return `<div class="card tripcard">
+      <a class="tc-main" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}"><h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${esc(fmtDay(first))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p>${away != null && away >= 0 && away <= 120 ? `<span class="chip gem small">${away === 0 ? 'Starts today' : away === 1 ? 'Starts tomorrow' : `In ${away} days`}</span>` : ''}</a>
+      <div class="row tc-acts">${t.custom ? '' : `<a class="ghost sm" href="#/trip/${id}">Plan</a>`}<a class="ghost sm" href="#/map/${id}?day=0">Map</a><a class="ghost sm" href="#/eat?trip=${id}&day=0">Food</a><a class="ghost sm" href="#/pack/${id}">Packing</a></div>
+    </div>`; }).join('')}</div>
   </div></section>` : ''}
 
   ${recent.length ? `<section class="band zone"><div class="wrap"><h2>Recently explored</h2><div class="row">${recent.map(t => `<a class="chip" href="#/explore?p=${esc(encodeURIComponent(toParam({ ...t, region: t.region })))}">${esc(t.name)}</a>`).join('')}</div></div></section>` : ''}

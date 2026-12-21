@@ -13,6 +13,7 @@ import { locate } from '../live/findstops.js';
 import { findFood, filterFood } from '../live/food.js';
 import { mapsSearch } from '../connectors.js';
 import { tripIcs } from '../ics.js';
+import { tripBudget } from '../budget.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
 
 let map = null, layer = null, foodLayer = null, timer = null, foodRows = [];
@@ -125,6 +126,7 @@ function draw(el, trip, M, r) {
       <p class="small mute">${M.draggable && cur ? 'Drag a pin to correct its spot. Tap anywhere on the map to add a stop there. ' : ''}Pins are numbered in visiting order and arrows run in the direction of travel. Map data: OpenStreetMap.</p>
     </div>
     <aside class="card tmside" aria-label="Stops in order">
+      ${!cur && M.india ? budgetCard(trip, M) : ''}
       ${cur ? sideList(cur, M) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
       ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
@@ -213,6 +215,7 @@ function draw(el, trip, M, r) {
     }
   });
   el.addEventListener('change', e => {
+    if (e.target.id === 'bud-n') { trip.travellers = Math.max(1, Math.min(20, +e.target.value || 1)); return save('Budget updated'); }
     const mv = e.target.closest('select[data-move]');
     if (mv && mv.value !== '') { const s = stopOf(mv.dataset.move); if (s) { M.move(cur.i, s, +mv.value); save(`${s.name} moved to Day ${+mv.value + 1}`); } return; }
     const tm = e.target.closest('input[data-time]');
@@ -235,6 +238,13 @@ async function askClaude(trip, M, cur, btn, save) {
       <p class="small mute">${j.cached ? 'Saved answer, no cost.' : `Cost about $${j.usage.usd.toFixed(4)}.`}</p>`;
   } catch (e) { out.innerHTML = `<p class="small">${esc(e.message || 'Claude is not available right now')}</p>`; }
   btn.disabled = false;
+}
+
+function budgetCard(trip, M) {
+  const band = profFor(trip).budget || 'mid';
+  const b = tripBudget({ days: M.days, travellers: trip.travellers || 1, band });
+  return `<div class="budget"><h3>Rough budget: ${inr(b.total)}</h3><p class="small mute">About ${inr(b.perPerson)} a person for ${trip.travellers || 1} traveller${(trip.travellers || 1) > 1 ? 's' : ''}, before flights and trains. <label class="small">Travellers <input id="bud-n" type="number" min="1" max="20" value="${esc(trip.travellers || 1)}" style="width:64px;min-height:32px"></label> ${whyChip(['Stays follow the stay style in your profile (simple, comfortable or special).', 'Rides add up every leg on this map. Tickets assume about Rs 150 a stop; forts and palaces can cost more.', 'A planning guide, not a quote. Check prices on the booking sites.'])}</p>
+    <table class="small">${b.lines.map(([k, v, why]) => `<tr><th>${esc(k)}</th><td>${inr(v)}</td><td class="mute">${esc(why)}</td></tr>`).join('')}</table></div>`;
 }
 
 function sideList(cur, M) {

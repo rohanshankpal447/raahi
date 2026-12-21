@@ -265,3 +265,10 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 .askbox{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#e3e6f3)}
 .askbox textarea{width:100%;margin:6px 0}
 .askbox #mout p{margin:8px 0}
+.tripcard{display:flex;flex-direction:column;gap:8px}
+.tripcard .tc-main{text-decoration:none;color:inherit}
+.tripcard .tc-acts{gap:6px;flex-wrap:wrap;margin-top:auto}
+.budget{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line,#e3e6f3)}
+.budget table{width:100%;border-collapse:collapse;margin-top:6px}
+.budget th,.budget td{text-align:left;padding:4px 6px 4px 0;vertical-align:top}
+.budget td:nth-child(2){white-space:nowrap;font-weight:600}

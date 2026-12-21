@@ -195,3 +195,11 @@ test('Claude on a pasted itinerary only adds to real days and drops real stops',
   const out = K.TASKS.mapask.clean({ answer: 'Fine \u2014 mostly', add: [{ day: 2, name: 'Sajjangarh', why: 'Sunset' }, { day: 5, name: 'Nowhere', why: 'x' }], remove: ['a1', 'zz'] }, b.known);
   assert.deepEqual(out.add.map(a => a.day), [2]); assert.deepEqual(out.remove, ['a1']); assert.doesNotMatch(out.answer, /\u2014/);
 });
+
+test('trip budget adds stays, food, rides and tickets', async () => {
+  const B = await import('../js/budget.js');
+  const days = [{ stops: [{ kind: 'place' }, { kind: 'meal', eat: true }], legs: [{ cost: 100 }] }, { stops: [{ kind: 'place' }], legs: [{ cost: 50 }] }];
+  const r = B.tripBudget({ days, travellers: 3, band: 'mid' });
+  assert.equal(r.nights, 1); assert.equal(r.rooms, 2);
+  assert.equal(r.total, 2 * 4500 + 2 * 3 * 1200 + 150 + 2 * 3 * 150);
+});
