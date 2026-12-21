@@ -21,3 +21,13 @@ export async function getJSON(url, { max = 3, init = {}, timeout = 15000, tries 
     pool.queue.shift()?.();
   }
 }
+
+// Fallback through Raahi's own relay (/api/osm) when a free map service will not answer this
+// browser directly. Only on the live site; tests and local copies skip it.
+export async function relayJSON(url, { body = null, timeout = 55000 } = {}) {
+  if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) throw new Error('No relay here');
+  const r = await fetch(`/api/osm?u=${encodeURIComponent(url)}`, { method: body ? 'POST' : 'GET', body, headers: body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}, signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeout) : undefined });
+  const j = r.ok ? await r.json().catch(() => null) : null;
+  if (!j || (j.error && !Array.isArray(j))) throw new Error('Map service is busy, try again in a minute');
+  return j;
+}

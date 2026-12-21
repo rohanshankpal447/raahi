@@ -1,5 +1,6 @@
 // Place search (Photon, falling back to Nominatim), distances and sunrise or sunset times.
 import { parseYmd } from '../ui.js';
+import { relayJSON } from './net.js';
 
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
 
@@ -60,7 +61,12 @@ export async function searchPlaces(text, limit = 6, { typing = false } = {}) {
   if (!text) return [];
   try { const r = await photon(text, limit); if (r.length) return r; } catch { /* next source */ }
   try { const r = await openMeteo(text, limit); if (r.length || typing) return r; } catch { if (typing) throw new Error('Place search is busy'); }
-  return nominatim(text, limit);
+  try { return await nominatim(text, limit); } catch (e) {
+    // Last try through Raahi's relay, for networks that cannot reach the map services directly.
+    const j = await relayJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&limit=${limit}&lang=en`).catch(() => null);
+    if (!j?.features?.length) throw e;
+    return j.features.map(f => { const p = f.properties || {}, [lng, lat] = f.geometry.coordinates; const region = [p.state, p.country].filter(Boolean).join(', '); return { name: p.name || text, label: [p.name, region].filter(Boolean).join(', '), lat, lng, region, country: p.country || '', type: p.osm_value || '' }; });
+  }
 }
 
 export function km(a, b) {

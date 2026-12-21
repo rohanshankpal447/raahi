@@ -3,7 +3,7 @@
 // (one request per day), Wikipedia's coordinates, Photon, then Nominatim at its one-a-second pace.
 // A stop that cannot be found sits near the town centre, marked approximate, ready to be dragged.
 import { searchPlaces } from './geo.js';
-import { getJSON } from './net.js';
+import { getJSON, relayJSON } from './net.js';
 import * as osm from './osm.js';
 import { googleKey, isOn } from '../connectors.js';
 import { kmBetween } from '../tripgeo.js';
@@ -31,18 +31,22 @@ async function nominatim(q, box) {
   const wait = 1100 - (Date.now() - lastNom); if (wait > 0) await sleep(wait);
   lastNom = Date.now();
   const vb = box ? `&viewbox=${box.join(',')}&bounded=1` : '';
-  try { return await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&q=${encodeURIComponent(q)}${vb}`, { max: 1, tries: 1, timeout: 8000 }); }
-  catch { down.nominatim = Date.now() + 3 * 60e3; return []; }
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&q=${encodeURIComponent(q)}${vb}`;
+  try { return await getJSON(url, { max: 1, tries: 1, timeout: 8000 }); }
+  catch { try { return await relayJSON(url); } catch { down.nominatim = Date.now() + 3 * 60e3; return []; } }
 }
 
 async function photonNear(q, near) {
-  if (Date.now() < down.photon) return [];
-  try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near.lat}&lon=${near.lng}&limit=5&lang=en`, { signal: timeout(4000) });
-    if (!r.ok) throw new Error('photon');
-    const j = await r.json();
-    return (j.features || []).map(f => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], name: f.properties?.name || '' }));
-  } catch { down.photon = Date.now() + 3 * 60e3; return []; }
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near.lat}&lon=${near.lng}&limit=5&lang=en`;
+  const map = j => (j.features || []).map(f => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], name: f.properties?.name || '' }));
+  if (Date.now() >= down.photon) {
+    try {
+      const r = await fetch(url, { signal: timeout(4000) });
+      if (!r.ok) throw new Error('photon');
+      return map(await r.json());
+    } catch { down.photon = Date.now() + 3 * 60e3; }
+  }
+  try { return map(await relayJSON(url)); } catch { return []; }
 }
 
 async function wikipedia(q, near) {

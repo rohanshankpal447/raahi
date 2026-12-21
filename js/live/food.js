@@ -1,7 +1,7 @@
 // Restaurant search: OpenStreetMap (cuisine, vegetarian, hours) with a Nominatim fallback, and
 // Google Places for ratings, price and current hours when a Google key is set.
 import * as osm from './osm.js';
-import { getJSON } from './net.js';
+import { getJSON, relayJSON } from './net.js';
 import { parseOsm } from './hours.js';
 import { tzHours } from './geo.js';
 import { googleKey, isOn } from '../connectors.js';
@@ -27,8 +27,19 @@ export function fromOsm(e) {
 async function nominatimFood(lat, lng, radius) {
   const d = radius / 111000;
   const box = [lng - d, lat + d, lng + d, lat - d].join(',');
-  const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=restaurant&viewbox=${box}&bounded=1&limit=40&extratags=1`, { max: 1 });
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=restaurant&viewbox=${box}&bounded=1&limit=40&extratags=1`;
+  const j = await getJSON(url, { max: 1, tries: 1 }).catch(() => relayJSON(url));
   return j.map(r => fromOsm({ osm: `${r.osm_type}/${r.osm_id}`, lat: +r.lat, lng: +r.lon, tags: { name: r.name || r.display_name.split(',')[0], amenity: r.type, ...(r.extratags || {}) } }));
+}
+
+// Photon's map search for food places near a point: names and kinds only, used when Overpass is busy.
+async function photonFood(lat, lng) {
+  const url = `https://photon.komoot.io/api/?q=restaurant&lat=${lat}&lon=${lng}&limit=50&lang=en&osm_tag=amenity:restaurant&osm_tag=amenity:cafe&osm_tag=amenity:fast_food`;
+  let j;
+  try { const r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined }); if (!r.ok) throw new Error('photon'); j = await r.json(); }
+  catch { j = await relayJSON(url); }
+  return (j.features || []).filter(f => f.properties?.name).map(f => fromOsm({ osm: `${f.properties.osm_type === 'N' ? 'node' : f.properties.osm_type === 'W' ? 'way' : 'relation'}/${f.properties.osm_id}`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], tags: { name: f.properties.name, amenity: f.properties.osm_value } }))
+    .filter(r => kmBetween(r, { lat, lng }) < 5);
 }
 
 const GTYPE = { vegetarian_restaurant: 'vegetarian', vegan_restaurant: 'vegan', indian_restaurant: 'indian', chinese_restaurant: 'chinese', italian_restaurant: 'italian', pizza_restaurant: 'pizza', cafe: 'cafe', coffee_shop: 'coffee', bakery: 'bakery', seafood_restaurant: 'seafood', japanese_restaurant: 'japanese', thai_restaurant: 'thai', mexican_restaurant: 'mexican', fast_food_restaurant: 'fast food', barbecue_restaurant: 'barbecue', mediterranean_restaurant: 'mediterranean', middle_eastern_restaurant: 'middle eastern', korean_restaurant: 'korean', french_restaurant: 'french', american_restaurant: 'american', breakfast_restaurant: 'breakfast', bar: 'bar' };
@@ -65,9 +76,11 @@ export async function findFood(center, town, radiusKm = 3) {
   ]);
   let osmRows = o.status === 'fulfilled' ? o.value : null;
   if (!osmRows) {
-    notes.push('OpenStreetMap was busy, so the list comes from its simpler search.');
-    osmRows = await nominatimFood(center.lat, center.lng, radius).catch(() => []);
+    notes.push('OpenStreetMap was busy, so the list comes from simpler map searches without cuisine or hours.');
+    const [p, n] = await Promise.allSettled([photonFood(center.lat, center.lng), nominatimFood(center.lat, center.lng, radius)]);
+    osmRows = merge([], [...(p.value || []), ...(n.value || [])]);
   }
+  if (!osmRows.length && !(g.value || []).length) throw new Error('The map services did not answer');
   const gRows = g.status === 'fulfilled' ? g.value : [];
   if (g.status === 'rejected') notes.push('Google did not answer, so ratings and prices are missing.');
   return { rows: merge(gRows, osmRows), notes, google: gRows.length > 0 };

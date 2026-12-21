@@ -1,17 +1,22 @@
 // OpenStreetMap through the Overpass API: named sights and places to stay around a point.
 // Public Overpass servers: the first one that answers is remembered for the rest of the session.
+import { relayJSON } from './net.js';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 let best = 0;
 
 async function overpass(ql) {
   let j = null;
-  for (let k = 0; k < OVERPASS.length && !j; k++) {
-    const i = (best + k) % OVERPASS.length;
+  const direct = async i => {
     try {
-      const r = await fetch(OVERPASS[i], { method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined });
-      if (r.ok) { j = await r.json(); best = i; } // a server error page is not JSON, so it falls through
+      const r = await fetch(OVERPASS[i], { method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+      if (r.ok) { const x = await r.json(); best = i; return x; } // a server error page is not JSON, so it falls through
     } catch { /* try the next server */ }
-  }
+    return null;
+  };
+  // Best known server first, then Raahi's relay (it reaches servers some networks cannot), then the rest.
+  j = await direct(best);
+  if (!j) j = await relayJSON(OVERPASS[0], { body: 'data=' + encodeURIComponent(ql) }).catch(() => null);
+  for (let k = 1; k < OVERPASS.length && !j; k++) j = await direct((best + k) % OVERPASS.length);
   if (!j) throw new Error('OpenStreetMap is busy, try again in a minute');
   return (j.elements || []).map(e => ({ osm: `${e.type}/${e.id}`, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, tags: e.tags || {} }))
     .filter(e => e.lat && e.tags.name);
