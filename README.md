@@ -66,9 +66,20 @@ Open **Connectors** on the site and paste any of these. Keys stay in your browse
 | Google Maps API key | Ratings, reviews, hours, photos, hidden gems | Google Cloud console: enable Maps JavaScript API and Places API (New), restrict the key to `https://raahi-sai7.netlify.app/*` |
 | Travelpayouts token | Recent flight fares inside Raahi | travelpayouts.com, free sign-up |
 | Viator partner key | Tours with prices and ratings | Viator affiliate programme |
-| Claude API key | Claude reviews durations, timing and tips | console.anthropic.com |
+| Claude API key | Only if the site owner has not switched Claude on (section 7): your own key, used from your browser | console.anthropic.com |
 
 To give every visitor Google data without their own key, put a referrer-restricted key in `js/config.js`.
+
+## 7. Claude for every visitor (site owner pays)
+
+Raahi asks Claude to tune each new plan, answer "Ask Claude about this trip", pick restaurants and read pasted itineraries. It runs in the Netlify function `netlify/functions/claude.mjs`, so the key never reaches a browser.
+
+1. In the Anthropic Console (console.anthropic.com), create an API key and set a **monthly spend limit** under Billing. That limit is the hard cap.
+2. In Netlify: **Site configuration > Environment variables**, add `ANTHROPIC_API_KEY` with that key (scope: Functions).
+3. Optional variables: `CLAUDE_MODEL` (default `claude-haiku-5-5`), `CLAUDE_DAILY_LIMIT` (default 400 requests a day), `CLAUDE_PER_DEVICE_HOUR` (default 20), `CLAUDE_ALLOWED_HOSTS` (default `raahi-sai7.netlify.app`; deploy previews of it are allowed too).
+4. Redeploy. Without the key, the site works as before and the Claude buttons stay hidden.
+
+Rough cost per answer with Claude Haiku 5.5: about $0.001 to $0.003. The function also caps input and output size, caches repeated questions for six hours, and only answers pages of this site.
 
 ## Project layout
 
@@ -83,7 +94,10 @@ js/engine.js            Itinerary engine with reasons
 js/live/                Live data: geocoding, OpenStreetMap, Wikivoyage, Wikipedia, Google, Claude, partners
 js/legacy.js            Opens trips made before the live switch
 js/views/*.js           One file per page
-netlify/functions/      Partner API relay (Travelpayouts, Viator)
+netlify/functions/      Partner API relay (Travelpayouts, Viator) and the Claude function
+netlify/lib/            Claude task rules and spend guards (tested offline)
+js/tripgeo.js           Trip map legs (mode, time, cost) and restaurant meals in the plan
+js/custom.js            Reads a pasted itinerary into days and stops
 data/holidays-2027.json Gazetted holidays
 tests/                  Unit and live-data tests with mocked APIs
 docs/                   Roadmap and live data notes

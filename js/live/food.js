@@ -1,0 +1,102 @@
+// Restaurant search: OpenStreetMap (cuisine, vegetarian, hours) with a Nominatim fallback, and
+// Google Places for ratings, price and current hours when a Google key is set.
+import * as osm from './osm.js';
+import { getJSON } from './net.js';
+import { parseOsm } from './hours.js';
+import { tzHours } from './geo.js';
+import { googleKey, isOn } from '../connectors.js';
+import { kmBetween } from '../tripgeo.js';
+
+const split = s => String(s || '').split(/[;,]/).map(x => x.trim().replace(/_/g, ' ')).filter(Boolean);
+const KIND = { restaurant: 'Restaurant', cafe: 'Cafe', fast_food: 'Quick bite', food_court: 'Food court', ice_cream: 'Ice cream' };
+
+export function fromOsm(e) {
+  const t = e.tags;
+  const vegTag = t['diet:vegetarian'] || (t['diet:vegan'] === 'only' ? 'only' : t['diet:vegan'] === 'yes' ? 'yes' : '');
+  const cuisine = split(t.cuisine).slice(0, 4);
+  const pureVeg = vegTag === 'only' || /\b(pure veg|shudh|vegetarian)\b/i.test(t.name) || cuisine.includes('vegetarian');
+  return {
+    id: 'osm:' + e.osm, name: t.name, lat: e.lat, lng: e.lng, kind: KIND[t.amenity] || 'Restaurant', cuisine,
+    veg: pureVeg ? 'only' : vegTag === 'yes' ? 'yes' : vegTag === 'no' ? 'no' : '',
+    hoursText: t.opening_hours || '', hours: parseOsm(t.opening_hours), rating: null, reviews: 0, price: null,
+    jain: t['diet:jain'] === 'yes' || t['diet:jain'] === 'only', vegan: t['diet:vegan'] === 'yes' || t['diet:vegan'] === 'only',
+    url: '', web: t.website || t['contact:website'] || '', src: 'OpenStreetMap'
+  };
+}
+
+async function nominatimFood(lat, lng, radius) {
+  const d = radius / 111000;
+  const box = [lng - d, lat + d, lng + d, lat - d].join(',');
+  const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=restaurant&viewbox=${box}&bounded=1&limit=40&extratags=1`, { max: 1 });
+  return j.map(r => fromOsm({ osm: `${r.osm_type}/${r.osm_id}`, lat: +r.lat, lng: +r.lon, tags: { name: r.name || r.display_name.split(',')[0], amenity: r.type, ...(r.extratags || {}) } }));
+}
+
+const GTYPE = { vegetarian_restaurant: 'vegetarian', vegan_restaurant: 'vegan', indian_restaurant: 'indian', chinese_restaurant: 'chinese', italian_restaurant: 'italian', pizza_restaurant: 'pizza', cafe: 'cafe', coffee_shop: 'coffee', bakery: 'bakery', seafood_restaurant: 'seafood', japanese_restaurant: 'japanese', thai_restaurant: 'thai', mexican_restaurant: 'mexican', fast_food_restaurant: 'fast food', barbecue_restaurant: 'barbecue', mediterranean_restaurant: 'mediterranean', middle_eastern_restaurant: 'middle eastern', korean_restaurant: 'korean', french_restaurant: 'french', american_restaurant: 'american', breakfast_restaurant: 'breakfast', bar: 'bar' };
+
+async function googleFood(center, town) {
+  const { textSearch } = await import('./google.js');
+  const rows = await textSearch(`restaurants in ${town}`, center, 20);
+  return rows.map(g => {
+    const cuisine = g.types.map(t => GTYPE[t]).filter(Boolean).slice(0, 3);
+    return { id: 'g:' + g.gid, name: g.name, lat: g.lat, lng: g.lng, kind: g.types.includes('cafe') ? 'Cafe' : 'Restaurant', cuisine, veg: cuisine.includes('vegetarian') || cuisine.includes('vegan') ? 'only' : '', hoursText: g.hoursText.join('; '), hours: g.hours, rating: g.rating, reviews: g.reviews, price: g.price, url: g.url, web: '', photo: g.photo, src: 'Google' };
+  });
+}
+
+const norm = s => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// One list from all sources: Google rows keep their rating and price and borrow cuisine and veg tags
+// from the matching OpenStreetMap row (same name within 200 m).
+export function merge(google, osmRows) {
+  const out = [...google];
+  for (const o of osmRows) {
+    const g = out.find(x => x.src === 'Google' && norm(x.name) === norm(o.name) && kmBetween(x, o) < 0.2);
+    if (g) { if (!g.cuisine.length) g.cuisine = o.cuisine; if (!g.veg) g.veg = o.veg; if (!g.hours) Object.assign(g, { hours: o.hours, hoursText: o.hoursText }); }
+    else if (!out.some(x => norm(x.name) === norm(o.name) && kmBetween(x, o) < 0.2)) out.push(o);
+  }
+  return out;
+}
+
+export async function findFood(center, town, radiusKm = 3) {
+  const radius = Math.round(radiusKm * 1000);
+  const notes = [];
+  const [g, o] = await Promise.allSettled([
+    googleKey() && isOn('maps', 'googleplaces') ? googleFood(center, town) : Promise.resolve([]),
+    osm.food(center.lat, center.lng, radius).then(rows => rows.map(fromOsm))
+  ]);
+  let osmRows = o.status === 'fulfilled' ? o.value : null;
+  if (!osmRows) {
+    notes.push('OpenStreetMap was busy, so the list comes from its simpler search.');
+    osmRows = await nominatimFood(center.lat, center.lng, radius).catch(() => []);
+  }
+  const gRows = g.status === 'fulfilled' ? g.value : [];
+  if (g.status === 'rejected') notes.push('Google did not answer, so ratings and prices are missing.');
+  return { rows: merge(gRows, osmRows), notes, google: gRows.length > 0 };
+}
+
+// Open at this moment, in the destination's own time. null when hours are unknown.
+export function openNow(r, lng, lat, now = new Date()) {
+  const h = r.hours;
+  if (!h) return null;
+  const local = new Date(now.getTime() + (now.getTimezoneOffset() + tzHours(lat, lng) * 60) * 60000);
+  if ((h.closed || []).includes(local.getDay())) return false;
+  const m = local.getHours() * 60 + local.getMinutes();
+  const toM = s => { const [a, b] = s.split(':').map(Number); return a * 60 + b; };
+  const spans = h.sessions || [[h.open, h.close]];
+  return spans.some(([a, b]) => { const s = toM(a), e = toM(b); return e > s ? m >= s && m < e : m >= s || m < e; });
+}
+
+// Filters and order for the list. f = { cuisine, veg, price, open, rating, km, sort }; stops = the day's stops.
+export function filterFood(rows, f, stops, now = new Date()) {
+  const withDist = rows.map(r => {
+    const n = stops.length ? stops.reduce((b, s) => { const k = kmBetween(r, s); return k < b.km ? { km: k, name: s.name } : b; }, { km: Infinity, name: '' }) : { km: 0, name: '' };
+    return { ...r, km: n.km, near: n.name, open: openNow(r, r.lng, r.lat, now) };
+  });
+  return withDist.filter(r =>
+    (!f.cuisine || r.cuisine.includes(f.cuisine)) &&
+    (!f.veg || r.veg === 'only' || (f.veg === 'yes' && r.veg === 'yes')) &&
+    (!f.price || (r.price != null && r.price <= f.price)) &&
+    (!f.open || r.open === true) &&
+    (!f.rating || (r.rating != null && r.rating >= f.rating)) &&
+    (!f.km || r.km <= f.km)
+  ).sort(f.sort === 'rating' ? (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.km - b.km : (a, b) => a.km - b.km);
+}

@@ -15,7 +15,7 @@ Owner: Rohan. Static PWA hosted on Netlify from this repo's `main` branch.
 - New outside sites go in `js/connectors.js` (link providers) or `js/live/` (data sources). Keyed partner calls go through `netlify/functions/proxy.mjs`, which must allowlist the host.
 - Never put secret keys in the repo. `js/config.js` holds only browser-safe values (referrer-restricted Google key, affiliate IDs).
 - When a value is assumed rather than fetched (hours, durations, costs), say so in the reason string.
-- Tests mock every network call: `node --test tests/engine.test.mjs tests/live.test.mjs`.
+- Tests mock every network call: `node --test tests/engine.test.mjs tests/live.test.mjs tests/features.test.mjs`.
 
 ## Before committing
 1. `python3 -m http.server 8000` and open each route: `#/` (every search tab), a trip, `#/explore`, `#/travel`, `#/stays`, `#/settings`, `#/split`, `#/weekends`, `#/profile`, `#/about`.

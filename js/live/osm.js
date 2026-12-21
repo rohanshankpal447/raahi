@@ -50,3 +50,9 @@ export async function hubs(lat, lng) {
     .sort((a, b) => (b.code ? 1 : 0) - (a.code ? 1 : 0) || a.km - b.km).slice(0, 3);
   return { airports, stations };
 }
+
+// Restaurants, cafes and snack places around a point, with cuisine, vegetarian and hours tags when mapped.
+export function food(lat, lng, radius = 2500, limit = 250) {
+  const a = `(around:${radius},${lat},${lng})`;
+  return overpass(`[out:json][timeout:25];(nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream)$"]["name"]${a};);out tags center ${limit};`);
+}

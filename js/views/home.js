@@ -31,15 +31,15 @@ export async function render(el, r) {
       <div class="go"><button class="btn" type="submit">${{ plan: 'Plan trip', explore: 'Explore', flights: 'Search flights', stays: 'Search stays', do: 'Find things to do', trains: 'Find trains' }[tab]}</button></div>
     </form>
     <div class="stopchips m-plan-only" id="chips"></div>
-    <p class="small" style="margin-top:12px"><button class="ghost" id="sample" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">See a sample: Bundi wedding with Ranthambore and Chittorgarh</button></p>
+    <p class="small row" style="margin-top:12px"><a class="ghost" href="#/import" style="color:#fff;border-color:rgba(255,255,255,.5)">Already have an itinerary? Map it</a><button class="ghost" id="sample" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">See a sample: Bundi wedding with Ranthambore and Chittorgarh</button></p>
   </div></section>
 
   ${!prof.quizDone ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card row" style="justify-content:space-between"><span><b>Plans fit better once Raahi knows your style.</b> <span class="mute">Seven questions, under a minute.</span></span><a class="btn ind" href="#/profile?quiz=1">Set my travel style</a></div></div></section>` : ''}
 
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
-    <div class="grid g3">${trips.map(t => `<a class="card" style="text-decoration:none;color:inherit" href="#/trip/${esc(t.id)}">
-      <h3>${esc(t.title)}</h3><p class="mute small">${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}</p></a>`).join('')}</div>
+    <div class="grid g3">${trips.map(t => `<a class="card" style="text-decoration:none;color:inherit" href="${t.custom ? `#/map/${esc(t.id)}?day=0` : `#/trip/${esc(t.id)}`}">
+      <h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${t.start.date ? ` from ${esc(fmtDay(t.start.date))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p></a>`).join('')}</div>
   </div></section>` : ''}
 
   ${recent.length ? `<section class="band zone"><div class="wrap"><h2>Recently explored</h2><div class="row">${recent.map(t => `<a class="chip" href="#/explore?p=${esc(encodeURIComponent(toParam({ ...t, region: t.region })))}">${esc(t.name)}</a>`).join('')}</div></div></section>` : ''}

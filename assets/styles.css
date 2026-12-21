@@ -200,3 +200,45 @@ table.cmp{border-collapse:collapse;width:100%;min-width:640px;background:var(--c
 table.cmp th,table.cmp td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 table.cmp tr.best td{background:light-dark(#fff4ec,#3a2310)}
 .btn.sm{min-height:32px;padding:3px 12px;font-size:13.5px}
+
+/* Trip map */
+.daytabs a{flex:none;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:8px 14px;text-align:left;min-height:52px;color:var(--ink);text-decoration:none}
+.daytabs a b{display:block}.daytabs a.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+#tmap{height:min(72vh,620px);border-radius:var(--r);border:1px solid var(--line);margin-top:10px}
+.tmbar{gap:10px}
+.tmside{max-height:min(80vh,720px);overflow:auto;align-self:start;position:sticky;top:76px}
+.tmlist{list-style:none;margin:0;padding:0}
+.tmstop{padding:8px 0;border-radius:10px}.tmstop.on{background:var(--zone)}
+.tmleg{margin:0 0 0 13px;padding:4px 0 4px 18px;border-left:2px dashed var(--line);font-size:13.5px;color:var(--mute)}
+.tmleg.on{border-left-color:var(--acc);color:var(--ink);font-weight:600}
+.linkish{background:none;border:0;padding:0;color:var(--ink);cursor:pointer;font:inherit;text-align:left;display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.sel-sm{width:auto;min-height:32px;padding:2px 8px;font-size:13.5px}
+.lg{display:inline-block;border-radius:6px;padding:0 6px;font-weight:700;font-size:12px;background:var(--zone);color:var(--ink)}
+.lg-walk{background:light-dark(#e6f6ee,#103a28);color:var(--good)}.lg-auto{background:light-dark(#fff3c4,#3a3110);color:light-dark(#7a5a00,#ffd866)}
+.pin{display:grid;place-items:center;width:30px;height:30px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--c,var(--ind));color:#fff;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 2px 6px #0005}
+.pin>*{transform:rotate(45deg)}
+.pin.k-place,.pin.k-safari{background:var(--c,var(--ind))}.pin.k-stay{background:#141a3a}.pin.k-travel{background:#8a93b8}.pin.k-meal,.pin.k-eat{background:#c9a227;color:#1a1300}.pin.k-event{background:var(--acc)}
+.tmstop .pin.sm{width:24px;height:24px;font-size:12px;transform:none;border-radius:50%;box-shadow:none;border:0}
+.pin.cand{width:16px;height:16px;border-radius:50%;transform:none;background:#c9a227;border:2px solid #fff}.pin.cand.veg{background:#1f9d55}
+.leglbl{display:inline-block;white-space:nowrap;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;box-shadow:0 1px 4px #0003;transform:translate(-50%,-50%);transition:transform .2s}
+.leglbl.on{background:var(--acc);color:#1a0d00;border-color:var(--acc);transform:translate(-50%,-50%) scale(1.15)}
+.leg-anim{stroke-dasharray:10 12;animation:legdash 1.1s linear infinite}
+@keyframes legdash{to{stroke-dashoffset:-22}}
+.arrowhead{display:block;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid var(--c)}
+.mover{display:block;width:18px;height:18px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 0 0 6px #ff6a1355}
+.tmpop img{width:100%;height:110px;object-fit:cover;border-radius:8px;margin-top:6px}
+@media(max-width:760px){.tmside{position:static;max-height:none}#tmap{height:60vh}}
+@media(prefers-reduced-motion:reduce){.leg-anim{animation:none}}
+
+/* Eat */
+.eatgrid .pcard .pc-b{padding:12px 14px;display:grid;gap:6px;align-content:start}
+.eatgrid .pick{outline:2px solid var(--acc)}
+.veg-dot{display:inline-block;width:12px;height:12px;border:2px solid var(--good);border-radius:2px;position:relative;vertical-align:-1px}
+.veg-dot::after{content:"";position:absolute;inset:2px;border-radius:50%;background:var(--good)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:18px;height:5px;border-radius:3px;background:var(--mute)}
+.legend i.thin{height:3px}.legend i.thick{height:9px}
+.pin.approx{outline:2px dashed var(--bad);outline-offset:2px}
+.tmleg{border-left-color:var(--lc,var(--line))}
+.tmside .chip{margin-left:4px}
