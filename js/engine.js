@@ -197,6 +197,7 @@ export function buildPlan(pack, trip, prof) {
       const bad = usable(p, dayCtx.date);
       if (bad) { lastFail[p.id] = bad; continue; }
       const isMeal = p.kind === 'meal' || p.kind === 'show';
+      if (!mine && p.kind === 'meal' && dayCtx.items.some(x => x.place?.kind === 'meal')) { lastFail[p.id] = 'One food pick a day is planned; this one is an option'; continue; }
       if (!mine && !isMeal && dayCtx.used + p.dur * 60 > pace.cap && p.prio < 3) { lastFail[p.id] = `Your ${pace.label} pace caps the day at about ${pace.cap / 60} h of sights`; continue; }
       let r = place(dayCtx, p, ws, we);
       if (!r && k === 'flex' && resv.length) { hold(false); r = place(dayCtx, p, ws, we); }

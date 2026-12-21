@@ -11,7 +11,11 @@ import { sunTable, km as dist } from './geo.js';
 import { googleKey, isOn } from '../connectors.js';
 import { today } from '../ui.js';
 
-const VERSION = 3;
+const VERSION = 4;
+// If OpenStreetMap's servers fail, skip them for five minutes so other towns load fast.
+let osmFailAt = 0;
+const osmDown = () => Date.now() - osmFailAt < 3e5;
+const osmFailed = () => { osmFailAt = Date.now(); };
 const TTL = 14 * 864e5;
 const CACHE = 'raahi.cache';
 
@@ -107,13 +111,13 @@ export async function buildTown(town, onStep = () => {}) {
   const key = `town:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() && isOn('maps', 'googleplaces') ? 'g' : ''}`;
   const hit = cacheGet(key);
   if (hit) return hit;
-  const radius = /city/.test(town.type) ? 15000 : /county|district|state_district|region|administrative/.test(town.type) ? 25000 : /village|hamlet/.test(town.type) ? 8000 : 11000;
+  const radius = /city|county|district|state_district|region|administrative|national_park|protected_area/.test(town.type) ? 25000 : /village|hamlet/.test(town.type) ? 12000 : 18000;
   onStep(`Reading Wikipedia, Wikivoyage and OpenStreetMap for ${town.name}`);
   const useG = googleKey() && isOn('maps', 'googleplaces');
   const budget = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
   const [wpn, o, art, g1, g2, hub] = await Promise.allSettled([
     isOn('maps', 'wikivoyage') ? wiki.nearby(town.lat, town.lng, radius) : Promise.resolve([]),
-    isOn('maps', 'osm') ? budget(osm.sights(town.lat, town.lng, radius), 20000) : Promise.resolve([]),
+    isOn('maps', 'osm') && !osmDown() ? budget(osm.sights(town.lat, town.lng, Math.min(radius, 15000)), 12000).catch(e => { osmFailed(); throw e; }) : Promise.reject(new Error('skipped')),
     isOn('maps', 'wikivoyage') ? wv.article(town.name) : Promise.resolve(null),
     useG ? gp.textSearch(`top tourist attractions in ${town.name} ${town.region || ''}`, town) : Promise.resolve([]),
     useG ? gp.textSearch(`hidden gems and local favourite places in ${town.name}`, town) : Promise.resolve([]),
@@ -140,7 +144,8 @@ export async function buildTown(town, onStep = () => {}) {
 
   let wvUrl = '';
   let wvEat = [];
-  if (art.status === 'fulfilled' && art.value && norm(art.value.title).includes(norm(town.name).split(' ')[0])) {
+  const wvFits = a => a && (norm(a.title).includes(norm(town.name).split(' ')[0]) || norm(a.wikitext.slice(0, 4000)).includes(norm(town.name)));
+  if (art.status === 'fulfilled' && wvFits(art.value)) {
     wvUrl = art.value.url;
     wv.parseListings(art.value.wikitext).forEach(l => {
       if (l.type === 'eat' || l.type === 'drink') { wvEat.push(l); return; }
@@ -196,6 +201,12 @@ export async function buildTown(town, onStep = () => {}) {
       blurb: (c.blurb || c.desc || '').slice(0, 280), photo: c.gPhoto || c.photo || '', wiki: c.wiki || '', web: c.web || '',
       rating: c.rating || null, reviews: c.reviews || 0, gUrl: c.gUrl || '', src: [...new Set(c.src)], score: Math.round((c.s0 || scoreCand(c)) * 10) / 10
     };
+    const farKm = c.lat != null ? dist(c, town) : 0;
+    if (farKm > 5 && !k.slots) {
+      const each = Math.round(farKm / 30 * 60 / 5) * 5;
+      p.dur = Math.round((p.dur + each * 2 / 60) * 4) / 4;
+      k.why = [k.why, `${Math.round(farKm)} km from the centre: time includes about ${each} min each way`].filter(Boolean).join('. ');
+    }
     if (k.kind) p.kind = k.kind;
     if (k.slots) { p.slots = k.slots; p.permit = true; }
     if (h?.sessions) p.sessions = h.sessions; else if (h) { p.open = h.open; p.close = h.close; }
@@ -214,7 +225,7 @@ export async function buildTown(town, onStep = () => {}) {
   const sorted = places.slice().sort((a, b) => b.score - a.score);
   const s3 = Math.max(2.4, sorted[Math.min(4, sorted.length - 1)]?.score ?? 0);
   sorted.forEach((p, i) => {
-    p.prio = (i < 5 && p.score >= s3 && p.score >= 2) ? 3 : p.score >= 1.4 || i < 12 ? 2 : 1;
+    p.prio = (i < 5 && p.score >= s3 && p.score >= 2) ? 3 : p.score >= 1.9 || (i < 8 && p.score >= 1.2) ? 2 : 1;
     const gemG = p.rating >= 4.4 && p.reviews >= 40 && p.reviews <= 2500;
     const gemO = !p.reviews && !p.src.includes('Wikivoyage') && p.score >= 0.9 && p.score < 2 && p.cat.some(c => ['nature', 'heritage', 'art'].includes(c));
     const fromHidden = cands.find(c => c.name === p.name)?.gHidden;
@@ -234,8 +245,7 @@ export async function buildTown(town, onStep = () => {}) {
 
 // A whole trip: one or more towns combined into the planner's destination shape.
 export async function buildDest(towns, onStep) {
-  const parts = [];
-  for (const t of towns) parts.push(await buildTown(t, onStep));
+  const parts = await Promise.all(towns.map(t => buildTown(t, onStep)));
   const first = parts[0].town;
   const sun = sunTable(first.lat, first.lng);
   const india = first.lat > 6 && first.lat < 37.5 && first.lng > 68 && first.lng < 97.5;

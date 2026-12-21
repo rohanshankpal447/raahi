@@ -19,9 +19,22 @@ export async function summaries(titles) {
 // Wikipedia articles near a point (radius up to 10 km), with short description, size and photo.
 const API = 'https://en.wikipedia.org/w/api.php';
 const getJ = async u => { const r = await fetch(u, { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined }); if (!r.ok) throw new Error('Wikipedia ' + r.status); return r.json(); };
-export async function nearby(lat, lng, radius = 10000, limit = 200) {
-  const gs = await getJ(`${API}?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=${Math.min(10000, Math.round(radius))}&gslimit=${limit}&format=json&formatversion=2&origin=*`);
-  const list = gs.query?.geosearch || [];
+// Wikipedia allows 10 km per search, so wider areas use a centre search plus four around it.
+export async function nearby(lat, lng, radius = 10000, limit = 150) {
+  const pts = [[lat, lng]];
+  if (radius > 10000) {
+    const off = (radius - 8000) / 1000, dLat = off / 111, dLng = off / (111 * Math.cos(lat * Math.PI / 180));
+    pts.push([lat + dLat, lng], [lat - dLat, lng], [lat, lng + dLng], [lat, lng - dLng]);
+  }
+  const sets = await Promise.all(pts.map(([a, b], i) => getJ(`${API}?action=query&list=geosearch&gscoord=${a.toFixed(5)}|${b.toFixed(5)}&gsradius=10000&gslimit=${limit}&format=json&formatversion=2&origin=*`)
+    .then(j => j.query?.geosearch || []).catch(e => { if (i === 0) throw e; return []; })));
+  const seen = new Set(), list = [];
+  const r = d => d * Math.PI / 180;
+  sets.flat().forEach(x => {
+    if (seen.has(x.title)) return; seen.add(x.title);
+    const h = Math.sin(r(x.lat - lat) / 2) ** 2 + Math.cos(r(lat)) * Math.cos(r(x.lat)) * Math.sin(r(x.lon - lng) / 2) ** 2;
+    if (2 * 6371000 * Math.asin(Math.sqrt(h)) <= radius) list.push(x);
+  });
   const batches = [];
   for (let i = 0; i < list.length; i += 50) batches.push(list.slice(i, i + 50));
   const pages = (await Promise.all(batches.map(b => getJ(`${API}?action=query&prop=pageimages|description|info&piprop=thumbnail&pithumbsize=480&pilimit=50&format=json&formatversion=2&origin=*&titles=${encodeURIComponent(b.map(x => x.title).join('|'))}`)
