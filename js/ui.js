@@ -34,7 +34,7 @@ export function toast(msg, action = null) {
     b.addEventListener('click', () => { t.style.display = 'none'; action.fn(); });
     t.append(' ', b);
   }
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', action ? 6000 : 2600);
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', action ? 9000 : 2600);
 }
 
 // "Why" chips: <button class="why" data-why='["reason 1","reason 2"]'>Why</button>
