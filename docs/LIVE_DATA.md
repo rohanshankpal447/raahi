@@ -1,8 +1,6 @@
 # Live data
 
-Raahi keeps no destination data in the repo. Public map servers are sometimes busy, so every source is optional: a town builds from whatever answers, and a partial result is cached for one day instead of 14.
-
-Raahi keeps no destination data in the repo. When someone searches a place, `js/live/build.js` assembles it from these sources and caches it in the browser for 14 days (`raahi.cache`).
+Raahi keeps no destination data in the repo. When someone searches a place, `js/live/build.js` assembles it from these sources and caches it in the browser for 14 days (`raahi.cache`). Public map servers are sometimes busy, so every source is optional: a town builds from whatever answers, and a partial result is cached for one day instead.
 
 | Source | Used for | Key | File |
 |---|---|---|---|
