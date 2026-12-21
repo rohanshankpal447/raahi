@@ -297,3 +297,10 @@ test('paste: dates, weekdays, arrows and time words without Claude', () => {
   assert.equal(d.days[0].town, 'Hampi');
   assert.deepEqual(d.days[0].stops.map(s => s.name), ['Virupaksha temple', 'Vittala temple', 'Matanga hill']);
 });
+
+test('day check: a free afternoon is not a long day; a packed one is', () => {
+  const easy = C.dayCheck([{ name: 'Taragarh fort', kind: 'place', at: 480 }, { name: 'Raniji ki Baori', kind: 'place', at: 580, est: true }, { name: 'Bundi Vilas', kind: 'meal', at: 1200, est: true, note: 'dinner' }], [{ min: 10 }, { min: 17 }]);
+  assert.ok(!easy.some(x => /full day/.test(x.text)));
+  const packed = Array.from({ length: 8 }, (_, i) => ({ name: `Sight ${i}`, kind: 'place', at: 480 + i * 100, est: true }));
+  assert.ok(C.dayCheck(packed, packed.slice(1).map(() => ({ min: 10 }))).some(x => /full day/.test(x.text)));
+});

@@ -156,9 +156,11 @@ export function dayCheck(stops, legs = [], { sunset = null } = {}) {
     const arrive = p.at + dur(p) + (legs[k - 1]?.min || 0);
     if (arrive > s.at + 10) out.push({ level: 'warn', text: `You would reach ${s.name} around ${hm(arrive)}, ${Math.round(arrive - s.at)} min after the ${hm(s.at)} you set. Cut time at ${p.name} or move a stop to another day.` });
   }
-  const first = real[0].at, last = real[real.length - 1], span = last.at + dur(last) - first;
-  if (span > 12 * 60) out.push({ level: 'warn', text: `A long day: about ${Math.round(span / 60)} hours from ${real[0].name} to the end of ${last.name}.` });
+  const first = real[0].at, last = real[real.length - 1];
   const ride = legs.reduce((t, l) => t + (l.min || 0), 0);
+  // Busy time is sights, meals and rides; free gaps between them do not count.
+  const busy = real.reduce((t, x) => t + dur(x), 0) + ride;
+  if (busy > 10.5 * 60) out.push({ level: 'warn', text: `A full day: about ${Math.round(busy / 60)} hours of sights, meals and rides. Moving one stop to another day leaves room to rest.` });
   if (ride > 240) out.push({ level: 'info', text: `About ${Math.round(ride / 6) / 10} hours in rides today. Shortest route may cut it, or split the day.` });
   if (sunset != null) {
     const late = real.filter(s => s.kind !== 'meal' && OUTDOOR.test(s.name) && !NIGHTOK.test(`${s.name} ${s.note || ''}`) && s.at > sunset + 15);
