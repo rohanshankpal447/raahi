@@ -77,7 +77,7 @@ export async function locate(name, town) {
   }
   const d = 0.5;
   const j = await nominatim(near ? name : q, near ? [near.lng - d, near.lat + d, near.lng + d, near.lat - d] : null);
-  const h = best(name, j.map(x => ({ lat: +x.lat, lng: +x.lon, name: x.name || x.display_name || '' })), near, 0.3);
+  const h = best(name, (Array.isArray(j) ? j : []).map(x => ({ lat: +x.lat, lng: +x.lon, name: x.name || x.display_name || '' })), near, 0.3);
   return h ? { lat: h.lat, lng: h.lng, found: h.name } : null;
 }
 

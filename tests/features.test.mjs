@@ -410,3 +410,23 @@ test('booking urgency: permits first, tours ahead, shows a day ahead, the rest o
   assert.equal(bp.ahead.length, 1); assert.deepEqual(bp.ahead[0].dates, ['2027-02-20', '2027-02-21'], 'two drives, one booking row');
   assert.equal(bp.onDay.length, 1);
 });
+
+test('road routes split into one piece per leg and are cached', async () => {
+  const R = await import('../js/live/route.js');
+  const stops = [{ lat: 25.40, lng: 75.60 }, { lat: 25.45, lng: 75.65 }, { lat: 25.50, lng: 75.60 }];
+  const line = [[25.40, 75.60], [25.42, 75.62], [25.45, 75.65], [25.47, 75.63], [25.50, 75.60]];
+  const segs = R.splitLine(line, stops);
+  assert.equal(segs.length, 2);
+  assert.deepEqual(segs[0].at(-1), [25.45, 75.65]); assert.deepEqual(segs[1][0], [25.45, 75.65]);
+  assert.ok(Math.abs(R.bearing([25, 75], [26, 75]) - 0) < 1, 'north is 0 degrees');
+  assert.ok(Math.abs(R.bearing([25, 75], [25, 76]) - 90) < 1, 'east is 90 degrees');
+  let calls = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async u => { calls++; return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ code: 'Ok', routes: [{ geometry: { coordinates: line.map(([a, b]) => [b, a]) }, legs: [{ distance: 8400, duration: 900 }, { distance: 7100, duration: 840 }] }] }) }; };
+  const r = await R.roadRoute(stops);
+  assert.equal(r.length, 2); assert.equal(r[0].km, 8.4); assert.equal(r[1].min, 14);
+  await R.roadRoute(stops); assert.equal(calls, 1, 'second call served from the device cache');
+  globalThis.fetch = realFetch;
+  const G2 = await import('../js/tripgeo.js');
+  assert.equal(G2.legInfo({ lat: 25.40, lng: 75.60 }, { lat: 25.45, lng: 75.65 }, { india: true, roadKm: 8.4 }).km, 8.4, 'road distance replaces the straight-line guess');
+});

@@ -99,3 +99,49 @@ export async function loadJSON(path) {
   if (!r.ok) throw new Error('Could not load ' + path);
   return (packCache[path] = await r.json());
 }
+
+// Short dropdowns become rows of tap targets. The select stays in the page, hidden, as the source of truth:
+// a tap sets its value and fires 'change', so every existing handler keeps working.
+const VALUE = typeof HTMLSelectElement === 'undefined' ? null : Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+export function chipify(root = document) {
+  if (!VALUE) return;
+  root.querySelectorAll('select:not([data-keep]):not([multiple]):not(.chipped)').forEach(sel => {
+    const opts = [...sel.options];
+    if (opts.length < 2 || opts.length > 7 || opts.some(o => o.text.length > 24)) return;
+    sel.classList.add('chipped');
+    const box = document.createElement('span');
+    box.className = 'seg';
+    box.setAttribute('role', 'group');
+    const lab = sel.closest('label');
+    const name = (lab ? [...lab.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ') : sel.getAttribute('aria-label') || '').trim();
+    if (name) box.setAttribute('aria-label', name);
+    const sync = () => box.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.v === VALUE.get.call(sel);
+      b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
+      b.disabled = sel.disabled || b.dataset.off === '1';
+    });
+    const build = () => {
+      box.innerHTML = '';
+      [...sel.options].forEach(o => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'seg-b'; b.textContent = o.text; b.dataset.v = o.value;
+        if (o.disabled) b.dataset.off = '1';
+        b.addEventListener('click', e => {
+          e.preventDefault(); e.stopPropagation();
+          if (VALUE.get.call(sel) === o.value) return;
+          VALUE.set.call(sel, o.value); sync();
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        box.append(b);
+      });
+      sync();
+    };
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return VALUE.get.call(this); }, set(v) { VALUE.set.call(this, v); sync(); } });
+    new MutationObserver(build).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'] });
+    sel.addEventListener('change', sync);
+    sel.hidden = true; sel.tabIndex = -1;
+    sel.after(box);
+    build();
+  });
+}

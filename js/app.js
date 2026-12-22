@@ -1,6 +1,6 @@
 // Router and app shell. Hash routes keep hosting static (works on Netlify, GitHub Pages, any server).
 import * as S from './store.js';
-import { $, $$, esc, initWhy, hidePop } from './ui.js';
+import { $, $$, esc, initWhy, hidePop, chipify } from './ui.js';
 
 const routes = {
   '': () => import('./views/home.js'),
@@ -78,3 +78,10 @@ init();
 
 // Close the More menu when tapping outside it.
 document.addEventListener('click', e => { const m = document.querySelector('nav.main details.more'); if (m?.open && !m.contains(e.target)) m.open = false; });
+
+// Turn short dropdowns into tap rows wherever a view draws them.
+{
+  // Views may swap the #view element for a fresh one, so watch the whole body.
+  let q = 0;
+  new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; const v = document.getElementById('view'); if (v) chipify(v); }); }).observe(document.body, { childList: true, subtree: true });
+}
