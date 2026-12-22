@@ -4,6 +4,8 @@ import * as S from '../store.js';
 import { esc, $, toast, fresh } from '../ui.js';
 import { reelLinks, placeCandidates, sameName } from '../reels.js';
 import { searchPlaces } from '../live/geo.js';
+import { getJSON } from '../live/net.js';
+import { whereIs } from '../live/where.js';
 import { toggleSaved, isSaved } from '../saved.js';
 import { micButton, bindMics } from '../voice.js';
 import { icon } from '../icons.js';
@@ -91,9 +93,12 @@ async function add(el) {
     st.textContent = cands.length ? `Checking ${cands.length} place name${cands.length > 1 ? 's' : ''} on the map` : '';
     const found = [];
     for (const c of cands) {
-      const p = (await searchPlaces(c.name, 1).catch(() => []))[0];
       const first = c.name.split(',')[0];
-      if (p && (sameName(first, p.name) || c.why === 'pin') && !found.some(f => f.name === p.name)) found.push({ name: p.name, lat: p.lat, lng: p.lng, region: p.region || '', type: p.type || '' });
+      let p = (await searchPlaces(c.name, 1).catch(() => []))[0];
+      if (p && !(sameName(first, p.name) || c.why === 'pin')) p = null;
+      // Landmarks (a palace, a waterfall, a cafe) are often missing from town search: Wikipedia has them with coordinates.
+      if (!p && c.why !== 'tag') p = await landmark(first);
+      if (p && !found.some(f => f.name === p.name)) found.push({ name: p.name, lat: p.lat, lng: p.lng, region: p.region || '', type: p.type || '' });
     }
     const stg = S.settings(); (stg.reels ||= []).unshift({ id: S.uid(), url: it.url, title, text: text.slice(0, 600), places: found, hidden, at: Date.now() }); S.saveSettings(stg);
   }
@@ -101,4 +106,14 @@ async function add(el) {
   const n = list().slice(0, items.length).reduce((a, r) => a + r.places.length, 0);
   toast(n ? `Found ${n} place${n > 1 ? 's' : ''}` : items.some(x => x.url) ? 'Instagram hid this caption. Paste the caption text too.' : 'No place names found in that text');
   draw(fresh(el));
+}
+
+async function landmark(name) {
+  try {
+    const j = await getJSON(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(name)}&gsrlimit=1&prop=coordinates&format=json&origin=*`, { max: 2, tries: 1, timeout: 8000 });
+    const pg = Object.values(j.query?.pages || {})[0], c = pg?.coordinates?.[0];
+    if (!pg || !c || !sameName(name.split(' ')[0], pg.title.split(' ')[0])) return null;
+    const w = await whereIs(c.lat, c.lon).catch(() => null);
+    return { name: pg.title.replace(/\s*\(.*\)$/, ''), lat: c.lat, lng: c.lon, region: w ? [w.state, w.country].filter(Boolean).join(', ') : '', type: 'landmark' };
+  } catch { return null; }
 }
