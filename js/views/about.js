@@ -1,9 +1,23 @@
 import { esc, fresh } from '../ui.js';
+import { icon } from '../icons.js';
 
 export async function render(el) {
   el = fresh(el);
   el.innerHTML = `
-  <section class="band zone"><div class="wrap"><h1>How Raahi works</h1>
+  <section class="band zone"><div class="wrap">
+    <h1>About Raahi</h1>
+    <div class="dev card">
+      <span class="dev-av" aria-hidden="true">R</span>
+      <div>
+        <p class="hl-k">Made by</p>
+        <h2>Rohan Shankhpal</h2>
+        <p>Rohan works in finance and strategy at a fintech in Mumbai and is a PhD scholar in finance, studying how retail investors in India make decisions. He travels often, mostly by train, and kept planning trips across ten tabs: maps, train sites, hotel sites, safari permits, a notes app and a WhatsApp group. Raahi is the tool he wanted: tell it the trip the way you would tell a friend, and get a day by day plan that starts and ends at home, with the bookings, food, stays and maps in one place.</p>
+        <p>It is free, works on a phone, keeps your trips on your device, and gets better from what travellers tell him.</p>
+        <p class="row"><a class="btn sm" href="#/feedback">${icon('mic')}Send feedback</a><a class="ghost sm" href="#/">Plan a trip</a></p>
+      </div>
+    </div>
+  </div></section>
+  <section class="band" style="padding-bottom:0"><div class="wrap"><h2>How Raahi works</h2>
     <p>Raahi is a free web app that runs in your browser. Your trips, profiles and keys stay on your device. It installs as an app from the browser menu.</p></div></section>
   <section class="band"><div class="wrap grid g2">
     <div>

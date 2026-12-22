@@ -23,7 +23,9 @@ const routes = {
   kit: () => import('./views/kit.js'),
   saved: () => import('./views/saved.js'),
   reels: () => import('./views/reels.js'),
-  live: () => import('./views/live.js')
+  live: () => import('./views/live.js'),
+  feedback: () => import('./views/feedback.js'),
+  inbox: () => import('./views/inbox.js')
 };
 
 export function parseHash() {
@@ -54,6 +56,8 @@ async function render(keep = false) {
   $$('nav.main a').forEach(a => a.classList.toggle('on', a.dataset.r === cur));
   const more = $('nav.main details.more');
   if (more) { more.open = false; more.querySelector('summary').classList.toggle('on', !!more.querySelector(`a[data-r="${cur}"]`)); }
+  // The page someone was on, sent with feedback so a problem is easy to find.
+  if (r.route !== 'feedback') { try { sessionStorage.setItem('raahi.lastPage', `#/${location.hash.replace(/^#\/?/, '').split('?')[0]}`); } catch { /* private mode */ } }
   const loader = routes[r.route] || routes[''];
   try {
     const mod = await loader();

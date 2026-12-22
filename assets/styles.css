@@ -1022,3 +1022,12 @@ button.who:hover{background:rgba(255,255,255,.2)}
 .d-n{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#c79b3b;color:#1c1405;font-size:10px;margin-right:6px;vertical-align:1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media(max-width:600px){.d-dmap{float:none;margin:0 0 8px}.d-dmap .smap{width:100% !important}}
 @media print{.d-dmap{float:right}.d-day h2,.d-daymeta{max-width:calc(100% - 250px)}}
+/* About: the developer */
+.dev{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:start;margin-top:12px;max-width:820px}
+.dev h2{margin:2px 0 8px}
+.dev-av{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold1),var(--gold2));color:#1c1405;font:700 30px/1 'Cormorant Garamond',serif}
+@media(max-width:560px){.dev{grid-template-columns:1fr}}
+/* Feedback */
+.fb-kinds{margin-bottom:10px}
+.fb .withmic{position:relative}
+.fbi p{margin:4px 0}
