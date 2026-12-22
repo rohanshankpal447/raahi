@@ -22,10 +22,26 @@ function nextDate(month, day, now) {
 const weekday = ymd => new Date(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)).getDay();
 const nextFriday = from => { let d = addDays(from, 1); while (weekday(d) !== 5) d = addDays(d, 1); return d; };
 
+const WDS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const WD_RE = /\b(sunday|monday|tuesday|tues|wednesday|weds|thursday|thurs|friday|saturday)\b/g;
+const wdIndex = w => WDS.findIndex(x => x.startsWith(w.slice(0, 3)));
+// The first date on or after `from` that falls on weekday `w`.
+const onOrAfter = (from, w) => { let d = from; for (let i = 0; i < 7 && weekday(d) !== w; i++) d = addDays(d, 1); return d; };
+// "5pm", "9 pm", "17:30", "9:15 am" to HH:MM.
+function clock(s) {
+  const m = String(s || '').match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b|\b(\d{1,2}):(\d{2})\b/i);
+  if (!m) return '';
+  let h = +(m[1] || m[4]); const mi = +(m[2] || m[5] || 0);
+  if (m[3]) { if (/pm/i.test(m[3]) && h < 12) h += 12; if (/am/i.test(m[3]) && h === 12) h = 0; }
+  return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : '';
+}
+const modeOf = s => /\btrain|rail\b/.test(s) ? 'train' : /\bfl(?:y|ight)\b/.test(s) ? 'flight' : /\bbus\b/.test(s) ? 'bus' : /\b(?:drive|driving|car|road ?trip)\b/.test(s) ? 'car' : '';
+const NOT_PLACE = new RegExp(`^(?:${[...WDS, 'morning', 'afternoon', 'evening', 'night', 'safari', 'safaris', 'wedding', 'back', 'home', 'train', 'flight', 'bus', 'day', 'days', 'we', 'i', 'it', 'there', 'both', 'next', 'the', 'a', 'our', 'my', 'friend', 'friends', 'attend', 'leave', 'return', 'come', 'reach', 'stay', 'rest', 'explore', 'just', 'also', 'go', 'head', 'drive', 'take', 'catch', 'by', 'in', 'on', 'at', 'for'].join('|')})$`, 'i');
+
 export function parseTripPrompt(raw, now = today()) {
-  const text = ` ${String(raw || '').replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim()} `;
+  const text = ` ${String(raw || '').replace(/[\u2013\u2014]/g, '-').replace(/\.{2,}/g, '. ').replace(/\s+/g, ' ').trim()} `;
   const t = text.toLowerCase();
-  const out = { text: raw, home: '', dest: '', places: [], days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [] };
+  const out = { text: raw, home: '', dest: '', places: [], days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outMode: '', retDate: '', retTime: '', retMode: '', retFrom: '', events: [] };
   // Drop "want to", "planning to" and the must-see clause, so "must visit Tokyo" is not read as the destination.
   const mustRe = /\b(?:must[\s-]?(?:see|visit|do|haves?)|must include|shortlist(?:ed)?(?: places)?|want to see|wish ?list|covering|cover|including|places?:)\s*(?:are|is|:)?\s*([^.;!?]+)/i;
   const mm = text.match(mustRe);
@@ -38,7 +54,15 @@ export function parseTripPrompt(raw, now = today()) {
   if (home) out.home = cap(home[1]);
   // Destination: "to Rajasthan", "trip to Kerala", "visit Japan", "go to Goa".
   const dest = clean.match(new RegExp(`\\b(?:to|visit|visiting|explore|exploring|holiday in|vacation in|trip in|travel(?:ling)? in)\\s+${PLACE}${STOP}`, 'i'));
-  if (dest && !/^(see|visit|go|do|be|the|a)$/i.test(dest[1].trim())) out.dest = cap(dest[1]);
+  if (dest && !/^(see|visit|go|do|be|the|a)$/i.test(dest[1].trim()) && !NOT_PLACE.test(dest[1].trim().split(' ')[0])) out.dest = cap(dest[1]);
+  // "rajasthan trip - feb 19 ... to sawai madhopur": the region leads, the "to" place is the first stop.
+  const leadLow = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/i);
+  let firstStop = '';
+  if (leadLow && !/^(i|we|my|our|a|the|weekend|family|solo|honeymoon|long|plan|trip|this|next|one|day|short|quick|road)$/i.test(leadLow[1].split(' ')[0])) {
+    const region = cap(leadLow[1]);
+    if (out.dest && out.dest.toLowerCase() !== region.toLowerCase()) firstStop = out.dest;
+    out.dest = region;
+  }
   // "Kerala trip ...", "Japan 8 days ...", "Udaipur 20 to 24 Feb": the place leads the sentence.
   if (!out.dest) {
     const lead = clean.match(/^\s*([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|\d)/) || clean.match(/\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/);
@@ -49,6 +73,17 @@ export function parseTripPrompt(raw, now = today()) {
   if (mustBody) {
     out.places = mustBody.split(/,|\band\b|&|\/|\+/i).map(x => x.replace(/\b(?:etc|also|too|places?)\b/gi, '')).map(cap)
       .filter(x => x.length > 1 && !/^(\d+|days?|nights?|budget|low|high|mid)$/i.test(x)).slice(0, 10);
+  }
+  // Stops told as a story: "visit ranthambore ... then visit bundi ... then chittorgarh".
+  if (!out.places.length) {
+    const chain = firstStop ? [firstStop] : [];
+    for (const m of clean.matchAll(new RegExp(`\\b(?:visit|visiting|explore|exploring|then|stay in|stay at|go to|head to|reach|reaching)\\s+(?:visit\\s+|explore\\s+|to\\s+)?${PLACE}${STOP}`, 'gi'))) {
+      const c = cap(m[1]), first = c.split(' ')[0];
+      if (c.length < 2 || NOT_PLACE.test(first) || c.toLowerCase() === (out.home || '').toLowerCase() || c.toLowerCase() === (out.dest || '').toLowerCase()) continue;
+      if (!chain.some(x => x.toLowerCase() === c.toLowerCase())) chain.push(c);
+    }
+    if (chain.length > (firstStop ? 1 : 0)) out.places = chain.slice(0, 10);
+    else if (firstStop) out.places = [firstStop];
   }
 
   // Length: "5 days", "4 nights", "a week", "long weekend", "weekend".
@@ -68,6 +103,56 @@ export function parseTripPrompt(raw, now = today()) {
     out.start = `${m[1]}-${m[2]}-${m[3]}`;
   } else if ((m = t.match(/\b(?:on|from|starting)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\b/)) && MON[m[2].slice(0, 3)]) {
     out.start = nextDate(MON[m[2].slice(0, 3)], +m[1], now);
+  }
+  // A lone date anywhere: "feb 19", "19th feb". An evening or night train or bus right after it
+  // means leaving home that day and reaching the first stop the next morning.
+  let dateAt = -1;
+  if (!out.start) {
+    const found = [...t.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/g)].filter(x => MON[x[2].slice(0, 3)]).map(x => [nextDate(MON[x[2].slice(0, 3)], +x[1], now), x.index])
+      .concat([...t.matchAll(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b/g)].filter(x => MON[x[1].slice(0, 3)] && /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/.test(x[1])).map(x => [nextDate(MON[x[1].slice(0, 3)], +x[2], now), x.index]))
+      .sort((a, b) => a[1] - b[1]);
+    if (found.length) { out.start = found[0][0]; dateAt = found[0][1]; }
+  }
+  if (out.start && dateAt >= 0) {
+    const near = t.slice(dateAt, dateAt + 50);
+    if (/\b(?:evening|night|overnight|late)\b/.test(near) && /\b(?:train|bus|flight|fly)\b/.test(near)) { out.outDate = out.start; out.start = addDays(out.start, 1); }
+    out.outMode = modeOf(near);
+  }
+  // Weekdays after the first date ("saturday safari", "back by wednesday") pin the last day.
+  if (out.start && !out.end) {
+    const base = out.outDate || out.start;
+    const wds = [...t.matchAll(WD_RE)].map(x => onOrAfter(base, wdIndex(x[1])));
+    const last = wds.sort().pop();
+    if (last && last >= out.start) out.end = last;
+  }
+  // The way home: "leave bundi to mumbai by wednesday night 9pm train".
+  const back = [...t.matchAll(/\b(?:leave|leaving|return(?:ing)?|back home|head(?:ing)? home|depart(?:ing)?|train back|flight back|fly back)\b[^.;!?]*/g)].pop();
+  if (back) {
+    const b = back[0];
+    out.retTime = clock(b); out.retMode = modeOf(b);
+    const from = b.match(/^(?:leave|leaving|depart(?:ing)?)\s+(?:from\s+)?([a-z][a-z ]{1,30}?)(?=\s+(?:to|for|by|on|at|and|in)\b|$)/);
+    if (from && !NOT_PLACE.test(from[1].trim())) out.retFrom = cap(from[1]);
+    const w = b.match(/\b(sunday|monday|tuesday|tues|wednesday|weds|thursday|thurs|friday|saturday)\b/);
+    if (w && (out.outDate || out.start)) out.retDate = onOrAfter(out.outDate || out.start, wdIndex(w[1]));
+  }
+
+  // Fixed times: "saturday afternoon safari", "wedding by tuesday evening 5pm".
+  const base = out.outDate || out.start;
+  if (base) {
+    const names = [...out.places, out.dest].filter(Boolean);
+    const placeBefore = i => names.map(n => [n, t.lastIndexOf(n.toLowerCase(), i)]).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+    const SLOT = { morning: ['06:30', '10:00'], afternoon: ['14:30', '18:00'], evening: ['14:30', '18:00'] };
+    for (const m of t.matchAll(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+(morning|afternoon|evening)\s+(?:jeep\s+|canter\s+|gypsy\s+)?safari/g)) {
+      const date = onOrAfter(base, wdIndex(m[1])), mo = +date.slice(5, 7), summer = mo >= 3 && mo <= 6;
+      const [s, e] = m[2] === 'morning' ? (summer ? ['06:00', '09:30'] : SLOT.morning) : (summer ? ['15:00', '18:30'] : SLOT.afternoon);
+      out.events.push({ title: `${m[2][0].toUpperCase()}${m[2].slice(1)} safari`, place: placeBefore(m.index), date, start: s, endDate: date, end: e, note: 'Time assumed: the usual safari slot for that month. Check your permit.' });
+    }
+    const big = t.match(/\b(wedding|reception|marriage|sangeet|engagement|haldi|mehendi)\b[^.;!?]{0,40}?\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b(?:\s+(morning|afternoon|evening|night))?([^.;!?]{0,14})/);
+    if (big) {
+      const date = onOrAfter(base, wdIndex(big[2]));
+      const at = clock(big[4]) || { morning: '10:00', afternoon: '14:00', evening: '18:00', night: '20:00' }[big[3]] || '18:00';
+      out.events.push({ title: big[1][0].toUpperCase() + big[1].slice(1), place: out.retFrom || placeBefore(big.index) || out.places[out.places.length - 1] || '', date, start: at, endDate: addDays(date, 1), end: '12:00', note: `From ${at}${clock(big[4]) ? '' : ' (time assumed)'}; end time assumed.` });
+    }
   }
   if (!out.start) {
     if (/\bthis weekend\b/.test(t)) out.start = weekday(now) === 5 || weekday(now) === 6 ? now : nextFriday(now);

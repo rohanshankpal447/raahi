@@ -12,6 +12,7 @@ Raahi keeps no destination data in the repo. When someone searches a place, `js/
 | Wikipedia summaries | Two-line descriptions and photos for guide picks | None | `js/live/wiki.js` |
 | Google Places (New), Maps JavaScript API | Ratings, review counts, hours, photos, hidden gems | User or site key | `js/live/google.js` |
 | Claude | Durations, best times, tips, on request | User key | `js/live/ai.js` |
+| Trip chat AI (Groq, Gemini, Pollinations or Netlify AI Gateway) | Reads the travel agent chat into a trip | Site env vars, see README section 8 | `js/live/chat.js`, `netlify/functions/chat.mjs` |
 | Travelpayouts (Aviasales data) | Recent flight fares | User token, via relay | `js/live/partners.js` |
 | Viator Partner API | Tours with prices and ratings | User key, via relay | `js/live/partners.js` |
 | Open-Meteo | Forecast or last year's weather for trip dates | None | `js/weather.js` |

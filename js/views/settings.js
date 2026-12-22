@@ -1,6 +1,7 @@
 // Connectors: which sites Raahi searches, in what order, and the keys that switch on live data.
 import * as S from '../store.js';
 import { serverStatus, aiWanted, setAiWanted } from '../live/ai.js';
+import { chatWanted, setChatWanted, chatStatus } from '../live/chat.js';
 import { esc, $, $$, toast, whyChip, fresh } from '../ui.js';
 import * as C from '../connectors.js';
 import { clearCache } from '../live/build.js';
@@ -42,6 +43,11 @@ export async function render(el) {
         <span><b>Claude-powered planning: <span id="ai-word">${aiWanted() ? 'On' : 'Off'}</span></b><br><span class="small mute">When on, Claude tunes each plan, answers trip questions, picks restaurants and reads pasted itineraries. When off, Raahi uses its own rules and no Claude tokens or credits are used.</span></span></label>
       <p class="small" id="ai-st">Checking the site's Claude.</p>
     </div>
+    <div class="card aisw" id="chatsw">
+      <label class="switch"><input type="checkbox" id="chat-on" role="switch" ${chatWanted() ? 'checked' : ''}><span class="track" aria-hidden="true"></span>
+        <span><b>AI trip chat: <span id="chat-word">${chatWanted() ? 'On' : 'Off'}</span></b><br><span class="small mute">When on, the chat on the home page reads your trip the way a person would, using a free AI model. Your messages go to that AI to be read. When off, Raahi reads them with its own rules.</span></span></label>
+      <p class="small" id="chat-st">Checking.</p>
+    </div>
   </div></section>
   <section class="band"><div class="wrap grid g2">
     ${Object.keys(C.PROVIDERS).map(catCard).join('')}
@@ -79,6 +85,13 @@ export async function render(el) {
   });
   attach($('#home'), null);
   showClaudeStatus();
+  showChatStatus();
+  $('#chat-on').addEventListener('change', e => {
+    setChatWanted(e.target.checked);
+    $('#chat-word').textContent = e.target.checked ? 'On' : 'Off';
+    toast(e.target.checked ? 'AI trip chat is on for this device' : 'AI trip chat is off: Raahi reads trips with its own rules');
+    showChatStatus();
+  });
   $('#ai-on').addEventListener('change', e => {
     setAiWanted(e.target.checked); st.ai = e.target.checked;
     $('#ai-word').textContent = e.target.checked ? 'On' : 'Off';
@@ -94,6 +107,16 @@ export async function render(el) {
     save('Saved'); clearCache(); forgetAll(); render(el);
   });
   $('#clear').addEventListener('click', () => { clearCache(); forgetAll(); toast('Cached places cleared: they reload live next time'); });
+}
+
+// Which AI reads the trip chat, as the site reports it.
+const AI_NAME = { groq: 'Groq', gemini: 'Google Gemini (free key)', pollen: 'Pollinations', gateway: 'Google Gemini through Netlify' };
+async function showChatStatus() {
+  const box = document.getElementById('chat-st'); if (!box) return;
+  if (!chatWanted()) { box.textContent = 'Off on this device. Nothing is sent to an AI.'; return; }
+  const s = await chatStatus();
+  const p = s.providers?.[0];
+  box.textContent = s.enabled && p ? `On, using ${AI_NAME[p.id] || p.id} (${p.model})${s.providers.length > 1 ? `, with ${s.providers.slice(1).map(x => AI_NAME[x.id] || x.id).join(' and ')} as backup` : ''}.` : `The site has no chat AI right now${s.error ? ` (${s.error})` : ''}, so Raahi uses its own rules.`;
 }
 
 // Shows whether the site's own Claude is switched on, as this browser sees it.

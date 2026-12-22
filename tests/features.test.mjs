@@ -559,3 +559,70 @@ test('every ride gets a public transport link except a walk', async () => {
   assert.match(G.legLinks(a, b, { short: 'Auto' }).transit, /travelmode=transit/);
   assert.equal(G.legLinks(a, b, { short: 'Walk' }).transit, undefined);
 });
+
+test('a long story-like trip message is read without AI', async () => {
+  const A = await import('../js/agent.js');
+  const msg = 'rajasthan trip - feb 19 evening train from mumbai to sawai maddhopur, we will visit ranthambore for saturday afternoon safari then sunday morning safari, both in canters....then visit bundi to just explore it.... then chittorgarh... then we have to attend friend wedding by tuesday evening 5pm...then leave bundi to mumbai by wednesday night 9pm train';
+  const p = A.parseTripPrompt(msg, '2026-12-23');
+  assert.equal(p.home, 'Mumbai'); assert.equal(p.dest, 'Rajasthan');
+  assert.deepEqual(p.places, ['Sawai Maddhopur', 'Ranthambore', 'Bundi', 'Chittorgarh']);
+  assert.equal(p.outDate, '2027-02-19'); assert.equal(p.outMode, 'train');
+  assert.equal(p.start, '2027-02-20'); assert.equal(p.end, '2027-02-24'); assert.equal(p.days, 5);
+  assert.equal(p.retFrom, 'Bundi'); assert.equal(p.retTime, '21:00'); assert.equal(p.retMode, 'train');
+  assert.deepEqual(p.events.map(e => [e.title, e.place, e.date, e.start]), [['Afternoon safari', 'Ranthambore', '2027-02-20', '14:30'], ['Morning safari', 'Ranthambore', '2027-02-21', '06:30'], ['Wedding', 'Bundi', '2027-02-23', '17:00']]);
+  assert.ok(p.events[0].note.includes('assumed'));
+  assert.deepEqual(A.missing({ ...p }), ['budget', 'who']);
+});
+
+test('chat AI: providers, requests, answers and cleaning', async () => {
+  const C = await import('../netlify/lib/chat-core.mjs');
+  const env = o => k => o[k];
+  assert.deepEqual(C.providers(env({})), []);
+  assert.deepEqual(C.providers(env({ GEMINI_API_KEY: 'g', GOOGLE_GEMINI_BASE_URL: 'https://gw.netlify/' })).map(p => [p.id, p.free, p.base]), [['gateway', false, 'https://gw.netlify']]);
+  assert.deepEqual(C.providers(env({ GEMINI_API_KEY: 'g', GOOGLE_GEMINI_BASE_URL: 'https://gw', RAAHI_AI_GATEWAY: 'off' })), []);
+  assert.deepEqual(C.providers(env({ GROQ_API_KEY: 'q', RAAHI_GEMINI_KEY: 'k', GEMINI_API_KEY: 'g', GOOGLE_GEMINI_BASE_URL: 'https://gw' })).map(p => p.id), ['groq', 'gemini', 'gateway']);
+  assert.deepEqual(C.providers(env({ GROQ_API_KEY: 'q', RAAHI_AI: 'off' })), []);
+  assert.deepEqual(C.datesIn('leave feb 19 and back 24th Feb', '2026-12-23'), ['2027-02-19', '2027-02-24']);
+  assert.match(C.calendarHint('2026-12-23', {}, 'feb 19 evening'), /^2027-02-19 Fri, 2027-02-20 Sat/);
+  const [groq, gem] = C.providers(env({ GROQ_API_KEY: 'q', RAAHI_GEMINI_KEY: 'k' }));
+  const input = { messages: [{ role: 'user', content: 'Goa trip' }, { role: 'assistant', content: 'From where?' }, { role: 'user', content: 'Pune, feb 19' }], trip: { dest: 'Goa' }, today: '2026-12-23' };
+  const r1 = C.request(groq, input);
+  assert.equal(r1.url, 'https://api.groq.com/openai/v1/chat/completions'); assert.equal(r1.headers.authorization, 'Bearer q');
+  assert.equal(r1.body.messages[0].role, 'system'); assert.match(r1.body.messages.at(-1).content, /Current trip: \{"dest":"Goa"\}/);
+  assert.match(r1.body.messages.at(-1).content, /2027-02-19 Fri/);
+  const r2 = C.request(gem, input);
+  assert.match(r2.url, /\/v1beta\/models\/gemini-flash-lite-latest:generateContent$/); assert.equal(r2.headers['x-goog-api-key'], 'k');
+  assert.deepEqual(r2.body.contents.map(c => c.role), ['user', 'model', 'user']);
+  assert.throws(() => C.request(groq, { ...input, messages: [{ role: 'assistant', content: 'hi' }] }), /traveller/);
+  assert.equal(C.readAnswer(gem, { candidates: [{ content: { parts: [{ text: '{"a":1}' }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }).text, '{"a":1}');
+  assert.deepEqual(C.parseJson('```json\n{"x":2}\n```'), { x: 2 });
+  const c = C.clean({ reply: 'Lovely \u2014 a safari trip', ask: 'home', question: 'Where from?', options: ['Mumbai'], ready: false,
+    trip: { home: 'Mumbai', places: [{ name: 'Ranthambore', search: 'Sawai Madhopur, Rajasthan' }, 'Bundi', { name: 'bundi' }], start: '2027-02-20', end: '2027-02-19', outMode: 'Train', travellers: '2', budget: 'posh',
+      events: [{ title: 'Safari', place: 'Ranthambore', date: '2027-02-20', start: '14:30', end: '18:00' }, { title: 'No date', start: '10:00' }] } });
+  assert.equal(c.reply, 'Lovely, a safari trip');
+  assert.deepEqual(c.trip.places.map(p => p.name), ['Ranthambore', 'Bundi']);
+  assert.equal(c.trip.end, ''); assert.equal(c.trip.outMode, 'train'); assert.equal(c.trip.travellers, 2); assert.equal(c.trip.budget, '');
+  assert.equal(c.trip.events.length, 1); assert.equal(c.trip.events[0].endDate, '2027-02-20');
+  assert.ok(!/[\u2013\u2014]/.test(C.systemPrompt('2026-12-23').replace('\u2013 or \u2014', '')));
+});
+
+test('nights follow fixed plans: sleep near the park before a morning safari', async () => {
+  const fs = await import('node:fs');
+  const E = await import('../js/engine.js');
+  const pack = JSON.parse(fs.readFileSync(new URL('./fixtures/hadoti.json', import.meta.url)));
+  const prof = { name: 'T', pace: 'medium', weights: { heritage: .7, nature: .6, wildlife: .5 }, visited: [], feedback: {} };
+  const t = { start: { date: '2027-02-20', time: '09:00', town: 'swm' }, end: { date: '2027-02-24', time: '21:00', town: 'bundi' }, towns: ['swm', 'bundi', 'cor'],
+    events: [{ title: 'Wedding', town: 'bundi', startDate: '2027-02-23', startTime: '17:00', endDate: '2027-02-24', endTime: '12:00', prepHrs: 2 }],
+    nightAt: { '2027-02-20': 'swm' }, nightWhy: { '2027-02-20': 'Morning safari starts at 06:30 the next morning' } };
+  const r = E.suggestRoute(pack, t, prof);
+  assert.deepEqual(r.nights, ['swm', 'bundi', 'cor', 'bundi']);
+  t.events.push({ title: 'Morning safari', town: 'swm', startDate: '2027-02-21', startTime: '06:30', endDate: '2027-02-21', endTime: '10:00', prepHrs: 0.5, note: 'Time assumed' });
+  t.nights = E.suggestRoute(pack, t, prof).nights;
+  const plan = E.buildPlan(pack, t, prof);
+  const saf = plan.days[1].items.find(x => x.kind === 'event' && /Morning safari/.test(x.title));
+  assert.ok(saf && saf.why.includes('Time assumed'));
+  // Short of nights: a town that already has its night is not dropped for lack of one.
+  const t2 = { ...t, start: { ...t.start, date: '2027-02-21' }, nightAt: { '2027-02-21': 'swm' } };
+  const n2 = E.suggestRoute(pack, t2, prof).nights;
+  assert.deepEqual(n2, ['swm', 'cor', 'bundi']);
+});

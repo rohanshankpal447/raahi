@@ -112,6 +112,21 @@ To turn it on later:
 
 To turn it off again: switch it off in Connectors (this device), or set `RAAHI_CLAUDE` to `off` and redeploy (everyone).
 
+## 8. The AI trip chat (no Claude)
+
+The chat on the home page sends the conversation to a free AI model through `netlify/functions/chat.mjs` (`/api/chat`). It reads long, story-like messages, never asks for something already said, and fills in the journey, stops, safaris, weddings and other fixed times. When no AI answers, Raahi's own reader (`js/agent.js`) takes over.
+
+It uses the first of these that is set up, and falls through to the next when one is busy:
+
+| Order | Provider | Netlify environment variable | Cost |
+|---|---|---|---|
+| 1 | Groq | `GROQ_API_KEY` (console.groq.com) | Free tier |
+| 2 | Google Gemini | `RAAHI_GEMINI_KEY` (aistudio.google.com, "Get API key") | Free tier |
+| 3 | Pollinations | `POLLINATIONS_KEY` (enter.pollinations.ai) | Free tier |
+| 4 | Netlify AI Gateway | none: Netlify adds it on credit-based plans | Netlify credits, capped by `RAAHI_AI_DAILY_USD` (default 0.03 dollars a day, about 5 credits) |
+
+Switches: `RAAHI_AI=off` turns the chat AI off for everyone; `RAAHI_AI_GATEWAY=off` stops the paid fallback only. Each device can turn it off under Connectors, **AI trip chat**. Optional: `GROQ_MODEL`, `RAAHI_GEMINI_MODEL`, `RAAHI_GATEWAY_MODEL` (default `gemini-flash-lite-latest`), `RAAHI_AI_PER_DEVICE_HOUR` (default 40).
+
 ## Project layout
 
 ```

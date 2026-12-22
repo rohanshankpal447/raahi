@@ -948,3 +948,11 @@ button.why::after{content:"";position:absolute;inset:-6px}
 @media(max-width:560px){.rl-item{grid-template-columns:minmax(0,1fr) auto}.rl-item>.small{grid-column:1/-1;order:3}}
 .withmic{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
 .withmic .mic{width:44px;height:44px;background:var(--zone);color:var(--ink)}
+
+/* Agent review: journey, stops and fixed times in small type */
+.rv{list-style:none;margin:8px 0 2px;padding:0;display:grid;gap:5px;color:#3c4258}
+.rv li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:start;line-height:1.4}
+.rv li>b{font-size:11px;width:18px;height:18px;border-radius:50%;background:#efe6cf;color:#5a4410;display:grid;place-items:center}
+.rv .ic{width:16px;height:16px;margin-top:1px;color:#8a6a1f}
+.msg.note{font-size:13px;background:rgba(255,255,255,.82)}
+.qdate .small{display:block;margin-bottom:2px}

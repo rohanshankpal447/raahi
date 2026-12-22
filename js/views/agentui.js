@@ -1,11 +1,14 @@
-// The start of every trip: talk to Raahi like a travel agent. Type or speak the whole trip,
-// Raahi says what it understood and asks only for what is missing, one question at a time.
+// The start of every trip: talk to Raahi like a travel agent. Type or speak the whole trip.
+// A chat AI (/api/chat) reads the conversation like a person would and keeps the trip up to date;
+// when it is off or busy, Raahi's own reader (agent.js) takes over. Either way Raahi asks only for
+// what is still missing, one question at a time, and never the same question twice in a row.
 import * as S from '../store.js';
-import { esc, $, fmtDay, addDays, today, toast, slug } from '../ui.js';
+import { esc, $, fmtDay, addDays, today, toast, slug, toMin, toHM } from '../ui.js';
 import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET } from '../agent.js';
 import { searchPlaces, km } from '../live/geo.js';
 import { regionPicks } from '../live/wikivoyage.js';
 import { whereIs } from '../live/where.js';
+import { chatWanted, chatStatus, chatTurn } from '../live/chat.js';
 import { micButton, bindMics } from '../voice.js';
 import { icon } from '../icons.js';
 import { go } from '../app.js';
@@ -17,6 +20,9 @@ const EXAMPLES = [
   'Japan 8 days in April from Delhi, luxury, must visit Tokyo, Kyoto and Osaka'
 ];
 const WEEKEND_FROM = ['Goa', 'Rajasthan', 'Kerala', 'Himachal Pradesh', 'Japan', 'Bali'];
+const MODE = { train: 'train', flight: 'flight', bus: 'bus', car: 'road' };
+const SCALARS = ['home', 'dest', 'start', 'end', 'budget', 'pace', 'outDate', 'outTime', 'outMode', 'arriveTime', 'retFrom', 'retDate', 'retTime', 'retMode'];
+const NUMBERS = ['days', 'month', 'amount', 'travellers'];
 
 export function agentHero(prof) {
   return `<div class="agent" id="agent">
@@ -33,8 +39,9 @@ export function agentHero(prof) {
 
 export function bindAgent(root, prof, startWith = '') {
   const chat = $('#chat', root), input = $('#ask-in', root);
-  const s = { home: '', dest: '', places: [], days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], region: null, homeGeo: null, step: '' };
-  let busy = false;
+  const s = { home: '', dest: '', places: [], info: {}, days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outTime: '', outMode: '', arriveTime: '', retFrom: '', retDate: '', retTime: '', retMode: '', events: [], notes: [], assumed: {}, region: null, homeGeo: null, step: '' };
+  const hist = [];                 // the conversation, for the chat AI
+  let busy = false, aiFails = 0, toldLocal = false, lastAsk = '', lastSnap = '';
 
   const bubble = (html, who = 'bot', cls = '') => {
     const d = document.createElement('div'); d.className = `msg ${who} ${cls}`; d.innerHTML = html; chat.append(d);
@@ -45,45 +52,96 @@ export function bindAgent(root, prof, startWith = '') {
   const typing = () => bubble('<span class="dots"><i></i><i></i><i></i></span>', 'bot', 'typing');
   const clearAsk = () => chat.querySelectorAll('.msg .quick').forEach(q => q.remove());
   const chips = (items, multi = false) => `<div class="quick${multi ? ' multi' : ''}">${items.map(([v, l, on]) => `<button type="button" class="qr${on ? ' on' : ''}" data-q="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
+  const sayChips = items => items.length ? `<div class="quick">${items.map(x => `<button type="button" class="qr" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '';
+  // What the traveller tapped also goes into the conversation, so the chat AI knows it.
+  const said = text => { bubble(esc(text), 'me'); hist.push({ role: 'user', content: text }); };
+  const snap = () => JSON.stringify([s.home, s.dest, s.places, s.start, s.end, s.days, s.month, s.budget, s.travellers]);
+  const endDay = () => s.end || (s.start ? addDays(s.start, Math.max(1, s.days) - 1) : '');
+
+  // The trip as the chat AI sees it.
+  const compact = () => ({
+    home: s.home, dest: s.dest, places: s.places.map(n => ({ name: n, search: s.info[n]?.search || '', note: s.info[n]?.note || '' })),
+    start: s.start, end: s.end, days: s.days, month: s.month, outDate: s.outDate, outTime: s.outTime, outMode: s.outMode, arriveTime: s.arriveTime,
+    retFrom: s.retFrom, retDate: s.retDate, retTime: s.retTime, retMode: s.retMode, budget: s.budget, amount: s.amount,
+    travellers: s.travellers, kids: s.kids, pace: s.pace, events: s.events, notes: s.notes
+  });
+
+  // Fold what was understood (from the chat AI or Raahi's reader) into the trip.
+  const merge = p => {
+    if (!p) return;
+    const oldDest = s.dest;
+    for (const k of SCALARS) if (p[k]) s[k] = p[k];
+    for (const k of NUMBERS) if (p[k]) s[k] = p[k];
+    if (p.kids) s.kids = true;
+    if (p.budget) delete s.assumed.budget;
+    if (p.travellers) delete s.assumed.who;
+    if (p.places?.length) {
+      s.places = p.places.map(x => typeof x === 'string' ? x : x.name);
+      p.places.forEach(x => { if (typeof x !== 'string' && (x.search || x.note)) s.info[x.name] = { search: x.search || '', note: x.note || '' }; });
+    }
+    if (p.events?.length) s.events = p.events;
+    if (p.notes?.length) s.notes = p.notes;
+    if (p.interests?.length) s.interests = p.interests;
+    if (p.dest && p.dest !== oldDest) s.region = null;
+    if (p.start && !p.end && !p.days) s.end = '';
+  };
 
   const summary = () => {
     const rows = [
       ['home', icon('home'), s.home ? `From ${s.home}` : ''],
       ['dest', icon('compass'), s.places.length ? s.places.join(', ') : s.dest],
-      ['when', icon('calendar'), s.start ? `${fmtDay(s.start)} to ${fmtDay(s.end || addDays(s.start, Math.max(1, s.days) - 1))}` : s.days ? `${s.days} days${s.month ? ` in ${new Date(2026, s.month - 1, 1).toLocaleString('en-IN', { month: 'long' })}` : ''}` : ''],
-      ['budget', '₹', s.budget ? BUDGET_LABEL[s.budget] : ''],
-      ['who', icon('user'), s.travellers ? `${s.travellers === 1 ? 'Solo' : `${s.travellers} travellers`}${s.kids ? ', with kids' : ''}` : '']
+      ['when', icon('calendar'), s.start ? `${fmtDay(s.start)} to ${fmtDay(endDay())}${s.days ? ` (${s.days} days)` : ''}` : s.days ? `${s.days} days${s.month ? ` in ${new Date(2026, s.month - 1, 1).toLocaleString('en-IN', { month: 'long' })}` : ''}` : ''],
+      ['budget', '₹', s.budget ? `${BUDGET_LABEL[s.budget]}${s.assumed.budget ? ' (assumed)' : ''}` : ''],
+      ['who', icon('user'), s.travellers ? `${s.travellers === 1 ? 'Solo' : `${s.travellers} travellers`}${s.kids ? ', with kids' : ''}${s.assumed.who ? ' (assumed)' : ''}` : '']
     ].filter(r => r[2]);
     return rows.length ? `<div class="understood">${rows.map(([k, ic, t]) => `<button type="button" class="u-chip" data-change="${k}" title="Change">${ic}<span>${esc(t)}</span></button>`).join('')}</div>` : '';
   };
 
-  const ask = async step => {
+  // The journey, stops and fixed times, in small type under the summary.
+  const details = () => {
+    const out = [];
+    if (s.home && (s.outDate || s.outMode || s.retTime || s.retMode)) {
+      const there = `Leave ${s.home}${s.outDate ? ` ${fmtDay(s.outDate)}` : ''}${s.outTime ? ` at ${s.outTime}` : ''}${s.outMode ? ` by ${MODE[s.outMode]}` : ''}${s.arriveTime && s.start ? `, reach ${s.places[0] || s.dest} ${fmtDay(s.start)} about ${s.arriveTime}` : ''}`;
+      const back = `back${s.retFrom ? ` from ${s.retFrom}` : ''}${s.retDate || s.end ? ` ${fmtDay(s.retDate || endDay())}` : ''}${s.retTime ? ` at ${s.retTime}` : ''}${s.retMode ? ` by ${MODE[s.retMode]}` : ''}`;
+      out.push(`<li>${icon('route')}<span>${esc(there)}; ${esc(back)}.</span></li>`);
+    }
+    const other = (n, x) => x?.search && !x.search.toLowerCase().startsWith(n.toLowerCase());
+    if (s.places.some(n => s.info[n]?.note || other(n, s.info[n]))) s.places.forEach((n, i) => { const x = s.info[n] || {}; out.push(`<li><b>${i + 1}</b><span>${esc(n)}${other(n, x) ? ` (stay near ${esc(x.search.split(',')[0])})` : ''}${x.note ? `: ${esc(x.note)}` : ''}</span></li>`); });
+    s.events.forEach(e => out.push(`<li>${icon('clock')}<span>${esc(fmtDay(e.date))} ${esc(e.start)}${e.end && (e.endDate || e.date) === e.date ? ` to ${esc(e.end)}` : ''}: ${esc(e.title)}${e.place ? `, ${esc(e.place)}` : ''}${e.note ? ` <span class="mute">(${esc(e.note)})</span>` : ''}</span></li>`));
+    s.notes.forEach(n => out.push(`<li>${icon('info')}<span>${esc(n)}</span></li>`));
+    return out.length ? `<ul class="rv small">${out.join('')}</ul>` : '';
+  };
+
+  const ask = async (step, o = {}) => {
+    const again = step === lastAsk && snap() === lastSnap && step !== 'review';
+    lastAsk = step; lastSnap = snap();
     s.step = step; clearAsk();
+    const lead = o.q || (again ? 'Sorry, I could not read that. ' : '');
     const n = Math.max(1, Math.min(4, Math.round((s.days || 4) / 2)));
-    if (step === 'dest') bubble(`Where would you like to go? A town, a state or a country is fine.${chips(WEEKEND_FROM.map(x => [x, x]))}`);
-    else if (step === 'picks') bubble(`${esc(s.region.title)} is big. Which places should I build around? For ${s.days || 'a few'} days I would pick about ${n}.${chips([...new Set([...s.region.cities, ...s.region.other])].slice(0, 16).map(x => [x, x, s.places.includes(x)]), true)}<div class="quick"><button type="button" class="qr go" data-q="__done">Done</button><button type="button" class="qr" data-q="__auto">You choose</button></div><p class="small mute">Towns from <a href="${esc(s.region.url)}" target="_blank" rel="noopener">Wikivoyage</a>.</p>`);
-    else if (step === 'home') bubble(`Where does the journey start and end? Your home city or base.${chips([...(prof.home ? [[prof.home, prof.home]] : []), ['__here', 'Use my location']])}`);
-    else if (step === 'when') bubble(`How many days?${chips([['2', 'A weekend'], ['3', '3 days'], ['5', '5 days'], ['7', 'A week'], ['10', '10 days']])}`);
+    if (step === 'clarify') bubble(`${esc(o.q)}${sayChips(o.opts || [])}<div class="quick"><button type="button" class="qr go" data-q="__review">Looks right, show the trip</button></div>`);
+    else if (step === 'dest') bubble(`${esc(o.q || `${lead}Where would you like to go? A town, a state or a country is fine.`)}${chips(WEEKEND_FROM.map(x => [x, x]))}`);
+    else if (step === 'picks') bubble(`${esc(o.q || `${s.region.title} is big. Which places should I build around? For ${s.days || 'a few'} days I would pick about ${n}.`)}${chips([...new Set([...s.region.cities, ...s.region.other])].slice(0, 16).map(x => [x, x, s.places.includes(x)]), true)}<div class="quick"><button type="button" class="qr go" data-q="__done">Done</button><button type="button" class="qr" data-q="__auto">You choose</button></div><p class="small mute">Towns from <a href="${esc(s.region.url)}" target="_blank" rel="noopener">Wikivoyage</a>.</p>`);
+    else if (step === 'home') bubble(`${esc(o.q || `${lead}Where does the journey start and end? Your home city or base.`)}${chips([...(prof.home ? [[prof.home, prof.home]] : []), ['__here', 'Use my location']])}`);
+    else if (step === 'when' && again) bubble(`${esc(o.q || 'Sorry, I could not read the dates. Pick the first and last day here:')}<div class="quick"><label class="qdate"><span class="small">First day</span><input type="date" id="ag-d1" min="${today()}"></label><label class="qdate"><span class="small">Last day</span><input type="date" id="ag-d2" min="${today()}"></label><button type="button" class="qr go" data-q="__range">Use these dates</button></div>`);
+    else if (step === 'when') bubble(`${esc(o.q || 'How many days? Or tell me the dates.')}${chips([['2', 'A weekend'], ['3', '3 days'], ['5', '5 days'], ['7', 'A week'], ['10', '10 days']])}`);
     else if (step === 'start') {
       const opts = [];
       if (s.month) { const a = startInMonth(s.month); opts.push([a, `From ${fmtDay(a)}`], [addDays(a, 7), `From ${fmtDay(addDays(a, 7))}`]); }
       let f = addDays(today(), 1); while (new Date(f).getDay() !== 5) f = addDays(f, 1);
       if (!s.month) opts.push([f, `This Friday, ${fmtDay(f)}`], [addDays(f, 14), `In two weeks, ${fmtDay(addDays(f, 14))}`], [addDays(f, 28), `In a month, ${fmtDay(addDays(f, 28))}`]);
-      bubble(`Which day do you set off?${chips(opts)}<div class="quick"><label class="qdate"><span class="sr">Pick a date</span><input type="date" id="ag-date" min="${today()}" value="${esc(opts[0]?.[0] || '')}"></label><button type="button" class="qr go" data-q="__date">Use this date</button></div>`);
+      bubble(`${esc(o.q || `${lead}Which day do you set off?`)}${chips(opts)}<div class="quick"><label class="qdate"><span class="sr">Pick a date</span><input type="date" id="ag-date" min="${today()}" value="${esc(opts[0]?.[0] || '')}"></label><button type="button" class="qr go" data-q="__date">Use this date</button></div>`);
     }
-    else if (step === 'budget') bubble(`What kind of budget?${chips([['low', 'Easy on the wallet'], ['mid', 'Comfortable'], ['high', 'Luxury']])}`);
-    else if (step === 'who') bubble(`Who is coming?${chips([['1', 'Just me'], ['2', 'Two of us'], ['family', 'Family with kids'], ['4', 'Friends, about 4']])}`);
+    else if (step === 'budget') bubble(`${esc(o.q || `${lead}What kind of budget?`)}${chips([['low', 'Easy on the wallet'], ['mid', 'Comfortable'], ['high', 'Luxury']])}`);
+    else if (step === 'who') bubble(`${esc(o.q || `${lead}Who is coming?`)}${chips([['1', 'Just me'], ['2', 'Two of us'], ['family', 'Family with kids'], ['4', 'Friends, about 4']])}`);
     else if (step === 'review') {
-      const end = s.end || addDays(s.start, Math.max(1, s.days) - 1);
-      bubble(`Here is your trip. Tap anything to change it.${summary()}
+      bubble(`Here is your trip. Tap anything to change it, or just tell me.${summary()}${details()}
         <p class="small mute">${s.home ? `It starts and ends in ${esc(s.home)}. ` : ''}${s.places.length > 1 ? `${s.places.length} places in this order; I will split the nights between them.` : ''}</p>
         <div class="quick"><button type="button" class="btn build" data-q="__build">${icon('route')}Build my plan</button></div>`);
-      void end;
     }
-    input.placeholder = { dest: 'Type a place, or tap one', picks: 'Or type the places, separated by commas', home: 'Type your city', when: 'Or type: 4 days', start: 'Or type a date: 14 Feb', budget: 'Or type: under 40k', who: 'Or type: 3 of us', review: 'Anything to change? Type it, like: make it 6 days' }[step] || input.placeholder;
+    input.placeholder = { dest: 'Type a place, or tap one', picks: 'Or type the places, separated by commas', home: 'Type your city', when: 'Or type: 4 days, or 20 to 24 Feb', start: 'Or type a date: 14 Feb', budget: 'Or type: under 40k', who: 'Or type: 3 of us', clarify: 'Type your answer', review: 'Anything to change? Like: make it 6 days' }[step] || input.placeholder;
   };
 
-  const next = async () => {
+  const next = async (ai = null) => {
     s.budget = budgetBand(s) || s.budget;
     if (s.start && !s.end && s.days) s.end = addDays(s.start, s.days - 1);
     if (s.start && s.end && !s.days) s.days = Math.round((Date.parse(s.end) - Date.parse(s.start)) / 864e5) + 1;
@@ -94,25 +152,33 @@ export function bindAgent(root, prof, startWith = '') {
       t.remove();
       if (!s.region) s.places = [s.dest];
     }
-    if (s.dest && !s.places.length && s.region) return ask('picks');
+    if (s.dest && !s.places.length && s.region) return ask('picks', { q: ai?.question });
+    // The chat AI says the trip is complete: budget and group size fall back to sensible defaults.
+    if (ai?.ready) {
+      if (!s.budget) { s.budget = 'mid'; s.assumed.budget = true; }
+      if (!s.travellers) { s.travellers = 2; s.assumed.who = true; }
+    }
     const need = missing(s);
-    return ask(need[0] || 'review');
+    if (!need.length && ai && !ai.ready && ai.question) return ask('clarify', { q: ai.question, opts: ai.options });
+    const step = need[0] || 'review';
+    const map = { dest: 'dest', picks: 'picks', home: 'home', dates: s.days ? 'start' : 'when', budget: 'budget', who: 'who' };
+    // Use the AI's own wording when it asks about the same thing Raahi still needs.
+    const q = ai && !ai.ready && ai.question && (map[ai.ask] === step || (ai.ask === 'dates' && ['when', 'start'].includes(step))) ? ai.question : '';
+    return ask(step, { q });
   };
 
-  // Read what the traveller typed or said, against the question on screen.
-  const take = async (text, fromChip = false) => {
-    text = String(text || '').trim(); if (!text || busy) return;
-    if (!s.text && !fromChip) s.text = text;
+  // Raahi's own reader: this message, then the whole conversation for anything still missing.
+  const readLocal = (text, fromChip) => {
+    const before = snap();
     const p = parseTripPrompt(text);
-    for (const k of ['home', 'dest', 'start', 'end', 'budget', 'pace']) if (p[k]) s[k] = p[k];
-    for (const k of ['days', 'month', 'amount', 'travellers']) if (p[k]) s[k] = p[k];
-    if (p.kids) s.kids = true;
-    if (p.places.length) s.places = p.places;
-    if (p.dest && p.dest !== s.dest) s.region = null;
-    if (p.start && !p.end) s.end = '';
-    const got = Object.entries(p).some(([k, v]) => !['text', 'interests', 'kids', 'month'].includes(k) && (Array.isArray(v) ? v.length : v));
-    // Short answers to the question asked: "Pune", "4", "luxury".
-    if (!got || fromChip) {
+    merge(p);
+    const all = parseTripPrompt(hist.filter(m => m.role === 'user').map(m => m.content).join('. '));
+    for (const k of SCALARS) if (!s[k] && all[k]) s[k] = all[k];
+    for (const k of NUMBERS) if (!s[k] && all[k]) s[k] = all[k];
+    if (!s.places.length && all.places.length) s.places = all.places;
+    if (!s.events.length && all.events.length) s.events = all.events;
+    // Short answers to the question on screen: "Pune", "4", "luxury".
+    if (snap() === before || fromChip) {
       const st = s.step;
       if (st === 'dest') { s.dest = text.replace(/\b\w/g, c => c.toUpperCase()); s.region = null; s.places = []; }
       else if (st === 'home') s.home = text.replace(/\b\w/g, c => c.toUpperCase());
@@ -120,20 +186,53 @@ export function bindAgent(root, prof, startWith = '') {
       else if (st === 'picks') s.places = text.split(/,|\band\b/).map(x => x.trim()).filter(Boolean).map(x => x.replace(/\b\w/g, c => c.toUpperCase()));
       else if (st === 'who' && /^\d{1,2}$/.test(text)) s.travellers = +text;
     }
-    await next();
+  };
+
+  const aiReady = async () => {
+    if (!chatWanted() || aiFails >= 2) return false;
+    const st = await chatStatus();
+    return !!st.enabled;
+  };
+
+  // One message from the traveller, typed, spoken or tapped.
+  const turn = async (text, fromChip = false) => {
+    text = String(text || '').trim(); if (!text || busy) return;
+    busy = true;
+    try {
+      if (!s.text && !fromChip) s.text = text;
+      if (await aiReady()) {
+        const t = typing();
+        try {
+          const r = await chatTurn(hist, compact());
+          t.remove();
+          aiFails = 0;
+          merge(r.trip);
+          hist.push({ role: 'assistant', content: [r.reply, r.question].filter(Boolean).join(' ') });
+          if (r.reply && r.reply !== r.question) bubble(esc(r.reply));
+          busy = false;
+          return next(r);
+        } catch (e) {
+          t.remove(); aiFails++;
+          console.warn('chat AI:', e.message);
+          if (!toldLocal) { toldLocal = true; bubble('My AI helper is busy, so I am reading this with my own rules for now.', 'bot', 'note'); }
+        }
+      }
+      readLocal(text, fromChip);
+      if (hist.filter(m => m.role === 'user').length === 1) {
+        const got = [s.home && `from ${s.home}`, (s.places.length ? s.places.join(', ') : s.dest), s.start ? `${fmtDay(s.start)} to ${fmtDay(endDay())}` : s.days && `${s.days} days`, s.events.length && `${s.events.length} fixed time${s.events.length > 1 ? 's' : ''}`, budgetBand(s) && BUDGET_LABEL[budgetBand(s)].toLowerCase(), s.travellers && `${s.travellers} traveller${s.travellers > 1 ? 's' : ''}`].filter(Boolean);
+        if (got.length) bubble(`Got it: ${esc(got.join(', '))}.`);
+      }
+      busy = false;
+      return next();
+    } finally { busy = false; }
   };
 
   root.addEventListener('submit', e => {
     if (e.target.id !== 'ask') return;
     e.preventDefault();
-    const text = input.value.trim(); if (!text) return;
-    bubble(esc(text), 'me'); input.value = '';
-    if (chat.querySelectorAll('.msg.me').length === 1) {
-      const p = parseTripPrompt(text);
-      const said = [p.home && `from ${p.home}`, (p.places.length ? p.places.join(', ') : p.dest), p.days && `${p.days} days`, budgetBand(p) && BUDGET_LABEL[budgetBand(p)].toLowerCase(), p.travellers && `${p.travellers} traveller${p.travellers > 1 ? 's' : ''}`].filter(Boolean);
-      if (said.length) bubble(`Got it: ${esc(said.join(', '))}.`);
-    }
-    take(text);
+    const text = input.value.trim(); if (!text || busy) return;
+    said(text); input.value = '';
+    turn(text);
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#ask', root).requestSubmit(); } });
   input.addEventListener('voice-done', () => $('#ask', root).requestSubmit());
@@ -143,36 +242,48 @@ export function bindAgent(root, prof, startWith = '') {
   root.addEventListener('click', async e => {
     const ex = e.target.closest('[data-ex]');
     if (ex) { input.value = EXAMPLES[+ex.dataset.ex]; $('#ask', root).requestSubmit(); return; }
+    const sy = e.target.closest('[data-say]');
+    if (sy) { if (busy) return; clearAsk(); said(sy.dataset.say); turn(sy.dataset.say, true); return; }
     const ch = e.target.closest('[data-change]');
     if (ch) {
       const k = ch.dataset.change;
-      if (k === 'when') { s.start = ''; s.end = ''; } else if (k === 'dest') { s.dest = ''; s.places = []; s.region = null; } else if (k === 'who') { s.travellers = 0; s.kids = false; } else if (k === 'home') { s.home = ''; s.homeGeo = null; } else if (k === 'budget') { s.budget = ''; s.amount = 0; }
+      if (k === 'when') { s.start = ''; s.end = ''; s.outDate = ''; s.retDate = ''; } else if (k === 'dest') { s.dest = ''; s.places = []; s.region = null; } else if (k === 'who') { s.travellers = 0; s.kids = false; } else if (k === 'home') { s.home = ''; s.homeGeo = null; } else if (k === 'budget') { s.budget = ''; s.amount = 0; }
+      lastAsk = '';
       return ask(k === 'when' ? (s.days ? 'start' : 'when') : k);
     }
     const q = e.target.closest('[data-q]'); if (!q) return;
     const v = q.dataset.q;
     if (s.step === 'picks' && !v.startsWith('__')) { q.classList.toggle('on'); const set = new Set(s.places); set.has(v) ? set.delete(v) : set.add(v); s.places = [...set]; return; }
-    if (v === '__done') { if (!s.places.length) { toast('Tap a place or two first'); return; } bubble(esc(s.places.join(', ')), 'me'); return next(); }
-    if (v === '__auto') { s.places = s.region.cities.slice(0, Math.max(1, Math.min(4, Math.round((s.days || 4) / 2)))); bubble(`You choose. ${esc(s.places.join(', '))}.`, 'me'); return next(); }
+    if (v === '__done') { if (!s.places.length) { toast('Tap a place or two first'); return; } said(s.places.join(', ')); return next(); }
+    if (v === '__auto') { s.places = s.region.cities.slice(0, Math.max(1, Math.min(4, Math.round((s.days || 4) / 2)))); said(`You choose. ${s.places.join(', ')}.`); return next(); }
+    if (v === '__review') { clearAsk(); lastAsk = ''; return ask(missing(s)[0] || 'review'); }
     if (v === '__here') {
       if (!navigator.geolocation) { toast('This browser cannot share your location'); return; }
       const t = typing();
       navigator.geolocation.getCurrentPosition(async pos => {
         const w = await whereIs(pos.coords.latitude, pos.coords.longitude).catch(() => null);
         t.remove();
-        if (w?.town) { s.home = w.town; s.homeGeo = { name: w.town, lat: pos.coords.latitude, lng: pos.coords.longitude, region: [w.state, w.country].filter(Boolean).join(', ') }; bubble(esc(`From ${w.town}`), 'me'); next(); }
+        if (w?.town) { s.home = w.town; s.homeGeo = { name: w.town, lat: pos.coords.latitude, lng: pos.coords.longitude, region: [w.state, w.country].filter(Boolean).join(', ') }; said(`From ${w.town}`); next(); }
         else toast('Could not tell the town. Type it instead.');
       }, () => { t.remove(); toast('Location is off. Type your city instead.'); }, { timeout: 12000 });
       return;
     }
-    if (v === '__date') { const d = $('#ag-date', root)?.value; if (!d || d < today()) { toast('Pick a date from today on'); return; } s.start = d; s.end = ''; bubble(esc(`From ${fmtDay(d)}`), 'me'); return next(); }
+    if (v === '__date') { const d = $('#ag-date', root)?.value; if (!d || d < today()) { toast('Pick a date from today on'); return; } s.start = d; s.end = ''; said(`From ${fmtDay(d)}`); return next(); }
+    if (v === '__range') {
+      const a = $('#ag-d1', root)?.value, b = $('#ag-d2', root)?.value;
+      if (!a || !b || a < today() || b < a) { toast('Pick a first day from today on, and a last day after it'); return; }
+      s.start = a; s.end = b; s.days = 0; said(`${fmtDay(a)} to ${fmtDay(b)}`); return next();
+    }
     if (v === '__build') return build(q);
     clearAsk();
-    if (s.step === 'start' && /^\d{4}-/.test(v)) { s.start = v; s.end = ''; bubble(esc(q.textContent), 'me'); return next(); }
-    if (s.step === 'budget') { s.budget = v; bubble(esc(q.textContent), 'me'); return next(); }
-    if (s.step === 'who') { if (v === 'family') { s.travellers = 4; s.kids = true; } else s.travellers = +v; bubble(esc(q.textContent), 'me'); return next(); }
-    bubble(esc(q.textContent), 'me');
-    take(v, true);
+    if (s.step === 'start' && /^\d{4}-/.test(v)) { s.start = v; s.end = ''; said(q.textContent); return next(); }
+    if (s.step === 'budget') { s.budget = v; delete s.assumed.budget; said(q.textContent); return next(); }
+    if (s.step === 'who') { if (v === 'family') { s.travellers = 4; s.kids = true; } else s.travellers = +v; delete s.assumed.who; said(q.textContent); return next(); }
+    if (s.step === 'when' && /^\d{1,2}$/.test(v)) { s.days = +v; said(q.textContent); return next(); }
+    said(q.textContent);
+    if (s.step === 'dest') { s.dest = v; s.region = null; s.places = []; return next(); }
+    if (s.step === 'home') { s.home = v; s.homeGeo = null; return next(); }
+    turn(v, true);
   });
 
   async function build(btn) {
@@ -180,9 +291,19 @@ export function bindAgent(root, prof, startWith = '') {
     const t = typing();
     try {
       const near = name => s.dest && s.dest !== name && !name.includes(',') ? `${name}, ${s.dest}` : name;
-      const find = async name => (await searchPlaces(near(name), 1).catch(() => []))[0] || (await searchPlaces(name, 1).catch(() => []))[0];
-      const places = (await Promise.all(s.places.map(find))).filter(Boolean);
-      const seen = new Set(), dests = places.filter(p => { const k = slug(p.name); if (seen.has(k)) return false; seen.add(k); return true; });
+      const find = async name => {
+        const hint = s.info[name]?.search;
+        return (hint && (await searchPlaces(hint, 1).catch(() => []))[0]) || (await searchPlaces(near(name), 1).catch(() => []))[0] || (await searchPlaces(name, 1).catch(() => []))[0];
+      };
+      const found = await Promise.all(s.places.map(find));
+      // Two names for one spot (Sawai Madhopur and Ranthambore) become one stop.
+      const dests = [], idOf = {};
+      found.forEach((p, i) => {
+        if (!p) return;
+        const same = dests.find(d => km(d, p) < 20);
+        if (same) { idOf[s.places[i]] = slug(same.name); return; }
+        dests.push(p); idOf[s.places[i]] = slug(p.name);
+      });
       if (!dests.length) { t.remove(); bubble('I could not find those places on the map. Check the spelling, or type them again.'); busy = false; btn.disabled = false; return; }
       // Home is never searched near the destination ("Mumbai, Rajasthan" finds a highway). Prefer a town or city.
       const findHome = async name => { const r = await searchPlaces(name, 5).catch(() => []); return r.find(x => /city|town|village|locality|district|county|municipality|administrative/i.test(x.type || '')) || r[0]; };
@@ -190,10 +311,34 @@ export function bindAgent(root, prof, startWith = '') {
       const days = Math.max(1, s.days || 3), start = s.start || addDays(today(), 30), end = s.end || addDays(start, days - 1);
       const far = home ? km(home, dests[0]) : 0;
       const ids = dests.map(d => slug(d.name));
+      // A name the traveller used, to the stop it became.
+      const lc = x => String(x || '').toLowerCase();
+      const townFor = name => {
+        if (!name) return '';
+        if (idOf[name]) return idOf[name];
+        const k = Object.keys(idOf).find(n => lc(n).includes(lc(name)) || lc(name).includes(lc(n)));
+        return k ? idOf[k] : (ids.find(id => id.includes(slug(name))) || '');
+      };
+      const events = s.events.filter(e => e.date >= start && e.date <= end).map(e => {
+        const st = e.start, sameDay = !e.endDate || e.endDate === e.date;
+        let en = e.end || toHM(Math.min(toMin(st) + 180, 23 * 60 + 30));
+        if (sameDay && toMin(en) <= toMin(st)) en = toHM(Math.min(toMin(st) + 180, 23 * 60 + 30));
+        const big = /wedding|reception|marriage|sangeet|haldi|mehendi|party|function/i.test(e.title);
+        return { title: e.title, town: townFor(e.place) || ids[0], startDate: e.date, startTime: st, endDate: sameDay ? e.date : (e.endDate > end ? end : e.endDate), endTime: en, prepHrs: big ? 2 : 0.5, note: e.note || '' };
+      });
+      // Sleep where the evening ends or where tomorrow's early start is.
+      const nightAt = {}, nightWhy = {};
+      events.forEach(ev => {
+        const m = toMin(ev.startTime);
+        if (m >= 15 * 60 && ev.startDate < end) { nightAt[ev.startDate] ||= ev.town; nightWhy[ev.startDate] ||= `${ev.title} runs into the evening there`; }
+        if (m <= 10 * 60 && ev.startDate > start) { const d = addDays(ev.startDate, -1); nightAt[d] ||= ev.town; nightWhy[d] ||= `${ev.title} starts at ${ev.startTime} the next morning`; }
+      });
+      const endTown = townFor(s.retFrom) || ids[ids.length - 1];
       const p = S.active();
       if (home && !p.home) { p.home = home.name; p.homeGeo = home; }
-      if (s.budget) p.budget = PROFILE_BUDGET[s.budget];
+      if (s.budget && !s.assumed.budget) p.budget = PROFILE_BUDGET[s.budget];
       S.upsertProfile(p);
+      const stopNotes = Object.fromEntries(s.places.filter(n => s.info[n]?.note && idOf[n]).map(n => [idOf[n], s.info[n].note]));
       const trip = {
         id: S.uid(), created: Date.now(),
         title: `${s.dest && dests.length > 1 && !dests.some(d => d.name === s.dest) ? s.dest : dests.map(d => d.name).join(', ')}, ${days} day${days > 1 ? 's' : ''}`,
@@ -201,10 +346,12 @@ export function bindAgent(root, prof, startWith = '') {
         home: home ? { name: home.name, lat: home.lat, lng: home.lng, region: home.region || '' } : null,
         dests: dests.map(d => ({ name: d.name, lat: d.lat, lng: d.lng, region: d.region, type: d.type, label: d.label })),
         // Far from home: arrive early after an overnight train or a morning flight; near: arrive mid-morning by road.
-        start: { date: start, time: far > 450 ? '09:00' : '11:00', town: ids[0], label: '' },
-        end: { date: end, time: far > 450 ? '17:00' : '16:00', town: ids[ids.length - 1], label: '' },
-        towns: ids, nights: [], events: [], travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid',
-        profileIds: [p.id], quick: true, outDate: far > 450 ? addDays(start, -1) : start, retDate: end
+        start: { date: start, time: s.arriveTime || (far > 450 ? '09:00' : '11:00'), town: ids[0], label: '' },
+        end: { date: end, time: s.retTime || (far > 450 ? '17:00' : '16:00'), town: ids.includes(endTown) ? endTown : ids[ids.length - 1], label: '' },
+        towns: ids, nights: [], events, nightAt, nightWhy, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid',
+        profileIds: [p.id], quick: true,
+        outDate: s.outDate || (far > 450 ? addDays(start, -1) : start), outTime: s.outTime, outMode: s.outMode,
+        retDate: s.retDate || end, retMode: s.retMode, notes: s.notes, stopNotes
       };
       S.saveTrip(trip); t.remove();
       go(`#/trip/${trip.id}`);

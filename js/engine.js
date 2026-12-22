@@ -58,12 +58,28 @@ export function suggestRoute(pack, trip, prof) {
     }
     notes.push(`${ev.title} fixes the nights from ${ev.startDate} to ${ev.endDate} in ${nameOf(pack, ev.town)}.`);
   });
+  // Nights pinned by the traveller's own plans, like sleeping near the park before a 6:30 safari.
+  Object.entries(trip.nightAt || {}).forEach(([d, town]) => {
+    const i = diffDays(trip.start.date, d);
+    if (i >= 0 && i < N && nights[i] === null && pack.towns.some(x => x.id === town)) {
+      nights[i] = town;
+      notes.push(`Night of ${d} in ${nameOf(pack, town)}: ${trip.nightWhy?.[d] || 'fixed by your plans'}.`);
+    }
+  });
   const free = nights.map((v, i) => v === null ? i : -1).filter(i => i >= 0);
   let towns = trip.towns.slice();
   const need = id => {
     const hrs = pack.places.filter(p => p.town === id && !p.onRoute && p.prio >= 2).reduce((s, p) => s + p.dur * (0.6 + avg((p.cat || []).map(c => prof.weights[c] ?? 0.5))), 0);
     return hrs / (PACE[prof.pace || 'medium'].cap / 60);
   };
+  // Short of nights: a town already slept in before the free nights needs no free one; nor, if still
+  // short, does a town slept in after them (counting from the end of the route).
+  if (free.length && free.length < towns.length) {
+    const at = x => nights.map((v, i) => v === x ? i : -1).filter(i => i >= 0);
+    let rest = towns.filter(x => !at(x).some(i => i < free[0]));
+    for (let k = rest.length - 1; k >= 0 && rest.length > free.length; k--) if (at(rest[k]).some(i => i > free[free.length - 1])) rest.splice(k, 1);
+    if (rest.length) towns = rest;
+  }
   if (free.length < towns.length) {
     const drop = towns.slice().sort((a, b) => need(a) - need(b)).slice(0, towns.length - free.length);
     towns = towns.filter(x => !drop.includes(x));
@@ -233,8 +249,8 @@ export function buildPlan(pack, trip, prof) {
       const s = date === ev.startDate ? t(ev.startTime) - (ev.prepHrs ?? 2) * 60 : 0;
       const e = date === ev.endDate ? t(ev.endTime) : 24 * 60;
       ctx.busy.push({ s, e, id: 'event' });
-      if (date === ev.startDate) ctx.items.push({ s, e: t(ev.startTime), kind: 'event', title: 'Rest and get ready', why: [`${ev.prepHrs ?? 2} h buffer before ${ev.title}`] });
-      ctx.items.push({ s: date === ev.startDate ? t(ev.startTime) : Math.max(s, t('08:00')), e, kind: 'event', title: date === ev.startDate ? `${ev.title} begins` : date === ev.endDate ? `${ev.title} until ${ev.endTime}` : `${ev.title} (all day)`, why: ['Fixed by you'] });
+      if (date === ev.startDate) ctx.items.push({ s, e: t(ev.startTime), kind: 'event', title: (ev.prepHrs ?? 2) < 1 ? 'Get to the start point' : 'Rest and get ready', why: [`${Math.round((ev.prepHrs ?? 2) * 60)} min buffer before ${ev.title}`] });
+      ctx.items.push({ s: date === ev.startDate ? t(ev.startTime) : Math.max(s, t('08:00')), e, kind: 'event', title: date === ev.startDate ? (ev.startDate === ev.endDate ? `${ev.title}, ${ev.startTime} to ${ev.endTime}` : `${ev.title} begins`) : date === ev.endDate ? `${ev.title} until ${ev.endTime}` : `${ev.title} (all day)`, why: ['Fixed by you', ev.note].filter(Boolean) });
       ctx.event = ev;
     });
 
@@ -259,14 +275,16 @@ export function buildPlan(pack, trip, prof) {
         .sort((a, b) => b.dur - a.dur)[0];
       let latestArr = Math.min(t('17:00'), we - 60); let arrWhy = 'Arrive with daylight left';
       if (topNext) { let x = t(closeOf(topNext)) - topNext.dur * 60 - 45; if (x >= t('11:45') && x <= t('15:15')) x -= 45; if (x < latestArr) { latestArr = x; arrWhy = `Arrive by ${toHM(x)} to fit ${topNext.name} (${topNext.dur} h, closes ${closeOf(topNext)})`; } }
-      if (evBusy && evBusy.s - 30 < latestArr) { latestArr = evBusy.s - 30; arrWhy = `Arrive by ${toHM(latestArr)}, before the event prep`; }
+      // An event in the town you leave (a morning safari) comes before the drive; one in the next town after it.
+      const evHere = evBusy && ctx.event && ctx.event.town === from && ctx.event.town !== to;
+      if (evBusy && !evHere && evBusy.s - 30 < latestArr) { latestArr = evBusy.s - 30; arrWhy = `Arrive by ${toHM(latestArr)}, before the event prep`; }
       const latestDep = latestArr - legMins;
       fill(ctx, from, ws, latestDep - 30, { morningOnly: true });
-      const lastEnd = Math.max(0, ...ctx.items.filter(x => x.kind !== 'travel' && x.kind !== 'event').map(x => x.e));
+      const lastEnd = Math.max(0, ...ctx.items.filter(x => x.kind !== 'travel' && x.kind !== 'event').map(x => x.e), evHere ? evBusy.e : 0);
       let dep = Math.max(t(pace.travelStart), lastEnd ? lastEnd + 30 : 0, ws);
-      if (dep > latestDep) dep = Math.max(lastEnd + 15, ws);
+      if (dep > latestDep && !evHere) dep = Math.max(lastEnd + 15, ws);
       let cur = dep;
-      const legWhy = [arrWhy, lastEnd ? `Leave after the morning plans in ${nameOf(pack, from)}` : `Early start to make the most of ${nameOf(pack, to)}`];
+      const legWhy = [evHere ? `Leave after ${ctx.event.title} in ${nameOf(pack, from)}` : arrWhy, lastEnd ? `Leave after the morning plans in ${nameOf(pack, from)}` : `Early start to make the most of ${nameOf(pack, to)}`].filter((x, i, a) => a.indexOf(x) === i);
       if (leg.estimated) legWhy.push('Drive time estimated from distance; check Google Maps');
       ctx.items.push({ s: cur, e: cur + leg.hrs * 60 + stopMins, kind: 'travel', fromName: nameOf(pack, from), toName: nameOf(pack, to), title: `Drive ${nameOf(pack, from)} to ${nameOf(pack, to)} (${leg.km} km, about ${leg.hrs} h${stops.length ? ' plus stops' : ''})`, why: legWhy, from, to });
       const drive = leg.hrs * 60 / (stops.length + 1);
