@@ -369,8 +369,8 @@ function myMapsCsv(plan, pack) {
 
 // Claude: refine once per trip automatically, a button to refine again, and a question box.
 async function setupClaude(trip, pack, prof, plan, rerender) {
-  if (!(await aiOn())) return;
   const slot = document.getElementById('ai-slot'); if (!slot) return;
+  if (!(await aiOn())) { slot.innerHTML = `<a class="ghost" href="#/settings" title="Claude-powered planning is off on this device">Claude: Off</a>`; return; }
   slot.innerHTML = `<a class="ghost" href="#ask" id="ask-jump">Ask Claude</a> <button class="ghost" id="ai" type="button">${trip.ai ? 'Refine again with Claude' : 'Refine with Claude'}</button>`;
   $('#ask-jump').addEventListener('click', e => { e.preventDefault(); document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); });
   const run = async btn => {

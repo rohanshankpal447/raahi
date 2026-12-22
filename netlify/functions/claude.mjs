@@ -3,10 +3,11 @@
 // Guards: only this site's pages may call it, fixed tasks with capped input and output,
 // a per-device hourly limit, a daily limit, and a short memory cache for repeated questions.
 // The hard money cap is the monthly spend limit set in the Anthropic Console.
+// Off unless RAAHI_CLAUDE=on is set: see siteSwitchOn in ../lib/claude-core.mjs.
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import { getStore } from '@netlify/blobs';
-import { TASKS, SYSTEM, MODEL_DEFAULT, BadInput, Limiter, DayBudget, memoryStore, originOk, usd } from '../lib/claude-core.mjs';
+import { siteSwitchOn, TASKS, SYSTEM, MODEL_DEFAULT, BadInput, Limiter, DayBudget, memoryStore, originOk, usd } from '../lib/claude-core.mjs';
 
 const env = k => (globalThis.Netlify?.env?.get?.(k) ?? process.env[k]);
 const limiter = new Limiter({ perIpHour: +env('CLAUDE_PER_DEVICE_HOUR') || 20, perDay: +env('CLAUDE_DAILY_LIMIT') || 400 });
@@ -32,8 +33,10 @@ const json = (status, obj) => new Response(JSON.stringify(obj), { status, header
 export default async (req, context) => {
   const key = env('ANTHROPIC_API_KEY') || env('CLAUDE_API_KEY') || env('ANTHROPIC_KEY');
   const model = env('CLAUDE_MODEL') || MODEL_DEFAULT;
-  if (req.method === 'GET') return json(200, { enabled: !!key, model, at: new Date().toISOString() });
+  const on = siteSwitchOn(env);
+  if (req.method === 'GET') return json(200, { enabled: on && !!key, locked: !on, model, at: new Date().toISOString() });
   if (req.method !== 'POST') return json(405, { error: 'Use POST' });
+  if (!on) return json(503, { error: 'Claude is switched off for this site', locked: true });
   if (!key) return json(503, { error: 'Claude is not switched on for this site yet' });
   const hosts = (env('CLAUDE_ALLOWED_HOSTS') || 'raahi-sai7.netlify.app').split(',').map(s => s.trim()).filter(Boolean);
   if (!originOk(req.headers.get('origin') || '', hosts)) return json(403, { error: 'Only Raahi pages can use this' });

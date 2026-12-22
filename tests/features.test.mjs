@@ -372,3 +372,19 @@ test('rain or heat offers indoor sights only', async () => {
   const items = dayCheck(stops, [], { wx: { rainPct: 80, max: 25, min: 12 } });
   assert.ok(items.some(x => x.indoor));
 });
+
+test('Claude is off unless the owner and the device both switch it on', async () => {
+  const env = o => k => o[k];
+  assert.equal(K.siteSwitchOn(env({ ANTHROPIC_API_KEY: 'gateway-placeholder' })), false, 'a key alone, such as one Netlify injects, is not enough');
+  assert.equal(K.siteSwitchOn(env({ RAAHI_CLAUDE: 'on' })), true);
+  assert.equal(K.siteSwitchOn(env({ RAAHI_CLAUDE: ' ON ' })), true);
+  assert.equal(K.siteSwitchOn(env({ RAAHI_CLAUDE: 'off' })), false);
+  const ai = await import('../js/live/ai.js');
+  const St = await import('../js/store.js');
+  const s = St.settings(); delete s.ai; St.saveSettings(s);
+  assert.equal(ai.aiWanted(), false, 'off by default on a device');
+  assert.equal(await ai.aiOn(), false);
+  await assert.rejects(() => ai.claude('ask', {}), /off on this device/);
+  ai.setAiWanted(true); assert.equal(ai.aiWanted(), true);
+  ai.setAiWanted(false); assert.equal(ai.aiWanted(), false);
+});

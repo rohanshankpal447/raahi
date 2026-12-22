@@ -1,6 +1,6 @@
 // Connectors: which sites Raahi searches, in what order, and the keys that switch on live data.
 import * as S from '../store.js';
-import { serverStatus } from '../live/ai.js';
+import { serverStatus, aiWanted, setAiWanted } from '../live/ai.js';
 import { esc, $, $$, toast, whyChip, fresh } from '../ui.js';
 import * as C from '../connectors.js';
 import { clearCache } from '../live/build.js';
@@ -11,7 +11,7 @@ const KEYS = [
   ['google', 'Google Maps API key', 'Ratings, review counts, opening hours and photos from Google, and better hidden-gem detection.', 'https://console.cloud.google.com/google/maps-apis/credentials', 'Create a key with Maps JavaScript API and Places API (New) enabled, then restrict it to the website https://raahi-sai7.netlify.app/*. Google gives a monthly free allowance; a billing account is required.'],
   ['travelpayouts', 'Travelpayouts token', 'Recent fares inside the Flights tab, with booking links.', 'https://www.travelpayouts.com/', 'Free sign-up; the token is under Profile, API token.'],
   ['viator', 'Viator partner API key', 'Tours with prices, ratings and photos on Explore.', 'https://partnerresources.viator.com/', 'Join the Viator affiliate programme; basic API access comes with it.'],
-  ['claude', 'Claude API key', 'Optional. Only needed if the site owner has not switched Claude on for everyone.', 'https://console.anthropic.com/', 'Pay as you go. The key is sent from your browser straight to Anthropic.']
+  ['claude', 'Claude API key', 'Optional. Used from this browser when Claude-powered planning is on and the site owner has not switched Claude on for everyone.', 'https://console.anthropic.com/', 'Pay as you go. The key is sent from your browser straight to Anthropic.']
 ];
 const IDS = [['agoda', 'Agoda partner ID (cid)'], ['booking', 'Booking.com affiliate ID (aid)'], ['gyg', 'GetYourGuide partner ID'], ['klook', 'Klook affiliate ID'], ['viator', 'Viator partner ID (pid)'], ['travelpayouts', 'Travelpayouts marker']];
 
@@ -36,6 +36,11 @@ export async function render(el) {
   <section class="band zone"><div class="wrap">
     <h1>Connectors</h1>
     <p class="mute">Choose the sites Raahi searches and their order. The first site in each list is the one shown first in plans and stays. Everything here is saved in this browser for ${esc(prof.name)}'s device only.</p>
+    <div class="card aisw" id="aisw">
+      <label class="switch"><input type="checkbox" id="ai-on" role="switch" ${aiWanted() ? 'checked' : ''}><span class="track" aria-hidden="true"></span>
+        <span><b>Claude-powered planning: <span id="ai-word">${aiWanted() ? 'On' : 'Off'}</span></b><br><span class="small mute">When on, Claude tunes each plan, answers trip questions, picks restaurants and reads pasted itineraries. When off, Raahi uses its own rules and no Claude tokens or credits are used.</span></span></label>
+      <p class="small" id="ai-st">Checking the site's Claude.</p>
+    </div>
   </div></section>
   <section class="band"><div class="wrap grid g2">
     ${Object.keys(C.PROVIDERS).map(catCard).join('')}
@@ -43,8 +48,7 @@ export async function render(el) {
   <section class="band zone"><div class="wrap">
     <h2>Keys for live data ${whyChip(['Keys stay in this browser. Google and Claude keys are used directly from your browser; Travelpayouts and Viator keys pass through a small relay on this site, which forwards them to that partner only and stores nothing.', 'Without keys Raahi still works: places come from OpenStreetMap, Wikivoyage and Wikipedia, and every site opens with your search filled in.'])}</h2>
     <div class="grid g2">${KEYS.map(([id, label, what, url, how]) => `<div class="card"><label class="f">${esc(label)}<input type="password" data-key="${id}" value="${esc(st.keys[id] || '')}" autocomplete="off" spellcheck="false"></label><p class="small">${esc(what)}</p><p class="small mute">${esc(how)} <a href="${esc(url)}" target="_blank" rel="noopener">Get one</a></p></div>`).join('')}</div>
-    <div class="card" style="margin-top:12px"><h3>Claude</h3><p class="small" id="ai-st">Checking whether Claude is on for this site.</p>
-    <label class="chip"><input type="checkbox" id="ai-auto" ${st.ai !== false ? 'checked' : ''} style="width:auto;min-height:auto"> Use Claude on this device (tunes plans, answers trip questions, picks restaurants, reads pasted itineraries)</label></div>
+
     <h2 style="margin-top:24px">Partner IDs ${whyChip(['If you join an affiliate programme, your ID is added to the links Raahi opens so bookings are credited to you. Leave blank otherwise.'])}</h2>
     <div class="grid g3">${IDS.map(([id, label]) => `<label class="f">${esc(label)}<input data-id="${id}" value="${esc(st.ids[id] || '')}" autocomplete="off"></label>`).join('')}</div>
     <h2 style="margin-top:24px">You</h2>
@@ -71,10 +75,16 @@ export async function render(el) {
   });
   attach($('#home'), null);
   showClaudeStatus();
+  $('#ai-on').addEventListener('change', e => {
+    setAiWanted(e.target.checked); st.ai = e.target.checked;
+    $('#ai-word').textContent = e.target.checked ? 'On' : 'Off';
+    toast(e.target.checked ? 'Claude-powered planning is on for this device' : 'Claude is off: Raahi uses its own rules');
+    showClaudeStatus();
+  });
   $('#save').addEventListener('click', async () => {
     $$('[data-key]').forEach(i => { const v = i.value.trim(); if (v) st.keys[i.dataset.key] = v; else delete st.keys[i.dataset.key]; });
     $$('[data-id]', el).filter(i => i.tagName === 'INPUT').forEach(i => { const v = i.value.trim(); if (v) st.ids[i.dataset.id] = v; else delete st.ids[i.dataset.id]; });
-    st.ai = $('#ai-auto').checked; st.currency = $('#cur').value;
+    st.ai = aiWanted(); st.currency = $('#cur').value;
     const h = $('#home').value.trim();
     if (h && h !== prof.home) { prof.home = h; try { prof.homeGeo = await resolve($('#home')); } catch {} S.upsertProfile(prof); }
     save('Saved'); clearCache(); forgetAll(); render(el);
@@ -83,13 +93,17 @@ export async function render(el) {
 }
 
 // Shows whether the site's own Claude is switched on, as this browser sees it.
+const cfgKey = () => !!C.cfg().keys.claude;
 async function showClaudeStatus() {
   const box = document.getElementById('ai-st'); if (!box) return;
   const s = await serverStatus();
   const spent = S.settings().aiSpend;
   const row = document.querySelector('[data-st="ai.claude"]');
-  if (row && s.enabled) { row.textContent = 'Live for every visitor'; row.classList.add('mute'); }
-  box.textContent = s.enabled
-    ? `On for every visitor, paid by the site owner (model ${s.model}). No key needed here.${spent ? ` This device has used about $${spent.usd.toFixed(3)} over ${spent.n} answer${spent.n > 1 ? 's' : ''}.` : ''}`
-    : (s.error ? `This browser could not reach the site's Claude (${s.error}). ` : `The site says Claude is not switched on${s.at ? ` (checked ${new Date(s.at).toLocaleTimeString()})` : ''}. Site owner: add ANTHROPIC_API_KEY in Netlify (Site configuration, Environment variables, scope Functions, all deploy contexts), then redeploy. `) + 'A Claude key below works from this browser only.';
+  if (row && s.enabled && aiWanted()) { row.textContent = 'Live for every visitor'; row.classList.add('mute'); }
+  const want = aiWanted();
+  box.textContent = !want
+    ? 'Off on this device. Nothing is sent to Claude.'
+    : s.enabled ? `On. The site's Claude answers (model ${s.model}), paid by the site owner.${spent ? ` This device has used about $${spent.usd.toFixed(3)} over ${spent.n} answer${spent.n > 1 ? 's' : ''}.` : ''}`
+    : s.locked ? `On here, but the site's Claude is locked off by the owner${cfgKey() ? ', so your own Claude key below is used from this browser.' : '. Add your own Claude key below to use it from this browser, or ask the owner to set RAAHI_CLAUDE=on in Netlify.'}`
+    : (s.error ? `This browser could not reach the site's Claude (${s.error}).` : 'The site has no Claude key yet.') + (cfgKey() ? ' Your own Claude key below is used instead.' : ' Add your own Claude key below to use it from this browser.');
 }

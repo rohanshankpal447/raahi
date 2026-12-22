@@ -293,3 +293,13 @@ details.more .menu a:hover,details.more .menu button:hover{background:var(--zone
 .mynote summary { cursor: pointer; color: var(--muted, #5b6170); }
 .mynote textarea { width: 100%; min-height: 52px; font-size: 14px; margin-top: 4px; }
 @media print { .mynote:not([open]) { display: none; } .mynote textarea { border: 0; resize: none; padding: 0; } }
+
+/* Claude on/off switch */
+.aisw{margin-top:14px}
+.switch{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .track{flex:none;width:48px;height:28px;border-radius:999px;background:#c5cae0;position:relative;transition:background .2s;margin-top:2px}
+.switch .track::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.switch input:checked + .track{background:var(--acc)}
+.switch input:checked + .track::after{transform:translateX(20px)}
+.switch input:focus-visible + .track{outline:3px solid var(--ind);outline-offset:2px}

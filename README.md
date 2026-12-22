@@ -82,16 +82,24 @@ Open **Connectors** on the site and paste any of these. Keys stay in your browse
 
 To give every visitor Google data without their own key, put a referrer-restricted key in `js/config.js`.
 
-## 7. Claude for every visitor (site owner pays)
+## 7. Claude for every visitor (off until you switch it on)
 
-Raahi asks Claude to tune each new plan, answer "Ask Claude about this trip" (planned or pasted), pick restaurants, tailor packing lists and read pasted itineraries. It runs in the Netlify function `netlify/functions/claude.mjs`, so the key never reaches a browser.
+Raahi can ask Claude to tune each plan, answer trip questions, pick restaurants and read pasted itineraries, through the Netlify function `netlify/functions/claude.mjs`. Two switches keep it from using tokens or credits you did not mean to spend:
 
-1. In the Anthropic Console (console.anthropic.com), create an API key and set a **monthly spend limit** under Billing. That limit is the hard cap.
-2. In Netlify: **Site configuration > Environment variables**, add `ANTHROPIC_API_KEY` with that key (scope: Functions).
-3. Optional variables: `CLAUDE_MODEL` (default `claude-haiku-5-5`), `CLAUDE_DAILY_LIMIT` (default 400 requests a day for the whole site), `CLAUDE_DAILY_USD` (default 1, a site-wide dollar cap a day, counted in Netlify Blobs), `CLAUDE_PER_DEVICE_HOUR` (default 20), `CLAUDE_ALLOWED_HOSTS` (default `raahi-sai7.netlify.app`; deploy previews of it are allowed too).
-4. Redeploy. Without the key, the site works as before and the Claude buttons stay hidden.
+| Switch | Where | Default |
+|---|---|---|
+| Site lock | Netlify environment variable `RAAHI_CLAUDE` | Off. Claude answers only when it is `on`. |
+| Claude-powered planning | Connectors page, top card, per device | Off. Nothing is sent to Claude from a device until its owner turns this on. |
 
-Rough cost per answer with Claude Haiku 5.5: about $0.001 to $0.003, never more than about $0.0025 because output is capped at 4,000 tokens. With the defaults the site stops at $1 or 400 answers a day, whichever comes first, so at most about $30 a month. The function also caps input and output size, caches repeated questions for six hours, and only answers pages of this site.
+Why a site lock: on credit-based plans, Netlify's AI Gateway can supply an Anthropic key by itself and bill Claude answers to your Netlify credits. A key alone therefore never switches Claude on.
+
+To turn it on later:
+1. Netlify: **Site configuration > Environment variables**, add `RAAHI_CLAUDE` = `on` (scope Functions), then redeploy.
+2. Choose who pays: add your own `ANTHROPIC_API_KEY` (billed by Anthropic; set a monthly spend limit in the Anthropic Console), or leave it unset to let Netlify's AI Gateway answer and charge your Netlify credits.
+3. Optional: `CLAUDE_MODEL` (default `claude-haiku-5-5`), `CLAUDE_DAILY_LIMIT` (default 400 a day), `CLAUDE_PER_DEVICE_HOUR` (default 20).
+4. On the site, open **Connectors** and turn on **Claude-powered planning**.
+
+To turn it off again: switch it off in Connectors (this device), or set `RAAHI_CLAUDE` to `off` and redeploy (everyone).
 
 ## Project layout
 
