@@ -150,7 +150,7 @@ function eatTab(body, meals, town, prof) {
 }
 
 function mapTab(body, places, town) {
-  body.innerHTML = `<div id="map" role="region" aria-label="Map of places in ${esc(town.name)}"></div><p class="small mute">Orange: must-see. Green: hidden gem. Places with approximate locations are not pinned.</p>
+  body.innerHTML = `<div id="map" role="region" aria-label="Map of places in ${esc(town.name)}"></div><p class="small mute">Gold: must-see. Green: hidden gem. Places with approximate locations are not pinned.</p>
     <details style="margin-top:12px"><summary>Google Maps view</summary><iframe title="Google Maps" src="${esc(C.mapsEmbed(town.q || town.name, 12))}" style="width:100%;height:380px;border:0;border-radius:12px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></details>`;
   if (map) { map.remove(); map = null; }
   if (!window.L) { $('#map').innerHTML = '<p class="mute">Map library did not load.</p>'; return; }

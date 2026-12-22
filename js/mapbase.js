@@ -20,7 +20,8 @@ function loadGl() {
 
 // Switch every text label in a MapLibre style to English.
 export function englishLabels(m) {
-  (m.getStyle()?.layers || []).forEach(l => { if (l.type === 'symbol' && l.layout?.['text-field']) { try { m.setLayoutProperty(l.id, 'text-field', EN_LABEL); } catch { /* layer without text */ } } });
+  // Only layers that show a name; road shields show a route number and keep it.
+  (m.getStyle()?.layers || []).forEach(l => { if (l.type === 'symbol' && l.layout?.['text-field'] && JSON.stringify(l.layout['text-field']).includes('name')) { try { m.setLayoutProperty(l.id, 'text-field', EN_LABEL); } catch { /* layer without text */ } } });
 }
 
 export function addBase(map, { maxZoom = 19 } = {}) {

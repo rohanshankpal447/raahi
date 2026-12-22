@@ -75,7 +75,7 @@ export async function render(el, r = { query: {} }) {
       return `<div class="wk" style="animation-delay:${Math.min(i, 12) * 30}ms"><span class="d">${w.days} days<br><span class="small mute">${w.leave ? w.leave + ' leave' : 'no leave'}</span></span>
         <div><b>${esc(fmtDay(w.start))} to ${esc(fmtDay(w.end))}</b><br><span class="small mute">${esc(w.names.join(', '))}</span><div class="days7" style="margin-top:6px">${strip}</div></div>
         <a class="ghost sm" href="#/?start=${esc(w.start)}&end=${esc(w.end)}">Plan a trip</a></div>`;
-    }).join('') + '<p class="small mute">Orange: holiday. Blue: weekend. Peach: leave day.</p>' : '<p class="mute">No breaks match. Allow more leave days, widen the dates or clear the search.</p>');
+    }).join('') + '<p class="small mute">Gold: holiday. Navy: weekend. Peach: leave day.</p>' : '<p class="mute">No breaks match. Allow more leave days, widen the dates or clear the search.</p>');
   };
   let tm = 0;
   $('#wf').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(draw, 120); });
