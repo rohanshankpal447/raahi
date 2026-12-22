@@ -10,7 +10,8 @@ import { maps } from '../links.js';
 import { langForRegion, langFor, phraseList, hearIt, sosFor } from '../phrases.js';
 import { shown, loadRates, CURRENCIES, rateInfo } from '../fx.js';
 import { costLines, travellerProfile } from './trip.js';
-import { roadRoute } from '../live/route.js';
+import { roadRoute, footRoute } from '../live/route.js';
+import { kmBetween } from '../tripgeo.js';
 import { whereIs } from '../live/where.js';
 
 const noteKey = s => String(s.name || '').trim().toLowerCase().slice(0, 80);
@@ -32,7 +33,16 @@ export async function render(el, r) {
     const pts = d.stops.filter(s => s.lat != null);
     if (pts.length < 2 || pts.length > 25 || d.legs.some(l => l.short === 'Long')) return;
     const rr = await roadRoute(pts);
-    if (rr && rr.length === d.legs.length) d.legs.forEach((l, i) => { const info = legInfo(d.stops[l.from], d.stops[l.to], { india, roadKm: rr[i].km }); Object.assign(l, info, { km: rr[i].km, road: true }); });
+    if (!rr || rr.length !== d.legs.length) return;
+    for (const [i, l] of d.legs.entries()) {
+      const A = d.stops[l.from], B = d.stops[l.to], air = kmBetween(A, B);
+      // Same rule as the map: where the car road loops far round a short hop, walk the footpath.
+      if (air <= 3 && rr[i].km >= 2.5 * air + 0.5) {
+        const f = await footRoute(A, B);
+        if (f && f.km < 0.6 * rr[i].km && f.km <= 4) { Object.assign(l, { mode: 'Walk', short: 'Walk', min: f.min, cost: 0, km: f.km, road: true }); continue; }
+      }
+      Object.assign(l, legInfo(A, B, { india, roadKm: rr[i].km }), { km: rr[i].km, road: true });
+    }
   })), 7000);
 
   // Where each day is, for phrases and emergency numbers.
@@ -84,7 +94,7 @@ function page(trip, M, places, r) {
       const leg = d.legs[k - 1];
       const legRow = leg && d.stops[k - 1].lat != null && s.lat != null ? (() => {
         const L = legLinks(d.stops[k - 1], s, leg, { india: M.india });
-        return `<tr class="d-leg"><td></td><td colspan="2">${esc(leg.short)} ${esc(leg.min)} min · ${esc(leg.km)} km${leg.road ? ' by road' : ''}${leg.cost ? ` · about ${esc(inr(leg.cost))}` : leg.cost === 0 ? ' · free' : ''} · <a href="${esc(L.directions)}">Directions</a>${L.uber ? ` · <a href="${esc(L.uber)}">Uber</a>` : ''}${L.ola ? ` · <a href="${esc(L.ola)}">Ola</a>` : ''}</td></tr>`;
+        return `<tr class="d-leg"><td></td><td colspan="2">${esc(leg.short)} ${esc(leg.min)} min · ${esc(leg.km)} km${leg.road ? (leg.short === 'Walk' ? ' on foot' : ' by road') : ''}${leg.cost ? ` · about ${esc(inr(leg.cost))}` : leg.cost === 0 ? ' · free' : ''} · <a href="${esc(L.directions)}">Directions</a>${L.uber ? ` · <a href="${esc(L.uber)}">Uber</a>` : ''}${L.ola ? ` · <a href="${esc(L.ola)}">Ola</a>` : ''}</td></tr>`;
       })() : '';
       const p = s.place || {};
       const t = s.at ?? s.time;

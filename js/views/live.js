@@ -77,6 +77,8 @@ function draw(el, trip, M, di, before, r) {
   const todo = stops.filter(s => s.kind !== 'stay' && !done(s.id));
   const now = nowMin();
   const next = before ? todo[0] : todo.find(s => s.t == null || s.t >= now - 20) || todo[0];
+  const dayOver = !before && next && next.t != null && next.t < now - 90 && now >= 18 * 60;
+  const tomorrow = dayOver && M?.days[di + 1] ? M.days[di + 1].stops.find(s => s.kind !== 'stay') : null;
   const atStop = here ? stops.filter(s => s.lat != null).map(s => ({ s, km: kmBetween(here, s) })).sort((a, b) => a.km - b.km)[0] : null;
   const from = here || (next ? stops[next.k - 1] : null);
   const leg = next && from && next.lat != null && from.lat != null ? legInfo(from, next, { india: M?.india !== false }) : null;
@@ -97,7 +99,10 @@ function draw(el, trip, M, di, before, r) {
   </div></section>
 
   <section class="band lv-body"><div class="wrap lv-grid">
-    ${next ? `<div class="lv-card lv-next">
+    ${dayOver ? `<div class="lv-card lv-next"><p class="lv-label">This evening</p><h2>Today's plan is behind you</h2>
+      <p class="lv-when">${todo.length} stop${todo.length > 1 ? 's' : ''} not ticked. Tick what you did below, or leave the rest.</p>
+      ${tomorrow ? `<p class="lv-ride">Tomorrow starts with <b>${esc(tomorrow.name)}</b>${(tomorrow.at ?? tomorrow.time) != null ? ` at ${esc(toHM(tomorrow.at ?? tomorrow.time))}` : ''}.</p><div class="lv-acts"><a class="btn" href="#/live?trip=${esc(trip.id)}&day=${di + 1}">See tomorrow</a></div>` : ''}</div>`
+    : next ? `<div class="lv-card lv-next">
       <p class="lv-label">${before ? 'First stop' : 'Next'}${atStop && atStop.km < 0.3 ? ` · you are at ${esc(atStop.s.name)}` : ''}</p>
       <h2>${esc(next.name)}</h2>
       <p class="lv-when">${next.t != null ? `${esc(toHM(next.t))}${before ? '' : next.t < now - 20 ? ` · <b>${esc(inHM(now - next.t).replace('in ', ''))} behind plan</b>` : ` · <b>${esc(inHM(next.t - now))}</b>`}` : 'Any time today'}${delay ? ` <span class="chip">running ${delay} min late</span>` : ''}</p>
@@ -195,7 +200,7 @@ async function sideData(c, stops, town, prof) {
   nearby(+c.lat, +c.lng, 4000, 60).then(list => {
     const base = t => t.toLowerCase().replace(/,.*$/, '').replace(/\s*\(.*\)$/, '').trim();
     const planned = new Set(stops.map(s => base(s.name || '')));
-    const rows = list.filter(x => !planned.has(base(x.title)) && base(x.title) !== base(town || '') && !/district|tehsil|railway station|constituency|village$|\(lok sabha|^(city|town|village) in|festival|\bmela\b|election|university|school|college|hospital/i.test(`${x.title} ${x.desc}`))
+    const rows = list.filter(x => !planned.has(base(x.title)) && base(x.title) !== base(town || '') && !/district|tehsil|railway station|constituency|village$|\(lok sabha|^(city|town|village) in|festival|\bmela\b|election|university|school|college|hospital|princely state| state$/i.test(`${x.title} ${x.desc}`))
       .map(x => ({ ...x, km: kmBetween(c, x) })).sort((a, b) => (b.length / (1 + b.km)) - (a.length / (1 + a.km))).slice(0, 6);
     const box = $('#lv-do'); if (!box) return;
     box.innerHTML = rows.length ? `<div class="lv-sights">${rows.map(x => `<a class="lv-sight" href="https://www.google.com/maps/dir/?api=1&destination=${x.lat.toFixed(6)},${x.lng.toFixed(6)}&hl=en" target="_blank" rel="noopener">${x.photo ? `<img src="${esc(x.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="noimg"></span>'}<span><b>${esc(x.title)}</b><span class="small mute">${esc(x.km.toFixed(1))} km${x.desc ? ` · ${esc(x.desc.slice(0, 60))}` : ''}</span></span></a>`).join('')}</div>` : '<p class="small mute">Nothing well known within 4 km. Try the activity sites below.</p>';
