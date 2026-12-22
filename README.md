@@ -123,9 +123,15 @@ It uses the first of these that is set up, and falls through to the next when on
 | 1 | Groq | `GROQ_API_KEY` (console.groq.com) | Free tier |
 | 2 | Google Gemini | `RAAHI_GEMINI_KEY` (aistudio.google.com, "Get API key") | Free tier |
 | 3 | Pollinations | `POLLINATIONS_KEY` (enter.pollinations.ai) | Free tier |
-| 4 | Netlify AI Gateway | none: Netlify adds it on credit-based plans | Netlify credits, capped by `RAAHI_AI_DAILY_USD` (default 0.03 dollars a day, about 5 credits) |
+| 4 | Netlify AI Gateway | none: Netlify adds it on credit-based plans | Netlify credits, capped at about 6 credits a day (`RAAHI_AI_DAILY_USD` for the chat, default 0.015 dollars; `RAAHI_AI_TASKS_DAILY_USD` for local guides and briefs, default 0.02) |
+
+The same function answers one-shot tasks, cached for every visitor in Netlify Blobs so each is paid for once: `resolve` (misspelt or local place names to real places, checked on the map), `places` (an AI local guide for towns the open data knows little about, its spots checked against the map), `brief` (food plan with what to carry and how much, stay types and local chains, SIM, money, getting around, alerts), and every Claude task (`claude:ask`, `claude:refine` and the rest) when Claude is off. With your own Gemini key, `places`, `brief` and `resolve` also search Google (grounding) for fresher answers; `RAAHI_GEMINI_GROUND=off` stops that.
 
 Switches: `RAAHI_AI=off` turns the chat AI off for everyone; `RAAHI_AI_GATEWAY=off` stops the paid fallback only. Each device can turn it off under Connectors, **AI trip chat**. Optional: `GROQ_MODEL`, `RAAHI_GEMINI_MODEL`, `RAAHI_GATEWAY_MODEL` (default `gemini-flash-lite-latest`), `RAAHI_AI_PER_DEVICE_HOUR` (default 40).
+
+## 9. Feedback inbox
+
+Travellers send feedback by voice or text at `#/feedback` (linked from More, the footer and About). It is stored in Netlify Blobs by `netlify/functions/feedback.mjs`. Read it at `#/inbox` with the inbox key (only its SHA-256 is in the code; `RAAHI_ADMIN_KEY` in Netlify also works). The workflow `.github/workflows/feedback.yml` copies it every 6 hours into `feedback/INBOX.md` on the `feedback` branch, once the repository secret `RAAHI_FEEDBACK_KEY` holds the inbox key.
 
 ## Project layout
 

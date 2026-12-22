@@ -182,7 +182,8 @@ export function bindAgent(root, prof, startWith = '') {
     if (!s.events.length && all.events.length) s.events = all.events;
     // Short answers to the question on screen: "Pune", "4", "luxury".
     if (snap() === before || fromChip) {
-      const st = s.step;
+      // A first message of just a place ("kerala", "Spiti valley"): that is where they want to go.
+      const st = s.step || (!s.dest && !s.places.length && text.split(/\s+/).length <= 4 && /^[a-z][a-z .'-]+$/i.test(text) ? 'dest' : '');
       if (st === 'dest') { s.dest = text.replace(/\b\w/g, c => c.toUpperCase()); s.region = null; s.places = []; }
       else if (st === 'home') s.home = text.replace(/\b\w/g, c => c.toUpperCase());
       else if (st === 'when' && /^\d{1,2}$/.test(text)) s.days = +text;

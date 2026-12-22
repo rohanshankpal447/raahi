@@ -23,9 +23,12 @@ function store(name) {
     setJSON: async (k, v) => { await mem.setJSON(k, v); if (blobs) await blobs.setJSON(k, v).catch(() => null); }
   };
 }
-let budget = null, cache = null;
-// About 5 Netlify credits a day at most (180 credits to the dollar).
-const gatewayBudget = () => (budget ||= new DayBudget({ store: store('raahi-chat'), perDay: +env('RAAHI_AI_DAILY') || 800, usdPerDay: +env('RAAHI_AI_DAILY_USD') || 0.03 }));
+let chatBudget = null, taskBudget = null, cache = null;
+// Netlify credits (180 to the dollar): the chat and the one-shot tasks each have their own daily cap,
+// so a busy day of local guides and briefs never stops the chat. About 6 credits a day at most.
+const gatewayBudget = kind => kind === 'chat'
+  ? (chatBudget ||= new DayBudget({ store: store('raahi-chat'), perDay: +env('RAAHI_AI_DAILY') || 800, usdPerDay: +env('RAAHI_AI_DAILY_USD') || 0.015 }))
+  : (taskBudget ||= new DayBudget({ store: store('raahi-ai-budget'), perDay: +env('RAAHI_AI_DAILY') || 800, usdPerDay: +env('RAAHI_AI_TASKS_DAILY_USD') || 0.02 }));
 const answers = () => (cache ||= store('raahi-ai'));
 
 const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'netlify-cdn-cache-control': 'no-store' } });
@@ -52,17 +55,17 @@ async function callModel(p, r, signal) {
 }
 
 // Try each provider in order; the paid one only within its daily cap.
-async function run(list, attempt) {
+async function run(list, attempt, kind = 'task') {
   const tried = [];
   for (const p of list) {
     if (!p.free) {
-      const no = await gatewayBudget().take().catch(() => null);
+      const no = await gatewayBudget(kind).take().catch(() => null);
       if (no) { tried.push('gateway: daily cap reached'); continue; }
     }
     const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 40000);
     try {
       const out = await attempt(p, ac.signal);
-      if (!p.free) await gatewayBudget().spend(gatewayUsd(out.usage || { input: 0, output: 0 })).catch(() => null);
+      if (!p.free) await gatewayBudget(kind).spend(gatewayUsd(out.usage || { input: 0, output: 0 })).catch(() => null);
       return { ...out, provider: p.id, free: p.free };
     } catch (e) {
       console.error(`ai ${p.id}:`, e.status ?? '', e.message, e.detail || '');
@@ -134,7 +137,7 @@ export default async (req, context) => {
   return streamed(async () => run(list, async (p, signal) => {
     const ans = await callProvider(p, q => request(q, input), signal);
     return { ...clean(parseJson(ans.text)), usage: ans.usage, model: ans.model };
-  }));
+  }, 'chat'));
 };
 
 export const config = { path: '/api/chat' };

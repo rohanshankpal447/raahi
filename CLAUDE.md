@@ -16,6 +16,8 @@ Owner: Rohan. Static PWA hosted on Netlify from this repo's `main` branch.
 - New outside sites go in `js/connectors.js` (link providers) or `js/live/` (data sources). Prefer a connector to bundled data. Keyed partner calls go through `netlify/functions/proxy.mjs`, which must allowlist the host.
 - Never put secret keys in the repo. `js/config.js` holds only browser-safe values (referrer-restricted Google key, affiliate IDs).
 - When a value is assumed rather than fetched (hours, durations, costs), say so in the reason string.
+- AI lives behind `/api/chat` (`netlify/functions/chat.mjs`): the trip chat plus tasks in `netlify/lib/ai-tasks.mjs`. Free keys first (Groq, own Gemini), Netlify AI Gateway last with a daily cap. Every AI fact shown to travellers says it came from AI and may need checking; AI coordinates are checked against the map.
+- Feedback from travellers: `feedback/INBOX.md` on the `feedback` branch (or `#/inbox` with the key). Read it at the start of a work session.
 - Tests mock every network call: `node --test tests/engine.test.mjs tests/live.test.mjs tests/features.test.mjs`.
 
 ## Before committing
