@@ -1,5 +1,6 @@
 // Tripadvisor-style destination page, built live: sights, things to do, food, stays, map, getting there.
 import * as S from '../store.js';
+import { needLeaflet } from '../lazy.js';
 import { esc, $, $$, toast, whyChip, addDays, today, fresh } from '../ui.js';
 import { buildTown, slug } from '../live/build.js';
 import { tripPack } from '../live/trip.js';
@@ -9,6 +10,7 @@ import { viatorSearch } from '../live/partners.js';
 import { go } from '../app.js';
 import { addBase } from '../mapbase.js';
 import { icon, catIcon } from '../icons.js';
+import { heart, bindHearts } from '../saved.js';
 import { bookingNeed, LEVELS } from '../booking.js';
 
 const TABS = [['see', 'Top sights', 'spark'], ['do', 'Things to do', 'ticket'], ['eat', 'Food', 'food'], ['map', 'Map', 'pin'], ['go', 'Getting there', 'route']];
@@ -16,6 +18,7 @@ const CATS = ['heritage', 'nature', 'wildlife', 'spiritual', 'art', 'photography
 let map = null;
 
 export async function render(el, r) {
+  await needLeaflet().catch(() => {});
   el = fresh(el);
   const q = r.query;
   el.innerHTML = `<section class="band"><div class="wrap"><div class="card loading"><p id="ld">Gathering live places, hours and photos.</p></div></div></section>`;
@@ -82,7 +85,7 @@ export const fit = (p, prof) => p.score + avg((p.cat || []).map(c => prof.weight
 function card(p, prof, town) {
   const tours = C.list('activities', 'link').slice(0, 2);
   const hrs = p.sessions ? p.sessions.map(s => s.join(' to ')).join(', ') : p.slots ? p.slots.map(s => s.join(' to ')).join(', ') : p.open ? `${p.open} to ${p.close}` : '';
-  return `<article class="pcard">
+  return `<article class="pcard">${heart({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, town: town.name, region: town.region || '', url: p.gUrl || C.mapsSearch(p.q), photo: p.photo, kind: p.cat?.[0] || '' })}
     ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noph c-${esc(p.cat?.[0] || 'place')}">${icon(catIcon(p.cat?.[0]))}</div>`}
     <div class="pc-b">
       <h3><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">${esc(p.name)}</a> ${whyChip([p.why, `Raahi score for you: ${fit(p, prof).toFixed(1)}`])}</h3>
@@ -112,6 +115,7 @@ function sightsTab(body, sights, prof, town) {
   $('#f-cat').addEventListener('change', e => { cat = e.target.value; draw(); });
   $('#f-sort').addEventListener('change', e => { sort = e.target.value; draw(); });
   $('#f-gem').addEventListener('change', e => { gems = e.target.checked; draw(); });
+  bindHearts(body, on => toast(on ? 'Saved. Find it under Saved places.' : 'Removed from saved places'));
   body.addEventListener('click', e => {
     const b = e.target.closest('[data-fb]'); if (!b) return;
     const p = sights.find(x => x.id === b.dataset.id); if (!p) return;

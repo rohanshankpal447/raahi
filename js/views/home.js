@@ -1,8 +1,7 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, addDays, today, toast, diffDays, toHM } from '../ui.js';
+import { esc, $, $$, fmtDay, addDays, today, toast, diffDays, toHM, slug } from '../ui.js';
 import { attach, resolve } from '../live/ac.js';
 import { toParam } from '../live/geo.js';
-import { slug } from '../live/build.js';
 import { go } from '../app.js';
 import { icon } from '../icons.js';
 import { fillTimes } from '../custom.js';
@@ -76,7 +75,7 @@ export async function render(el, r) {
     <h2>Your trips</h2>
     <div class="grid g3">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null; return `<div class="card tripcard">
       <a class="tc-main" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}"><h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${esc(fmtDay(first))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p>${away != null && away >= 0 && away <= 120 ? `<span class="chip gem small">${away === 0 ? 'Starts today' : away === 1 ? 'Starts tomorrow' : `In ${away} days`}</span>` : ''}${(() => { const n = Object.values(t.booked || {}).filter(Boolean).length; return n ? ` <span class="chip small">${n} booked</span>` : ''; })()}</a>
-      <div class="row tc-acts">${t.custom ? '' : `<a class="ghost sm" href="#/trip/${id}">Plan</a>`}<a class="ghost sm" href="#/map/${id}?day=0">Map</a><a class="ghost sm" href="#/eat?trip=${id}&day=0">Food</a><a class="ghost sm" href="#/pack/${id}">Packing</a><a class="ghost sm" href="#/doc/${id}?print=1">PDF</a></div>
+      <div class="row tc-acts">${t.custom ? '' : `<a class="ghost sm" href="#/trip/${id}">Plan</a>`}<a class="ghost sm" href="#/map/${id}?day=0">Map</a><a class="ghost sm" href="#/eat?trip=${id}&day=0">Food</a><a class="ghost sm" href="#/pack/${id}">Packing</a><a class="ghost sm" href="#/kit/${id}">Trip kit</a><a class="ghost sm" href="#/doc/${id}?print=1">PDF</a></div>
     </div>`; }).join('')}</div>
   </div></section>` : ''}
 
@@ -185,6 +184,6 @@ function todayCard(trips) {
       if (n) next = `<p><b>Next: ${esc(n.name)}</b> at ${esc(toHM(n.at))}${n.est ? ' (estimated)' : ''}. <a href="https://www.google.com/maps/dir/?api=1&destination=${(+n.lat).toFixed(6)},${(+n.lng).toFixed(6)}&hl=en" target="_blank" rel="noopener">Directions from here</a></p>`;
       else if (stops.length) next = '<p class="mute">That was the last stop for today. Rest well.</p>';
     }
-    return `<div class="card today"><p class="small mute">Today on your trip</p><h3>${esc(t.title)}: Day ${di + 1}</h3>${next}<div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/live?trip=${id}">Go live</a><a class="ghost sm" href="#/map/${id}?day=${di}">Today's map</a><a class="ghost sm" href="#/eat?trip=${id}&day=${di}&open=1">Food open now</a><a class="ghost sm" href="#/pack/${id}">Packing</a></div></div>`;
+    return `<div class="card today"><p class="small mute">Today on your trip</p><h3>${esc(t.title)}: Day ${di + 1}</h3>${next}<div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/live?trip=${id}">Go live</a><a class="ghost sm" href="#/kit/${id}">Bookings</a><a class="ghost sm" href="#/map/${id}?day=${di}">Today's map</a><a class="ghost sm" href="#/eat?trip=${id}&day=${di}&open=1">Food open now</a><a class="ghost sm" href="#/pack/${id}">Packing</a></div></div>`;
   }).join('')}</div></section>`;
 }

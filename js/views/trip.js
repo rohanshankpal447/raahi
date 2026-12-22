@@ -200,6 +200,7 @@ function itinerary(el, trip, pack, r) {
       <a class="btn" href="#/map/${esc(trip.id)}?day=0">Trip map</a>
       <a class="ghost" href="#/eat?trip=${esc(trip.id)}&day=0">Eat</a>
       <span id="ai-slot"></span>
+      <a class="ghost" href="#/kit/${esc(trip.id)}">Trip kit</a>
       <a class="ghost" href="#/doc/${esc(trip.id)}?print=1">Export PDF</a>
       <a class="ghost" href="#/trip/${esc(trip.id)}/setup">Edit setup</a>
       <a class="ghost" href="#/stays?trip=${esc(trip.id)}">Stays</a>

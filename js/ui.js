@@ -11,6 +11,7 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const inr = v => money(v);
 
 // Dates are handled as local YYYY-MM-DD strings to avoid UTC shifts.
+export const slug = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x';
 export const pad = n => String(n).padStart(2, '0');
 export const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };

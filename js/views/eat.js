@@ -12,7 +12,7 @@ import { dayStops, applyEats } from '../tripgeo.js';
 import { addStop } from '../custom.js';
 import { findFood, filterFood } from '../live/food.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
-import { mapsSearch, googleKey } from '../connectors.js';
+import { mapsSearch, googleKey, list as clist } from '../connectors.js';
 import { THEMES, parseCrave, craveQuery } from '../crave.js';
 
 const PRICE = ['', '₹', '₹₹', '₹₹₹', '₹₹₹₹'];
@@ -162,7 +162,7 @@ async function results(box, ctx, prof, q) {
   const paint = () => {
     const rows = list();
     const cq = craveQuery(f.want, ctx.town);
-    $('#crave-links').innerHTML = `<a class="ghost sm" href="${esc(mapsSearch(cq))}" target="_blank" rel="noopener">Google Maps: ${esc(cq.replace(/ near .*$/, ''))}</a><a class="ghost sm" href="https://www.tripadvisor.com/Search?q=${encodeURIComponent(cq.replace(/ near /, ' '))}" target="_blank" rel="noopener">TripAdvisor</a>`;
+    $('#crave-links').innerHTML = `<a class="ghost sm" href="${esc(mapsSearch(cq))}" target="_blank" rel="noopener">Google Maps: ${esc(cq.replace(/ near .*$/, ''))}</a>${clist('food', 'link').filter(p => p.id !== 'gmfood' && (p.id !== 'happycow' || ['vegetarian', 'eggetarian', 'jain', 'vegan'].includes(f.diet))).map(p => `<a class="ghost sm" href="${esc(p.url({ town: ctx.town, query: cq.replace(/ near /, ' ') }))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join('')}`;
     $('#cnt').innerHTML = `${rows.length} of ${data.rows.length} places match${f.veg === 'only' ? ' (pure vegetarian)' : ''}${f.veg === 'only' && rows.length < 6 && data.rows.length > rows.length ? '. Few places are tagged pure veg on the map. <button class="linkish small" id="vegwide" type="button">Show all places, veg ones first</button>' : ''}`;
     $('#vegwide')?.addEventListener('click', () => { const sel = $('#fv'); sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); });
     const top = picks ? picks.map(p => [rows.find(x => x.id === p.id) || filterFood(data.rows.filter(x => x.id === p.id), {}, ctx.stops)[0], p.why]).filter(([x]) => x) : [];

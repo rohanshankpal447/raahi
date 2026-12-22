@@ -776,3 +776,55 @@ body.is-live .top{box-shadow:inset 0 -3px 0 #c6a15b}
 .d-tab td:first-child,.d-tab td:nth-child(2){white-space:nowrap}
 .d-ph td:nth-child(2),.d-ph td:nth-child(3){white-space:normal}
 @media (max-width:700px){.doc .d-tab td,.doc .d-tab th{white-space:normal!important;padding:5px 4px}.doc .d-tab{font-size:12px;table-layout:fixed}.doc{overflow-wrap:anywhere}}
+
+/* Saved places hearts */
+.pcard{position:relative}
+.heart{position:absolute;top:10px;right:10px;z-index:3;width:38px;height:38px;min-height:38px;border-radius:50%;border:0;display:grid;place-items:center;font-size:19px;line-height:1;cursor:pointer;color:#fff;background:rgba(14,23,54,.45);backdrop-filter:blur(6px);box-shadow:0 4px 12px rgba(0,0,0,.18);transition:transform .15s,background .2s,color .2s}
+.heart:hover{transform:scale(1.08)}
+.heart.on{color:#e5484d;background:#fff}
+.heart.pop{animation:heartpop .35s ease-out}
+@keyframes heartpop{40%{transform:scale(1.35)}100%{transform:scale(1)}}
+.lv-sightw{position:relative}
+.lv-sightw .heart,.saved-i .heart{position:static;width:34px;height:34px;min-height:34px;font-size:16px;color:var(--mute);background:var(--zone);box-shadow:none}
+.lv-sightw{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+.lv-sightw .heart.on,.saved-i .heart.on{color:#e5484d;background:light-dark(#fff0f0,#3a1d1a)}
+.saved-g{margin-bottom:14px}
+.saved-g .btn .ic{width:15px;height:15px;margin-right:4px}
+.saved-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px;margin-top:10px}
+.saved-i{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:10px;align-items:center}
+.saved-i img,.saved-i .noimg{width:56px;height:56px;border-radius:12px;object-fit:cover;background:var(--zone);display:grid;place-items:center}
+.saved-i span{display:grid}
+
+/* Trip kit */
+.kit-count{font-size:17px;margin:0 0 10px}
+.kit-count b{font-family:'Cormorant Garamond',Georgia,serif;font-size:30px}
+.kit-bar{height:8px;border-radius:99px;background:light-dark(#ebe4d3,#2a2f4a);overflow:hidden;max-width:520px}
+.kit-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold1),var(--gold2));transition:width .4s}
+.kit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;align-items:start}
+.kit-grid .card h3{display:flex;gap:8px;align-items:center}
+.kit-grid .card h3 .ic{width:18px;height:18px;color:var(--acct,#8a6a2c)}
+.kit-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.kit-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:start;padding:8px 4px;border-bottom:1px solid var(--line)}
+.kit-list li>span{display:grid;gap:2px}
+.kit-list li.done b{text-decoration:line-through;color:var(--mute)}
+.resv{display:grid;gap:10px;margin-top:8px}
+.resv-c{border:1px solid var(--line);border-radius:16px;padding:10px 12px;background:var(--card)}
+.resv-c.k-train{border-left:4px solid #2340a8}.resv-c.k-flight{border-left:4px solid #c6a15b}.resv-c.k-stay{border-left:4px solid #1f9d55}
+.resv-h{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center}
+.resv-k .ic{width:18px;height:18px}
+.resv-c p{margin:4px 0}
+.resv-ids{display:flex;flex-wrap:wrap;gap:6px}
+.resv-ids .chip{cursor:pointer;font-variant-numeric:tabular-nums}
+#kit-where h4{margin:12px 0 4px}
+
+/* Travel footprint */
+.fp-n{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:8px 0}
+.fp-n span{display:grid;background:var(--zone);border-radius:14px;padding:10px 12px;font-size:12.5px;color:var(--mute)}
+.fp-n b{font:600 28px 'Cormorant Garamond',Georgia,serif;color:var(--ink)}
+
+/* Journal */
+.lv-journal{margin-top:12px;padding-top:10px;border-top:1px solid rgba(138,106,44,.25)}
+.stars{display:flex;gap:4px;margin:4px 0 8px}
+.stars button{background:none;border:0;font-size:26px;line-height:1;color:rgba(138,106,44,.35);cursor:pointer;min-height:auto;padding:2px}
+.stars button.on{color:#c6a15b}
+.lv-journal textarea{background:rgba(255,255,255,.7)}

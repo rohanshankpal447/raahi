@@ -8,11 +8,11 @@ Owner: Rohan. Static PWA hosted on Netlify from this repo's `main` branch.
 - Escape every value that comes from data or the user with `esc()` before it goes into HTML.
 - Dates are local `YYYY-MM-DD` strings; use helpers in `js/ui.js`, never `toISOString()` for dates.
 - Every planner decision must carry a reason string so the UI can show a Why chip.
-- When you add a JS or data file, add it to the `SHELL` list in `sw.js` and bump `CACHE`.
+- Keep the app light. `SHELL` in `sw.js` holds only what the home page needs; every other file is cached the first time it is used. Bump `CACHE` on every change. Load big libraries (Leaflet, QR) through `js/lazy.js` on the pages that use them, never in `index.html`.
 
 ## Live data
 - No preloaded destination data. Places come from `js/live/` at runtime; see `docs/LIVE_DATA.md`.
-- New outside sites go in `js/connectors.js` (link providers) or `js/live/` (data sources). Keyed partner calls go through `netlify/functions/proxy.mjs`, which must allowlist the host.
+- New outside sites go in `js/connectors.js` (link providers) or `js/live/` (data sources). Prefer a connector to bundled data. Keyed partner calls go through `netlify/functions/proxy.mjs`, which must allowlist the host.
 - Never put secret keys in the repo. `js/config.js` holds only browser-safe values (referrer-restricted Google key, affiliate IDs).
 - When a value is assumed rather than fetched (hours, durations, costs), say so in the reason string.
 - Tests mock every network call: `node --test tests/engine.test.mjs tests/live.test.mjs tests/features.test.mjs`.

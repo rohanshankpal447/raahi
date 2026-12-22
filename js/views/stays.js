@@ -1,5 +1,6 @@
 // Agoda-style stays search: live list and map from OpenStreetMap and Google, prices on the sites you choose.
 import * as S from '../store.js';
+import { needLeaflet } from '../lazy.js';
 import { esc, $, $$, addDays, today, fmtDay, toast, whyChip, fresh } from '../ui.js';
 import { buildStays } from '../live/build.js';
 import { attach, resolve } from '../live/ac.js';
@@ -24,6 +25,7 @@ function tripTowns(trip) {
 }
 
 export async function render(el, r) {
+  await needLeaflet().catch(() => {});
   el = fresh(el);
   const q = r.query, prof = S.active();
   const trip = q.trip ? S.getTrip(q.trip) : null;

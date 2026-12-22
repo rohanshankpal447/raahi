@@ -170,6 +170,8 @@ function page(trip, M, places, r) {
     ${dayHtml}
     ${staysHtml}
     ${budgetHtml}
+    ${(trip.resv || []).length ? `<section class="d-sec"><h2>Bookings</h2><table class="d-tab"><tbody>${trip.resv.slice().sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map(x => `<tr><td>${esc(x.date ? fmtDay(x.date) : '')}${x.time ? ` ${esc(x.time)}` : ''}</td><td><b>${esc(x.title)}</b>${x.kind === 'stay' && x.checkout ? ` <span class="d-sub">to ${esc(fmtDay(x.checkout))}</span>` : ''}</td><td>${x.pnr ? `PNR ${esc(x.pnr)} ` : ''}${x.ref ? `Ref ${esc(x.ref)}` : ''}</td><td>${C.list('status', 'link').filter(p => (p.for === 'train' && x.train) || (p.for === 'flight' && x.flight)).slice(0, 1).map(p => `<a href="${esc(p.url(x))}">Live status</a>`).join('')}</td></tr>`).join('')}</tbody></table></section>` : ''}
+    ${Object.keys(trip.journal || {}).length ? `<section class="d-sec"><h2>Journal</h2>${Object.entries(trip.journal).sort().map(([d, j]) => `<p><b>${esc(fmtDay(d))}</b> ${'★'.repeat(j.stars || 0)}${j.note ? ` ${esc(j.note)}` : ''}</p>`).join('')}</section>` : ''}
     ${phraseHtml}
     ${sosHtml}
     <footer class="d-foot">Made with Raahi on ${esc(fmtLong(today()))}. Times are planned estimates; hours, prices and rules change, so confirm before you pay.</footer>

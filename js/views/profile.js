@@ -1,6 +1,7 @@
 import * as S from '../store.js';
 import { esc, $, $$, toast, download, whyChip } from '../ui.js';
 import { DIET_LABEL } from '../crave.js';
+import { travelStats } from '../stats.js';
 
 const Q_INTERESTS = { heritage: 'Forts, palaces, ruins', nature: 'Lakes, hills, waterfalls', wildlife: 'Safaris and birds', food: 'Local food', spiritual: 'Temples and rituals', adventure: 'Climbs and treks', shopping: 'Markets and crafts', photography: 'Sunrises and views', art: 'Murals, museums, craft villages' };
 
@@ -46,6 +47,9 @@ export async function render(el, r = { query: {} }) {
     <p><a class="ghost" href="#/profile?quiz=1">Take the 7-question quiz</a></p>
     <p class="mute">Raahi uses this to decide pace, what to include and where to stay. Tapping "Loved it" or "Not for me" on a plan nudges these numbers, so the next plan fits better.</p>
   </div></section>
+  ${(st => st.trips ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card footprint"><h3>Your travel footprint</h3>
+    <div class="fp-n">${[[st.trips, 'trips'], [st.days, 'days on the road'], [st.towns.length, 'towns'], [st.states.length, 'states'], [st.countries.length, st.countries.length === 1 ? 'country' : 'countries'], [st.km.toLocaleString('en-IN'), 'km between towns']].map(([n, l]) => `<span><b>${esc(n)}</b>${esc(l)}</span>`).join('')}</div>
+    ${st.states.length ? `<p class="small mute">States: ${esc(st.states.join(', '))}</p>` : ''}${st.towns.length ? `<p class="small mute">Towns: ${esc(st.towns.slice(0, 30).join(', '))}</p>` : ''}</div></div></section>` : '')(travelStats(S.trips()))}
   <section class="band"><div class="wrap grid g2">
     <form class="card grid" id="pf">
       <div class="grid g2"><label class="f">Name<input id="p-name" value="${esc(p.name)}"></label><label class="f">Home city<input id="p-home" value="${esc(p.home)}"></label>

@@ -19,6 +19,8 @@ const routes = {
   import: () => import('./views/import.js'),
   pack: () => import('./views/pack.js'),
   doc: () => import('./views/doc.js'),
+  kit: () => import('./views/kit.js'),
+  saved: () => import('./views/saved.js'),
   live: () => import('./views/live.js')
 };
 
@@ -44,7 +46,7 @@ async function render(keep = false) {
   const r = parseHash();
   if (keep === true) r.query.keepScroll = 1;
   const main = $('#view');
-  const cur = r.route === 'live' ? 'live' : r.route === '' ? (r.query.tab === 'explore' ? 'explore' : 'home') : r.route === 'trip' || r.route === 'map' || r.route === 'pack' || r.route === 'doc' ? 'home' : r.route;
+  const cur = r.route === 'live' ? 'live' : r.route === '' ? (r.query.tab === 'explore' ? 'explore' : 'home') : r.route === 'trip' || r.route === 'map' || r.route === 'pack' || r.route === 'doc' || r.route === 'kit' ? 'home' : r.route;
   $$('nav.main a').forEach(a => a.classList.toggle('on', a.dataset.r === cur));
   const more = $('nav.main details.more');
   if (more) { more.open = false; more.querySelector('summary').classList.toggle('on', !!more.querySelector(`a[data-r="${cur}"]`)); }

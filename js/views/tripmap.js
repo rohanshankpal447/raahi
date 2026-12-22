@@ -3,6 +3,7 @@
 // cost) with mode, time and rough cost, a Play button that walks the day, and edits on the map:
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
+import { needLeaflet } from '../lazy.js';
 import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
@@ -38,6 +39,7 @@ const profFor = trip => {
 };
 
 export async function render(el, r) {
+  await needLeaflet().catch(() => {});
   const trip = S.getTrip(r.id);
   if (!trip) { el.innerHTML = '<div class="wrap band"><h2>Trip not found</h2><p><a href="#/">Plan a new trip</a></p></div>'; return; }
   if (trip.custom) return draw(fresh(el), trip, customModel(trip), r);
@@ -136,6 +138,7 @@ function draw(el, trip, M, r) {
           <button id="wa" type="button">Copy the plan for WhatsApp</button>
           ${M.custom ? '<button id="share" type="button">Copy a share link</button><button id="csv" type="button">Google My Maps file</button>' : ''}
           <a href="#/doc/${esc(trip.id)}?print=1">Export the whole trip as PDF</a>
+          <a href="#/kit/${esc(trip.id)}">Trip kit: checklist and bookings</a>
           <button id="prt" type="button">Print this page</button>
         </div></details>
       </div>

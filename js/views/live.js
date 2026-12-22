@@ -16,6 +16,7 @@ import { sunTimes } from '../live/geo.js';
 import { getJSON } from '../live/net.js';
 import * as C from '../connectors.js';
 import { icon } from '../icons.js';
+import { heart, bindHearts } from '../saved.js';
 import { go } from '../app.js';
 
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
@@ -101,6 +102,7 @@ function draw(el, trip, M, di, before, r) {
   <section class="band lv-body"><div class="wrap lv-grid">
     ${dayOver ? `<div class="lv-card lv-next"><p class="lv-label">This evening</p><h2>Today's plan is behind you</h2>
       <p class="lv-when">${todo.length} stop${todo.length > 1 ? 's' : ''} not ticked. Tick what you did below, or leave the rest.</p>
+      ${journal(trip, date)}
       ${tomorrow ? `<p class="lv-ride">Tomorrow starts with <b>${esc(tomorrow.name)}</b>${(tomorrow.at ?? tomorrow.time) != null ? ` at ${esc(toHM(tomorrow.at ?? tomorrow.time))}` : ''}.</p><div class="lv-acts"><a class="btn" href="#/live?trip=${esc(trip.id)}&day=${di + 1}">See tomorrow</a></div>` : ''}</div>`
     : next ? `<div class="lv-card lv-next">
       <p class="lv-label">${before ? 'First stop' : 'Next'}${atStop && atStop.km < 0.3 ? ` · you are at ${esc(atStop.s.name)}` : ''}</p>
@@ -110,8 +112,9 @@ function draw(el, trip, M, di, before, r) {
       <div class="lv-acts">${links ? `<a class="btn" href="${esc(links.directions)}" target="_blank" rel="noopener">${icon('route')}Directions</a>${links.uber ? `<a class="ghost" href="${esc(links.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${links.ola ? `<a class="ghost" href="${esc(links.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}` : next.lat != null ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${(+next.lat).toFixed(6)},${(+next.lng).toFixed(6)}&hl=en" target="_blank" rel="noopener">${icon('route')}Directions</a>` : ''}
         ${before ? '' : `<button class="ghost" data-done="${esc(next.id)}" type="button">Done, next stop</button>`}</div>
       ${before || !trip ? '' : `<div class="lv-late"><span class="small">${next.t != null && next.t < now - 20 ? 'Shift the rest of the day, or tick this stop off.' : 'Running late?'}</span><button class="seg-b" data-late="15" type="button">+15 min</button><button class="seg-b" data-late="30" type="button">+30 min</button><button class="seg-b" data-late="60" type="button">+1 h</button>${delay ? '<button class="seg-b" data-late="0" type="button">Back on time</button>' : ''}</div>`}
-    </div>` : trip && M ? `<div class="lv-card lv-next"><p class="lv-label">Today</p><h2>${todo.length ? 'Free time' : 'All done for today'}</h2><p class="small">${todo.length ? '' : 'Every stop is ticked. Rest well, or find food and things nearby below.'}</p></div>` : ''}
+    </div>` : trip && M ? `<div class="lv-card lv-next"><p class="lv-label">Today</p><h2>${todo.length ? 'Free time' : 'All done for today'}</h2><p class="small">${todo.length ? '' : 'Every stop is ticked. Rest well, or find food and things nearby below.'}</p>${todo.length ? '' : journal(trip, date)}</div>` : ''}
 
+    ${(() => { const bk = (trip?.resv || []).filter(x => x.date === date || (x.kind === 'stay' && x.checkin && x.checkin <= date && date < (x.checkout || x.checkin))); return bk.length ? `<div class="lv-card"><h3>${icon('ticket')} Booked for today</h3>${bk.map(x => `<p><b>${esc(x.title)}</b>${x.time ? ` · ${esc(x.time)}` : ''}${x.pnr ? ` · PNR ${esc(x.pnr)}` : ''}${x.ref ? ` · Ref ${esc(x.ref)}` : ''}</p><p class="lv-links">${C.list('status', 'link').filter(p => (p.for === 'train' && x.train) || (p.for === 'pnr' && x.pnr) || (p.for === 'flight' && x.flight)).map(p => `<a class="ghost sm" href="${esc(p.url(x))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join('')}</p>`).join('')}<p class="small"><a href="#/kit/${esc(trip.id)}">All bookings</a></p></div>` : ''; })()}
     ${stops.length ? `<div class="lv-card"><h3>Today's plan</h3><ol class="lv-tl">${stops.filter(s => s.kind !== 'stay').map(s => { const d0 = done(s.id), isNext = next && s.id === next.id; return `<li class="${d0 ? 'done' : ''}${isNext ? ' next' : ''}"><button type="button" class="lv-tick" data-tick="${esc(s.id)}" aria-pressed="${d0}" aria-label="${d0 ? 'Mark not done' : 'Mark done'}: ${esc(s.name)}">${d0 ? icon('check') : ''}</button><span class="lv-t">${s.t != null ? esc(toHM(s.t)) : ''}</span><span class="lv-n">${esc(s.kind === 'travel' ? `Arrive in ${s.name}` : s.name)}${s.eat ? ` <span class="chip">${esc(s.note || 'meal')}</span>` : ''}</span></li>`; }).join('')}</ol>
       <p class="small"><a href="#/map/${esc(trip.id)}?day=${di}">Open the day on the map</a></p></div>` : ''}
 
@@ -151,10 +154,14 @@ function bind(el, trip, M, di, date, prof, centre, next, stops, town) {
     if (tick && trip) { const id = tick.dataset.tick || tick.dataset.done, k = `${date}:${id}`; trip.live.done[k] = !trip.live.done[k]; if (!trip.live.done[k]) delete trip.live.done[k]; S.saveTrip(trip); redraw(); return; }
     const late = t.closest('[data-late]');
     if (late && trip) { const v = +late.dataset.late; trip.live.delay[date] = v ? (trip.live.delay[date] || 0) + v : 0; S.saveTrip(trip); toast(v ? `Times from here on moved ${v} min later` : 'Back on the planned times'); redraw(); return; }
+    const star = t.closest('[data-star]');
+    if (star && trip) { (trip.journal ||= {})[date] = { ...(trip.journal[date] || {}), stars: +star.dataset.star }; S.saveTrip(trip); redraw(); return; }
     const ph = t.closest('[data-show]');
     if (ph) { $('#lv-big').textContent = ph.dataset.native; $('#lv-say2').textContent = ph.dataset.say; $('#lv-en').textContent = ph.dataset.en; $('#lv-show').hidden = false; return; }
     if (t.closest('#lv-x') || t.id === 'lv-show') $('#lv-show').hidden = true;
   });
+  bindHearts(el, on => toast(on ? 'Saved to your places' : 'Removed from saved places'));
+  $('#lv-jn', el)?.addEventListener('change', e => { (trip.journal ||= {})[date] = { ...(trip.journal[date] || {}), note: e.target.value.trim().slice(0, 600) }; S.saveTrip(trip); toast('Saved to your trip journal'); });
   const ri = $('#lv-readas', el);
   const readAs = () => { const w = wantOf(S.active()); ri.innerHTML = w.summary.length ? w.summary.map(x => `<span class="chip">${esc(x)}</span>`).join(' ') : ''; };
   readAs();
@@ -203,7 +210,7 @@ async function sideData(c, stops, town, prof) {
     const rows = list.filter(x => !planned.has(base(x.title)) && base(x.title) !== base(town || '') && !/district|tehsil|railway station|constituency|village$|\(lok sabha|^(city|town|village) in|festival|\bmela\b|election|university|school|college|hospital|princely state| state$/i.test(`${x.title} ${x.desc}`))
       .map(x => ({ ...x, km: kmBetween(c, x) })).sort((a, b) => (b.length / (1 + b.km)) - (a.length / (1 + a.km))).slice(0, 6);
     const box = $('#lv-do'); if (!box) return;
-    box.innerHTML = rows.length ? `<div class="lv-sights">${rows.map(x => `<a class="lv-sight" href="https://www.google.com/maps/dir/?api=1&destination=${x.lat.toFixed(6)},${x.lng.toFixed(6)}&hl=en" target="_blank" rel="noopener">${x.photo ? `<img src="${esc(x.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="noimg"></span>'}<span><b>${esc(x.title)}</b><span class="small mute">${esc(x.km.toFixed(1))} km${x.desc ? ` · ${esc(x.desc.slice(0, 60))}` : ''}</span></span></a>`).join('')}</div>` : '<p class="small mute">Nothing well known within 4 km. Try the activity sites below.</p>';
+    box.innerHTML = rows.length ? `<div class="lv-sights">${rows.map(x => `<div class="lv-sightw"><a class="lv-sight" href="https://www.google.com/maps/dir/?api=1&destination=${x.lat.toFixed(6)},${x.lng.toFixed(6)}&hl=en" target="_blank" rel="noopener">${x.photo ? `<img src="${esc(x.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="noimg"></span>'}<span><b>${esc(x.title)}</b><span class="small mute">${esc(x.km.toFixed(1))} km${x.desc ? ` · ${esc(x.desc.slice(0, 60))}` : ''}</span></span></a>${heart({ id: 'wp:' + x.title, name: x.title.replace(/,.*$/, ''), lat: x.lat, lng: x.lng, town, url: x.url, photo: x.photo, kind: x.desc })}</div>`).join('')}</div>` : '<p class="small mute">Nothing well known within 4 km. Try the activity sites below.</p>';
   }).catch(() => { const box = $('#lv-do'); if (box) box.innerHTML = '<p class="small mute">Nearby sights did not load. The activity sites below still work.</p>'; });
 }
 
@@ -220,6 +227,14 @@ async function food(c, stops, town, prof) {
   } catch {
     if ($('#lv-food')) box.innerHTML = `<p class="small mute">Restaurant maps are busy.</p><p class="lv-links"><a class="ghost sm" href="https://www.google.com/maps/search/restaurants/@${(+c.lat).toFixed(5)},${(+c.lng).toFixed(5)},15z?hl=en" target="_blank" rel="noopener">Restaurants on Google Maps</a></p>`;
   }
+}
+
+// A line in the trip journal: how the day was, in stars and words. It goes into the PDF too.
+function journal(trip, date) {
+  if (!trip) return '';
+  const j = trip.journal?.[date] || {};
+  return `<div class="lv-journal"><p class="lv-label">How was today?</p><div class="stars" role="group" aria-label="Rate today">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" class="${(j.stars || 0) >= n ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}" aria-pressed="${(j.stars || 0) >= n}">★</button>`).join('')}</div>
+    <label class="f"><span class="sr">A line about today</span><textarea id="lv-jn" rows="2" maxlength="600" placeholder="The best moment, what to tell friends, what you would skip">${esc(j.note || '')}</textarea></label></div>`;
 }
 
 export const liveOn = () => !!S.settings().live?.on;

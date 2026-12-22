@@ -497,3 +497,32 @@ test('budget amounts also show in a second currency at a live rate', async () =>
   fx.setShown('INR');
   assert.equal(fx.money(1000), '₹1,000');
 });
+
+test('a pasted confirmation becomes a booking with its PNR, flight or stay dates', async () => {
+  const R = await import('../js/resv.js');
+  const t = R.parseConfirmation('IRCTC E-Ticket\nPNR No. : 2456789012\nTrain No./Name: 12955/MMCT JP SUPERFAST\nDate of Journey: 19-Feb-2027\nFrom: MUMBAI CENTRAL (MMCT) To: SAWAI MADHOPUR (SWM)\nDeparture* 17:40 19-Feb-2027');
+  assert.equal(t.kind, 'train'); assert.equal(t.pnr, '2456789012'); assert.equal(t.train, '12955'); assert.equal(t.date, '2027-02-19'); assert.equal(t.time, '17:40');
+  const f = R.parseConfirmation('Your IndiGo booking is confirmed. PNR: K7XQ2M\n6E 2135 Delhi to Jaipur on 20 Feb 2027, departs 06:05');
+  assert.equal(f.kind, 'flight'); assert.equal(f.flight, '6E 2135'); assert.equal(f.ref, 'K7XQ2M'); assert.equal(f.date, '2027-02-20');
+  const h = R.parseConfirmation('Booking confirmation\nHaveli Braj Bhushanjee\nCheck-in: Mon, 22 Feb 2027 (from 12:00)\nCheck-out: Wed, 24 Feb 2027\nBooking ID: 4512398877');
+  assert.equal(h.kind, 'stay'); assert.equal(h.title, 'Haveli Braj Bhushanjee'); assert.equal(h.checkin, '2027-02-22'); assert.equal(h.checkout, '2027-02-24');
+  assert.deepEqual(R.datesIn('on 3/4/2027 and March 9, 2027'), ['2027-04-03', '2027-03-09']);
+});
+
+test('travel footprint counts trips, days, places and distance', async () => {
+  const { travelStats } = await import('../js/stats.js');
+  const st = travelStats([
+    { start: { date: '2027-02-20' }, end: { date: '2027-02-24' }, dests: [{ name: 'Bundi', region: 'Rajasthan, India', lat: 25.44, lng: 75.64 }, { name: 'Chittorgarh', region: 'Rajasthan, India', lat: 24.89, lng: 74.63 }] },
+    { custom: { india: true, days: [{ town: 'Hampi', stops: [{ lat: 15.33, lng: 76.46 }] }] } }
+  ]);
+  assert.equal(st.trips, 2); assert.equal(st.days, 6); assert.deepEqual(st.states, ['Rajasthan']); assert.deepEqual(st.countries, ['India']);
+  assert.ok(st.towns.includes('Hampi')); assert.ok(st.km > 100 && st.km < 140);
+});
+
+test('every connector builds an https link', async () => {
+  const C = await import('../js/connectors.js');
+  const arg = { from: 'DEL', to: 'JAI', dep: '2027-02-20', ret: '', adults: 2, city: 'Bundi', inD: '2027-02-20', outD: '2027-02-22', rooms: 1, query: 'Bundi', lat: 25.44, lng: 75.64, name: 'Bundi', town: 'Bundi', country: 'India', train: '12955', pnr: '2456789012', flight: '6E 2135' };
+  let n = 0;
+  for (const list of Object.values(C.PROVIDERS)) for (const p of list) if (p.url) { assert.match(p.url(arg), /^https:\/\/[^\s]+$/, p.id); n++; }
+  assert.ok(n >= 45, `${n} link connectors`);
+});
