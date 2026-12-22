@@ -60,7 +60,7 @@ export const PROVIDERS = {
   cabs: [
     { id: 'uber', name: 'Uber', kind: 'link', url: c => `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${(+c.lat).toFixed(6)}&dropoff[longitude]=${(+c.lng).toFixed(6)}&dropoff[nickname]=${q(c.name)}` },
     { id: 'ola', name: 'Ola', kind: 'link', url: c => `https://book.olacabs.com/?drop_lat=${(+c.lat).toFixed(6)}&drop_lng=${(+c.lng).toFixed(6)}&drop_name=${q(c.name)}` },
-    { id: 'gmdrive', name: 'Google Maps directions', kind: 'link', url: c => `https://www.google.com/maps/dir/?api=1&destination=${(+c.lat).toFixed(6)},${(+c.lng).toFixed(6)}&travelmode=driving` }
+    { id: 'gmdrive', name: 'Google Maps directions', kind: 'link', url: c => `https://www.google.com/maps/dir/?api=1&destination=${(+c.lat).toFixed(6)},${(+c.lng).toFixed(6)}&travelmode=driving&hl=en` }
   ],
   // Live weather maps for a place. w = { lat, lng, name }
   weather: [
@@ -96,8 +96,8 @@ export function status(p) {
   return has ? { ok: true, text: 'Live' } : { ok: false, text: 'Add a key to switch on' };
 }
 
-export const mapsSearch = query => `https://www.google.com/maps/search/?api=1&query=${q(query)}`;
-export const mapsEmbed = (query, zoom = 13) => `https://maps.google.com/maps?q=${q(query)}&z=${zoom}&output=embed`;
+export const mapsSearch = query => `https://www.google.com/maps/search/?api=1&query=${q(query)}&hl=en`;
+export const mapsEmbed = (query, zoom = 13) => `https://maps.google.com/maps?q=${q(query)}&z=${zoom}&hl=en&output=embed`;
 // Ways to get from one town to the next: train timetables, buses on redBus and the drive.
 export function hopLinks(from, to, india = true) {
   return {
@@ -108,7 +108,7 @@ export function hopLinks(from, to, india = true) {
 }
 
 export function mapsRoute(origin, dest, waypoints = []) {
-  let u = `https://www.google.com/maps/dir/?api=1&origin=${q(origin)}&destination=${q(dest)}&travelmode=driving`;
+  let u = `https://www.google.com/maps/dir/?api=1&origin=${q(origin)}&destination=${q(dest)}&travelmode=driving&hl=en`;
   if (waypoints.length) u += `&waypoints=${waypoints.map(q).join('%7C')}`;
   return u;
 }

@@ -7,7 +7,9 @@ import { fromParam, toParam } from '../live/geo.js';
 import * as C from '../connectors.js';
 import { viatorSearch } from '../live/partners.js';
 import { go } from '../app.js';
+import { addBase } from '../mapbase.js';
 import { icon, catIcon } from '../icons.js';
+import { bookingNeed, LEVELS } from '../booking.js';
 
 const TABS = [['see', 'Top sights', 'spark'], ['do', 'Things to do', 'ticket'], ['eat', 'Food', 'food'], ['map', 'Map', 'pin'], ['go', 'Getting there', 'route']];
 const CATS = ['heritage', 'nature', 'wildlife', 'spiritual', 'art', 'photography', 'adventure', 'shopping', 'food'];
@@ -83,7 +85,7 @@ function card(p, prof, town) {
     ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noph c-${esc(p.cat?.[0] || 'place')}">${icon(catIcon(p.cat?.[0]))}</div>`}
     <div class="pc-b">
       <h3><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">${esc(p.name)}</a> ${whyChip([p.why, `Raahi score for you: ${fit(p, prof).toFixed(1)}`])}</h3>
-      <div class="row" style="gap:6px">${p.prio === 3 ? '<span class="chip acc">Must-see</span>' : ''}${p.gem ? '<span class="chip gem">Hidden gem</span>' : ''}${p.permit ? '<span class="chip">Permit</span>' : ''}${(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>
+      <div class="row" style="gap:6px">${p.prio === 3 ? '<span class="chip acc">Must-see</span>' : ''}${p.gem ? '<span class="chip gem">Hidden gem</span>' : ''}${(n => n && ['open', 'week', 'day'].includes(n.level) ? `<span class="chip bk bk-${n.level}" title="${esc(n.why.join(' '))}">${esc(LEVELS[n.level].short)}</span>` : n ? `<span class="chip">${esc(LEVELS[n.level].short)}</span>` : '')(bookingNeed(p, addDays(today(), 30)))}${(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>
       ${p.rating ? `<p class="small"><b>${esc(p.rating)}</b> on Google · ${esc(p.reviews.toLocaleString('en-IN'))} reviews</p>` : ''}
       ${p.blurb ? `<p class="small mute">${esc(p.blurb.length > 180 ? p.blurb.slice(0, 177) + '...' : p.blurb)}</p>` : ''}
       <p class="small">${hrs ? `${p.slots ? 'Drives' : 'Open'} ${esc(hrs)}${p.hoursGuess ? ' (assumed)' : ''} · ` : ''}about ${esc(p.dur)} h${p.best ? ` · best ${esc(p.best)}` : ''}</p>
@@ -153,11 +155,11 @@ function mapTab(body, places, town) {
   if (map) { map.remove(); map = null; }
   if (!window.L) { $('#map').innerHTML = '<p class="mute">Map library did not load.</p>'; return; }
   map = L.map('map').setView([town.lat, town.lng], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
+  addBase(map);
   const pts = [];
   places.filter(p => !p.approx && p.lat).forEach(p => {
     pts.push([p.lat, p.lng]);
-    L.circleMarker([p.lat, p.lng], { radius: p.prio === 3 ? 9 : 6, color: '#2340a8', weight: 1.5, fillColor: p.gem ? '#1f9d55' : p.prio === 3 ? '#ff6a13' : '#2340a8', fillOpacity: .85 }).addTo(map)
+    L.circleMarker([p.lat, p.lng], { radius: p.prio === 3 ? 9 : 6, color: '#0e1736', weight: 1.5, fillColor: p.gem ? '#1f9d55' : p.prio === 3 ? '#c6a15b' : '#2340a8', fillOpacity: .85 }).addTo(map)
       .bindPopup(`<b>${esc(p.name)}</b><br>${esc((p.cat || []).join(', '))}<br><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">Open in Google Maps</a>`);
   });
   if (pts.length > 1) map.fitBounds(pts, { padding: [24, 24], maxZoom: 14 });

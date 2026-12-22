@@ -20,6 +20,7 @@ import { ESS, EMERGENCY, nearestEssentials } from '../essentials.js';
 import { missedSights } from '../missed.js';
 import { DIETS, vegFor } from './eat.js';
 import { nearby as wikiNearby } from '../live/wiki.js';
+import { addBase } from '../mapbase.js';
 
 let map = null, layer = null, foodLayer = null, essLayer = null, missLayer = null, missRows = [], timer = null, foodRows = [];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -157,7 +158,7 @@ function draw(el, trip, M, r) {
   if (timer) { cancelAnimationFrame(timer); timer = null; }
   if (!window.L) { $('#tmap').innerHTML = '<p class="mute" style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return; }
   map = L.map('tmap', { zoomControl: true });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
+  addBase(map);
   layer = L.layerGroup().addTo(map);
   // Every edit can be undone once: the trip as it was drawn is kept until the next edit.
   const before = JSON.stringify({ custom: trip.custom, skip: trip.skip, pins: trip.pins, eats: trip.eats });
@@ -498,7 +499,7 @@ async function showEssentials(cur, M, btn) {
     const els = await osmEssentials(stops, 2000);
     const near = nearestEssentials(els, stops);
     essLayer = L.layerGroup().addTo(map);
-    const dir = r => `https://www.google.com/maps/dir/?api=1&destination=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`;
+    const dir = r => `https://www.google.com/maps/dir/?api=1&destination=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}&hl=en`;
     const rows = [];
     for (const kind of ESS) {
       const list = near[kind.k] || [];

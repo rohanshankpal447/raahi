@@ -5,6 +5,7 @@ import { tripPack, forget, aiRefine } from '../live/trip.js';
 import { attach, resolve } from '../live/ac.js';
 import { slug } from '../live/build.js';
 import * as C from '../connectors.js';
+import { bookingPlan, bookingNeed, LEVELS } from '../booking.js';
 import { suggestRoute, buildPlan, legBetween, PACES } from '../engine.js';
 import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
 import { go } from '../app.js';
@@ -207,10 +208,7 @@ function itinerary(el, trip, pack, r) {
     </div>
   </div></section>
 
-  ${alarms.length ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card">
-    <h3>Booking windows ${whyChip(['Indian Railways opens bookings 60 days before the journey at 08:00, and only Aadhaar-verified IRCTC accounts can book on the opening day.', 'Permit reminders appear for parks and other places that sell limited slots.'])}</h3>
-    <div class="grid" style="gap:8px">${alarms.map(a => `<div class="settle"><span><b>${esc(a.what)}</b><br><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip acc">Open now</span>' : `<span class="chip">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}${a.url ? `<a class="ghost sm" href="${esc(a.url)}" target="_blank" rel="noopener">Open</a>` : ''}</span></div>`).join('')}</div>
-  </div></div></section>` : ''}
+  ${bookCard(trip, pack, plan, alarms)}
 
   <section class="band" style="padding-bottom:0"><div class="wrap grid g2">
     <div class="card" id="wx"><h3>Weather</h3><p class="small mute">Loading weather for your towns and dates.</p></div>
@@ -325,7 +323,7 @@ function item(it, prof, date) {
   const time = it.s === it.e ? toHM(it.s) : `${toHM(it.s)}<br><span class="small mute">to ${end}</span>`;
   const chips = p ? [
     p.gem ? '<span class="chip gem">Hidden gem</span>' : '',
-    p.permit ? '<span class="chip acc">Permit needed</span>' : '',
+    bookBadge(p, date),
     ...(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`)
   ].join(' ') : '';
   const fb = p ? prof.feedback?.[p.id] : null;
@@ -404,4 +402,35 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
     } catch (err) { toast(err.message); }
     b.disabled = false; b.textContent = 'Ask';
   });
+}
+
+// A small badge on a plan stop when it needs booking ahead; nothing for walk-in places.
+function bookBadge(p, date) {
+  const n = bookingNeed(p, date);
+  if (!n || n.level === 'gate' || n.level === 'free') return '';
+  const late = n.by && n.by <= today();
+  return `<span class="chip bk bk-${n.level}${late ? ' bk-late' : ''}" title="${esc(n.why.join(' '))}">${esc(late ? 'Book now' : LEVELS[n.level].short)}${!late && n.by ? ` by ${esc(fmtDay(n.by))}` : ''}</span>`;
+}
+
+// What to book ahead and what can wait until the day, with deadlines, links and reminders.
+function bookCard(trip, pack, plan, alarms) {
+  const bp = bookingPlan(plan);
+  const trains = alarms.filter(a => /^Train/.test(a.what));
+  if (!bp.rows.length && !trains.length) return '';
+  const now = today();
+  const tours = C.list('activities', 'link')[0];
+  const link = r => r.url ? { href: r.url, label: r.site ? 'Official site' : 'Book' } : r.level === 'week' && tours ? { href: tours.url({ query: `${r.place.name} ${townName(pack, r.place.town)}` }), label: `Find on ${tours.name}` } : r.level === 'open' ? { href: `https://www.google.com/search?q=${encodeURIComponent(r.place.name + ' official booking')}`, label: 'Find official site' } : null;
+  const when = r => r.by && r.by <= now ? '<span class="chip bk-late">Book now</span>' : r.opensLater ? `<span class="chip bk-open">Sales open ${esc(fmtDay(r.by))}</span>` : r.by ? `<span class="chip bk-${r.level}">By ${esc(fmtDay(r.by))}</span>` : '';
+  const ahead = [
+    ...trains.map(a => `<li class="bkrow"><span class="bkn"><b>${esc(a.what)}</b><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip bk-late">Open now</span>' : `<span class="chip bk-open">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`),
+    ...bp.ahead.map(r => { const l = link(r); const remind = r.by && r.by > now ? gcal(`Book: ${r.place.name}`, r.by, '09:30', 20, r.why.join(' ')) : '';
+      return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${when(r)}${whyChip(r.why)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}${remind ? `<a class="ghost sm" href="${esc(remind)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`; })
+  ];
+  const later = bp.onDay.map(r => `<li><span>${esc(r.place.name)}</span> <span class="chip">${esc(LEVELS[r.level].short)}</span>${whyChip(r.why)}</li>`);
+  return `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card bookcard">
+    <h3>What to book, and when ${whyChip(['Raahi sorts every stop by how early it must be booked: permits and limited seats first, then tours and classes, then shows and dinner tables. Everything else is paid on the day or free.', 'Rules are general, except where an official sales window has been checked (Ranthambore). Always confirm on the official site.'])}</h3>
+    <div class="bkgrid">
+      <div><h4><span class="dot bk-open"></span>Book ahead <span class="mute">(${ahead.length})</span></h4>${ahead.length ? `<ul class="clean bklist">${ahead.join('')}</ul>` : '<p class="small mute">Nothing in this plan needs booking ahead.</p>'}</div>
+      <div><h4><span class="dot bk-free"></span>Decide on the day <span class="mute">(${later.length})</span></h4>${later.length ? `<details class="bkday"><summary class="small">${later.length} stop${later.length > 1 ? 's' : ''} you pay for at the gate or just walk into</summary><ul class="clean small">${later.join('')}</ul></details>` : '<p class="small mute">None.</p>'}</div>
+    </div></div></div></section>`;
 }

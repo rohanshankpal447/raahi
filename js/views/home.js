@@ -21,8 +21,8 @@ export async function render(el, r) {
 
   el.innerHTML = `
   <section class="hero has-art"><div class="hero-art" aria-hidden="true">
-      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2.5" stroke-dasharray="2 10" stroke-linecap="round"/>
-        <circle cx="20" cy="210" r="6" fill="#ff6a13"/><circle cx="360" cy="120" r="5" fill="#ffd27a"/><circle cx="590" cy="70" r="6" fill="#ff6a13"/>
+      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(217,184,116,.55)" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+        <circle cx="20" cy="210" r="6" fill="#d9b874"/><circle cx="360" cy="120" r="4" fill="#f3e2b8"/><circle cx="590" cy="70" r="6" fill="#d9b874"/>
         <g class="hero-plane"><path d="M-9 0l7-2 4-7h2l-1 7 7 2v2l-7 2 1 7h-2l-4-7-7-2z" fill="#fff"/><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#hr"/></animateMotion></g></svg>
     </div><div class="wrap">
     <h1>Where to next?</h1>
@@ -134,7 +134,7 @@ function todayCard(trips) {
       const now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
       const stops = d ? fillTimes(d.stops.filter(x => x.lat != null), t.custom.india !== false) : [];
       const n = stops.find(x => x.at >= mins - 15);
-      if (n) next = `<p><b>Next: ${esc(n.name)}</b> at ${esc(toHM(n.at))}${n.est ? ' (estimated)' : ''}. <a href="https://www.google.com/maps/dir/?api=1&destination=${(+n.lat).toFixed(6)},${(+n.lng).toFixed(6)}" target="_blank" rel="noopener">Directions from here</a></p>`;
+      if (n) next = `<p><b>Next: ${esc(n.name)}</b> at ${esc(toHM(n.at))}${n.est ? ' (estimated)' : ''}. <a href="https://www.google.com/maps/dir/?api=1&destination=${(+n.lat).toFixed(6)},${(+n.lng).toFixed(6)}&hl=en" target="_blank" rel="noopener">Directions from here</a></p>`;
       else if (stops.length) next = '<p class="mute">That was the last stop for today. Rest well.</p>';
     }
     return `<div class="card today"><p class="small mute">Today on your trip</p><h3>${esc(t.title)}: Day ${di + 1}</h3>${next}<div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/map/${id}?day=${di}">Today's map</a><a class="ghost sm" href="#/eat?trip=${id}&day=${di}&open=1">Food open now</a><a class="ghost sm" href="#/pack/${id}">Packing</a></div></div>`;

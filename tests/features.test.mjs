@@ -388,3 +388,25 @@ test('Claude is off unless the owner and the device both switch it on', async ()
   ai.setAiWanted(true); assert.equal(ai.aiWanted(), true);
   ai.setAiWanted(false); assert.equal(ai.aiWanted(), false);
 });
+
+test('booking urgency: permits first, tours ahead, shows a day ahead, the rest on the day', async () => {
+  const { bookingNeed, bookingPlan } = await import('../js/booking.js');
+  const now = '2026-12-22';
+  const r = bookingNeed({ id: 'r', name: 'Ranthambore National Park', kind: 'safari', permit: true, cat: ['wildlife'] }, '2027-02-20', now);
+  assert.equal(r.level, 'open'); assert.equal(r.by, now, 'January to March sales opened on 1 November, so book now');
+  assert.ok(r.url.includes('forestrajasthan.com'));
+  const r2 = bookingNeed({ id: 'r', name: 'Ranthambore National Park', kind: 'safari', permit: true }, '2027-11-10', now);
+  assert.equal(r2.by, '2027-08-01'); assert.ok(r2.opensLater);
+  assert.equal(bookingNeed({ name: 'Hot air balloon ride', cat: ['adventure'] }, '2027-02-20', now).level, 'week');
+  assert.equal(bookingNeed({ name: 'Chittorgarh light and sound show', cat: ['heritage'] }, '2027-02-22', now).by, '2027-02-21');
+  assert.equal(bookingNeed({ name: 'Chauth Mata Temple', cat: ['spiritual'] }, '2027-02-21', now).level, 'free');
+  assert.equal(bookingNeed({ name: 'Taragarh Fort', cat: ['heritage'], tip: 'Entry: Rs 100' }, '2027-02-21', now).level, 'gate');
+  assert.equal(bookingNeed({ name: 'Rooftop cafe', kind: 'meal', rating: 4.6, reviews: 1200 }, '2027-02-21', now).level, 'day');
+  const plan = { days: [
+    { date: '2027-02-20', items: [{ place: { id: 'a', name: 'Ranthambore National Park', kind: 'safari', permit: true } }, { place: { id: 'b', name: 'Ganesh Temple', cat: ['spiritual'] } }] },
+    { date: '2027-02-21', items: [{ place: { id: 'a', name: 'Ranthambore National Park', kind: 'safari', permit: true } }] }
+  ] };
+  const bp = bookingPlan(plan, now);
+  assert.equal(bp.ahead.length, 1); assert.deepEqual(bp.ahead[0].dates, ['2027-02-20', '2027-02-21'], 'two drives, one booking row');
+  assert.equal(bp.onDay.length, 1);
+});

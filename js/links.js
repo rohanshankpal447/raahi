@@ -4,9 +4,9 @@ import { addDays, pad, parseYmd } from './ui.js';
 
 const q = encodeURIComponent;
 
-export const maps = query => `https://www.google.com/maps/search/?api=1&query=${q(query)}`;
+export const maps = query => `https://www.google.com/maps/search/?api=1&query=${q(query)}&hl=en`;
 export function mapsRoute(origin, dest, waypoints = []) {
-  let u = `https://www.google.com/maps/dir/?api=1&origin=${q(origin)}&destination=${q(dest)}&travelmode=driving`;
+  let u = `https://www.google.com/maps/dir/?api=1&origin=${q(origin)}&destination=${q(dest)}&travelmode=driving&hl=en`;
   if (waypoints.length) u += `&waypoints=${waypoints.map(q).join('%7C')}`;
   return u;
 }
