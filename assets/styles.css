@@ -983,10 +983,10 @@ button.why::after{content:"";position:absolute;inset:-6px}
 #view > section{position:relative}
 #view > section:has(details[open]){z-index:50}
 /* List or map: a two-way switch */
-.seg{display:inline-flex;background:rgba(20,26,58,.07);border-radius:999px;padding:3px;gap:2px}
-.seg a,.seg button{border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--ink);padding:7px 14px;border-radius:999px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
-.seg .on{background:#fff;box-shadow:0 2px 8px rgba(20,26,58,.14)}
-.seg .ic{width:16px;height:16px;margin:0}
+.vseg{display:inline-flex;background:rgba(20,26,58,.07);border-radius:999px;padding:3px;gap:2px}
+.vseg a,.vseg button{border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--ink);padding:7px 14px;border-radius:999px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+.vseg .on{background:#fff;box-shadow:0 2px 8px rgba(20,26,58,.14)}
+.vseg .ic{width:16px;height:16px;margin:0}
 /* Traveller button in the header */
 button.who{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:4px 12px 4px 4px;min-height:40px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;max-width:170px}
 button.who:hover{background:rgba(255,255,255,.2)}

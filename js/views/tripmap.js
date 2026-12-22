@@ -116,7 +116,7 @@ function draw(el, trip, M, r) {
   <section class="band zone" style="padding-bottom:12px"><div class="wrap">
     <p class="small mute"><a href="#/">Plan</a> / <a href="${esc(M.back)}">${esc(M.backLabel)}</a> / Map</p>
     <h1>${esc(trip.title)}</h1>
-    ${M.custom ? '' : `<div class="seg noprint" role="tablist" aria-label="View" style="margin:2px 0 10px"><a role="tab" aria-selected="false" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a class="on" role="tab" aria-selected="true" href="#/map/${esc(trip.id)}?day=${all ? 'all' : di}">${icon('route')}Map</a></div>`}
+    ${M.custom ? '' : `<div class="vseg noprint" role="tablist" aria-label="View" style="margin:2px 0 10px"><a role="tab" aria-selected="false" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a class="on" role="tab" aria-selected="true" href="#/map/${esc(trip.id)}?day=${all ? 'all' : di}">${icon('route')}Map</a></div>`}
     <div class="daytabs noprint" role="tablist">
       <a role="tab" class="${all ? 'on' : ''}" href="#/map/${esc(trip.id)}?day=all"><b>All days</b><span class="small mute">${M.days.length} day${M.days.length > 1 ? 's' : ''}</span></a>
       ${M.days.map(d => `<a role="tab" class="${d.i === di ? 'on' : ''}" href="${hrefDay(d.i)}"><b>Day ${d.i + 1}</b><span class="small mute">${esc(d.date ? fmtDay(d.date) : d.title || '')}</span></a>`).join('')}

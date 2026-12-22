@@ -212,7 +212,7 @@ function itinerary(el, trip, pack, r) {
       <li><a href="#/live?trip=${esc(trip.id)}"><b>4 Go</b><span>Live mode on the day</span></a></li>
     </ol>
     <div class="row noprint actrow">
-      <div class="seg" role="tablist" aria-label="View"><a class="on" role="tab" aria-selected="true" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a role="tab" aria-selected="false" href="#/map/${esc(trip.id)}?day=0">${icon('route')}Map</a></div>
+      <div class="vseg" role="tablist" aria-label="View"><a class="on" role="tab" aria-selected="true" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a role="tab" aria-selected="false" href="#/map/${esc(trip.id)}?day=0">${icon('route')}Map</a></div>
       <a class="ghost sm" href="#/trip/${esc(trip.id)}/setup">Edit</a>
       <a class="ghost sm" href="#/doc/${esc(trip.id)}?print=1">PDF</a>
       <span id="ai-slot"></span>

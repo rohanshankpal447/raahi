@@ -112,7 +112,7 @@ export function chipify(root = document) {
   if (!VALUE) return;
   root.querySelectorAll('select:not([data-keep]):not([multiple]):not(.chipped)').forEach(sel => {
     const opts = [...sel.options];
-    if (opts.length < 2 || opts.length > 7 || opts.some(o => o.text.length > 24)) return;
+    if (opts.length < 2 || opts.length > 8 || opts.some(o => o.text.length > (opts.length <= 4 ? 48 : 24))) return;
     sel.classList.add('chipped');
     const box = document.createElement('span');
     box.className = 'seg';
