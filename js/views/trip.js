@@ -220,9 +220,9 @@ function itinerary(el, trip, pack, r) {
   <section class="band"><div class="wrap">
     <div class="daytabs noprint">${dayLinks}</div>
     ${plan.days.map((d, i) => dayCard(d, i, pack, prof, trip)).join('')}
-    ${plan.leftovers.length ? `<div class="left"><h3>Did not make the cut</h3><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}
+    ${plan.leftovers.length ? `<details class="left"><summary><b>${plan.leftovers.length} more place${plan.leftovers.length > 1 ? 's' : ''} did not fit</b> <span class="small mute">Tap to see them and add any to a day</span></summary><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}
       <label class="noprint"><span class="sr">Add ${esc(l.place.name)} to a day</span><select data-pin="${esc(l.place.id)}" style="width:auto;min-height:34px;padding:2px 8px;font-size:14px;margin-left:6px"><option value="">Add to a day</option>${plan.days.map((d, i) => `<option value="${esc(d.date)}">Day ${i + 1}, ${esc(fmtDay(d.date))}, ${esc(townName(pack, d.to))}</option>`).join('')}</select></label></li>`).join('')}</ul>
-    <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></div>` : ''}
+    <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></details>` : ''}
     ${plan.removed?.length ? `<p class="small mute noprint" style="margin-top:12px">Removed from this trip: ${plan.removed.map(p => `${esc(p.name)} <button class="ghost sm" data-restore="${esc(p.id)}" type="button">Restore</button>`).join(' ')}</p>` : ''}
     <div class="card noprint" id="ask" hidden style="margin-top:18px"><h3>Ask Claude about this trip ${whyChip(['Claude reads this plan, your travel style and the places not yet in it, then answers and suggests changes.', 'Nothing changes until you press Apply.'])}</h3>
       <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 280px"><span class="sr">Your question</span><textarea id="ask-q" rows="2" maxlength="600" placeholder="My parents can't climb much, adjust Day 2. Or: add more food experiences. Or: is Day 3 too packed?"></textarea></label><button class="ghost" id="ask-go" type="button">Ask</button></div>
@@ -336,7 +336,7 @@ function item(it, prof, date) {
     ${p?.rating ? `<span class="small mute"> ${esc(p.rating)} on Google (${esc(p.reviews.toLocaleString('en-IN'))})</span>` : ''}
     ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
-    ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<div class="fb noprint">${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div>` : ''}
+    ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
   </div></div></li>`;
 }
 
@@ -352,10 +352,11 @@ function bookingAlarms(trip, pack, plan) {
     out.push({ what: `Train back, journey ${fmtDay(trip.retDate)}`, detail: `General quota opens ${fmtLong(w.general.date)} at 08:00. Tatkal: ${fmtDay(w.tatkalAC.date)} 10:00 AC, 11:00 non-AC.`, ...status(w.general.date, '08:00'), cal: w.general.date > now ? gcal('IRCTC opens: return train', w.general.date, '07:55', 30, 'Book at irctc.co.in') : '', url: 'https://www.irctc.co.in/nget/train-search' });
   }
   (pack.bookings || []).forEach(b => {
-    const day = plan.days.find(d => d.items.some(x => x.place?.id === b.for));
+    const days = plan.days.filter(d => d.items.some(x => x.place?.id === b.for));
+    const day = days[0];
     if (!day) return;
     const opens = b.alwaysOpen ? now : addDays(day.date, -(b.leadDays || 0));
-    out.push({ what: `${b.what} for ${fmtDay(day.date)}`, detail: `${b.rule} ${b.fees || ''}`, ...status(opens, '10:00'), cal: opens > now ? gcal(`${b.what} opens`, opens, '09:55', 30, b.rule) : '', url: b.url });
+    out.push({ what: `${b.what} for ${days.map(d => fmtDay(d.date)).join(' and ')}`, detail: `${b.rule} ${b.fees || ''}`, ...status(opens, '10:00'), cal: opens > now ? gcal(`${b.what} opens`, opens, '09:55', 30, b.rule) : '', url: b.url });
   });
   return out;
 }

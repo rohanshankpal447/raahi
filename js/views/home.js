@@ -11,15 +11,17 @@ const TABS = [['plan', 'Plan a trip'], ['explore', 'Explore'], ['flights', 'Flig
 export async function render(el, r) {
   const prof = S.active();
   const tab = TABS.some(t => t[0] === r.query.tab) ? r.query.tab : 'plan';
-  const start = addDays(today(), 30), end = addDays(start, 4);
+  const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= today();
+  const start = okDate(r.query.start) ? r.query.start : addDays(today(), 30);
+  const end = okDate(r.query.end) && r.query.end >= start ? r.query.end : addDays(start, 4);
   const trips = S.trips();
   let recent = [];
   try { recent = Object.values(JSON.parse(localStorage.getItem('raahi.cache') || '{}')).map(x => x.v?.town).filter(Boolean).slice(0, 6); } catch {}
 
   el.innerHTML = `
   <section class="hero"><div class="wrap">
-    <h1>Every way to travel, planned around you</h1>
-    <p>Search any place on earth. Raahi pulls live places, hours, photos and prices from maps and travel sites, then builds a plan that fits your pace and interests, with a <b>Why</b> on every choice.</p>
+    <h1>Where to next?</h1>
+    <p>Any place on earth, planned around your pace and interests, with a <b>Why</b> on every choice.</p>
     <div class="tabs" role="tablist">${TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${label}</button>`).join('')}</div>
     <form class="search" id="sf" autocomplete="off" data-mode="${tab}">
       <label class="m-where">Where to?<input id="s-where" placeholder="Bundi, Hampi, Kyoto, Lisbon"></label>
@@ -39,7 +41,7 @@ export async function render(el, r) {
 
   ${todayCard(trips)}
   <section class="band" style="padding-bottom:0"><div class="wrap starts">
-    <a href="#/"><b>Plan from a place</b><span class="small mute">Type any town above. Raahi builds day plans around your pace and interests, with a Why on every choice.</span></a>
+    <a href="#/weekends"><b>Find a long weekend</b><span class="small mute">Holidays plus the fewest leave days, then plan straight from the dates.</span></a>
     <a href="#/import"><b>Map my own itinerary</b><span class="small mute">Paste the plan you have. See every stop on one map with ride times and costs, and edit it there.</span></a>
     <a href="#/eat"><b>Find food that fits</b><span class="small mute">Pure veg, Jain or anything: restaurants near each day's stops, and Claude's picks.</span></a>
   </div></section>
@@ -54,11 +56,7 @@ export async function render(el, r) {
 
   ${recent.length ? `<section class="band zone"><div class="wrap"><h2>Recently explored</h2><div class="row">${recent.map(t => `<a class="chip" href="#/explore?p=${esc(encodeURIComponent(toParam({ ...t, region: t.region })))}">${esc(t.name)}</a>`).join('')}</div></div></section>` : ''}
 
-  <section class="band"><div class="wrap grid g3">
-    <div><h3>Long weekends</h3><p class="mute">See which holidays give you 4 or 5 days off for 1 or 2 days of leave.</p><a class="ghost" href="#/weekends">Find long weekends</a></div>
-    <div><h3>Your sites, your order</h3><p class="mute">Pick which flight, hotel and tour sites Raahi searches, in your order, and add keys for live prices and ratings.</p><a class="ghost" href="#/settings">Connectors</a></div>
-    <div><h3>Split costs</h3><p class="mute">Track who paid what on a trip and settle up through UPI.</p><a class="ghost" href="#/split">Open splitter</a></div>
-  </div></section>`;
+`;
 
   const stops = [];
   const drawChips = () => {

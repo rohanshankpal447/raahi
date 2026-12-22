@@ -39,8 +39,10 @@ async function render() {
   hidePop();
   const r = parseHash();
   const main = $('#view');
-  const cur = r.route === '' ? (r.query.tab === 'explore' ? 'explore' : 'home') : r.route === 'trip' || r.route === 'map' || r.route === 'import' || r.route === 'pack' ? 'home' : r.route;
+  const cur = r.route === '' ? (r.query.tab === 'explore' ? 'explore' : 'home') : r.route === 'trip' || r.route === 'map' || r.route === 'pack' ? 'home' : r.route;
   $$('nav.main a').forEach(a => a.classList.toggle('on', a.dataset.r === cur));
+  const more = $('nav.main details.more');
+  if (more) { more.open = false; more.querySelector('summary').classList.toggle('on', !!more.querySelector(`a[data-r="${cur}"]`)); }
   const loader = routes[r.route] || routes[''];
   try {
     const mod = await loader();
@@ -73,3 +75,6 @@ function init() {
 }
 
 init();
+
+// Close the More menu when tapping outside it.
+document.addEventListener('click', e => { const m = document.querySelector('nav.main details.more'); if (m?.open && !m.contains(e.target)) m.open = false; });
