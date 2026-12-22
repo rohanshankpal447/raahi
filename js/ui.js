@@ -44,10 +44,10 @@ export function whyChip(reasons, label = 'Why') {
   return `<button class="why" type="button" data-why="${esc(JSON.stringify(list))}">${esc(label)}</button>`;
 }
 
-let popFor = null, shownAt = 0;
+let popFor = null, shownAt = 0, shownY = 0;
 function showPop(btn) {
   const pop = $('#pop');
-  shownAt = Date.now();
+  shownAt = Date.now(); shownY = scrollY;
   const list = JSON.parse(btn.dataset.why || '[]');
   pop.innerHTML = '<b>Why this choice</b>' + (list.length > 1 ? '<ul>' + list.map(r => `<li>${esc(r)}</li>`).join('') + '</ul>' : `<span>${esc(list[0] || '')}</span>`);
   pop.style.display = 'block';
@@ -69,7 +69,8 @@ export function initWhy() {
   document.addEventListener('mouseout', e => { const b = e.target.closest('button.why'); if (b && matchMedia('(hover:hover)').matches) hidePop(); });
   document.addEventListener('focusin', e => { const b = e.target.closest('button.why'); if (b) showPop(b); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePop(); });
-  addEventListener('scroll', hidePop, { passive: true });
+  // Close on a real scroll, not on the small shifts that late images or scroll anchoring cause.
+  addEventListener('scroll', () => { if (popFor && Math.abs(scrollY - shownY) > 60) hidePop(); }, { passive: true });
 }
 
 export function download(name, text, type = 'text/plain') {
