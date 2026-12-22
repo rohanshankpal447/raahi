@@ -109,11 +109,22 @@ async function add(el) {
 }
 
 async function landmark(name) {
+  const words = n => new Set(String(n).toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 5));
   try {
-    const j = await getJSON(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(name)}&gsrlimit=1&prop=coordinates&format=json&origin=*`, { max: 2, tries: 1, timeout: 8000 });
-    const pg = Object.values(j.query?.pages || {})[0], c = pg?.coordinates?.[0];
-    if (!pg || !c || !sameName(name.split(' ')[0], pg.title.split(' ')[0])) return null;
-    const w = await whereIs(c.lat, c.lon).catch(() => null);
-    return { name: pg.title.replace(/\s*\(.*\)$/, ''), lat: c.lat, lng: c.lon, region: w ? [w.state, w.country].filter(Boolean).join(', ') : '', type: 'landmark' };
+    const j = await getJSON(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(name)}&gsrlimit=3&prop=coordinates|pageprops&coprimary=all&ppprop=wikibase_item&format=json&origin=*`, { max: 2, tries: 1, timeout: 8000 });
+    const want = words(name);
+    // Top hit first; keep it only if it shares a real word with what the reel said ("Monsoon Palace" for "Sajjangarh Monsoon Palace").
+    const pg = Object.values(j.query?.pages || {}).sort((a, b) => a.index - b.index).find(p => [...words(p.title)].some(w => want.has(w)));
+    if (!pg) return null;
+    let c = pg.coordinates?.[0] ? { lat: pg.coordinates[0].lat, lng: pg.coordinates[0].lon } : null;
+    if (!c && pg.pageprops?.wikibase_item) {
+      const q = pg.pageprops.wikibase_item;
+      const w = await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=${q}&property=P625&format=json&origin=*`, { max: 2, tries: 1, timeout: 8000 });
+      const v = w.claims?.P625?.[0]?.mainsnak?.datavalue?.value;
+      if (v) c = { lat: v.latitude, lng: v.longitude };
+    }
+    if (!c) return null;
+    const w = await whereIs(c.lat, c.lng).catch(() => null);
+    return { name: pg.title.replace(/\s*\(.*\)$/, ''), lat: c.lat, lng: c.lng, region: w ? [w.state, w.country].filter(Boolean).join(', ') : '', type: 'landmark' };
   } catch { return null; }
 }
