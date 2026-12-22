@@ -44,3 +44,19 @@ export async function sights(lat, lng, km = 25) {
       photo: file ? `https://commons.wikimedia.org/wiki/Special:FilePath/${file}?width=480` : '' };
   }).filter(x => x.title && x.lat != null && !seen.has(x.title) && seen.add(x.title));
 }
+
+// Country facts from Wikidata, used when REST Countries does not answer.
+export async function countryFacts(name) {
+  const n = String(name).replace(/["\\]/g, '');
+  const rows = await run(`SELECT ?iso ?capLabel ?curCode ?curLabel ?langLabel ?call ?driveLabel WHERE {
+    ?c wdt:P297 ?iso; rdfs:label "${n}"@en.
+    OPTIONAL { ?c wdt:P36 ?cap. } OPTIONAL { ?c wdt:P38 ?cur. ?cur wdt:P498 ?curCode. } OPTIONAL { ?c wdt:P37 ?lang. }
+    OPTIONAL { ?c wdt:P474 ?call. } OPTIONAL { ?c wdt:P1622 ?drive. }
+    SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } LIMIT 60`);
+  if (!rows.length) return null;
+  const v = k => [...new Set(rows.map(r => r[k]?.value).filter(Boolean))];
+  return { name, cca2: v('iso')[0] || '', capital: v('capLabel')[0] || '', flag: '',
+    currencies: v('curCode').map(code => ({ code, name: rows.find(r => r.curCode?.value === code)?.curLabel?.value || code, symbol: '' })),
+    languages: v('langLabel').slice(0, 4), calling: v('call')[0] ? `+${String(v('call')[0]).replace(/^\+/, '')}` : '',
+    drive: (v('driveLabel')[0] || '').replace(/-hand traffic$/, '').replace(/^right.*$/i, 'right').replace(/^left.*$/i, 'left'), timezones: [] };
+}

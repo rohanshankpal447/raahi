@@ -134,7 +134,7 @@ async function where(trip, towns, countries, first, last) {
       return `<h4>India</h4><p class="small">Emergency <a href="tel:112">112</a> · drives on the left · ₹ rupee · +91 · India Standard Time (UTC+5:30)</p>
         ${hs.length ? `<p><b>Holidays on your dates:</b> ${hs.map(x => `${esc(fmtDay(x.date))} ${esc(x.name)}`).join(', ')}. Expect crowds and closed offices; monuments usually stay open.</p>` : '<p class="small mute">No national holidays on your dates. Regional festivals can still change things: see What is on.</p>'}`;
     }
-    const f = await within(countryFacts(c), 9000);
+    const f = await within(countryFacts(c), 16000);
     const hs = f?.cca2 ? await within(holidaysIn(f.cca2, first, last), 9000, []) : [];
     return `<h4>${esc(f?.flag || '')} ${esc(f?.name || c)}</h4>${f ? `<p class="small">${[f.capital ? `Capital ${esc(f.capital)}` : '', f.currencies.map(x => `${esc(x.name)} (${esc(x.code)}${x.symbol ? ` ${esc(x.symbol)}` : ''})`).join(', '), f.languages.length ? `Speaks ${esc(f.languages.slice(0, 3).join(', '))}` : '', f.calling ? `Calling code ${esc(f.calling)}` : '', f.drive ? `Drives on the ${esc(f.drive)}` : '', f.timezones.length ? esc(f.timezones.slice(0, 2).join(', ')) : ''].filter(Boolean).join(' · ')}</p>` : '<p class="small mute">Country facts did not load.</p>'}
       ${hs.length ? `<p><b>Public holidays on your dates:</b> ${hs.map(x => `${esc(fmtDay(x.date))} ${esc(x.name)}${x.local && x.local !== x.name ? ` (${esc(x.local)})` : ''}`).join(', ')}. Shops and offices may close; transport gets busy.</p>` : f?.cca2 ? '<p class="small mute">No public holidays on your dates.</p>' : ''}

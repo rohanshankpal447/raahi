@@ -1,6 +1,7 @@
 // Country facts and public holidays, live and keyless: REST Countries and Nager.Date.
 // Cached on the device for 30 days.
 import { getJSON } from './net.js';
+import { countryFacts as wdFacts } from './wikidata.js';
 
 const KEY = 'raahi.country', TTL = 30 * 864e5;
 const get = k => { try { const c = JSON.parse(localStorage.getItem(KEY) || '{}')[k]; return c && Date.now() - c.t < TTL ? c.v : null; } catch { return null; } };
@@ -11,10 +12,15 @@ export async function countryFacts(name) {
   if (!name) return null;
   const k = 'c:' + name.toLowerCase();
   const hit = get(k); if (hit) return hit;
-  const j = await getJSON(`https://restcountries.com/v3.1/name/${encodeURIComponent(name)}?fields=name,cca2,capital,currencies,languages,idd,car,timezones,flag`, { max: 1, tries: 1, timeout: 9000 });
+  const j = await getJSON(`https://restcountries.com/v3.1/name/${encodeURIComponent(name)}?fields=name,cca2,capital,currencies,languages,idd,car,timezones,flag`, { max: 1, tries: 1, timeout: 6000 }).catch(() => null);
   const list = Array.isArray(j) ? j : [];
   const c = list.find(x => x.name?.common?.toLowerCase() === name.toLowerCase()) || list[0];
-  if (!c) return null;
+  if (!c) {
+    // REST Countries is down or blocked on some networks: Wikidata has the same facts.
+    const w = await wdFacts(name).catch(() => null);
+    if (w) put(k, w);
+    return w;
+  }
   const v = {
     name: c.name.common, cca2: c.cca2, capital: (c.capital || [])[0] || '', flag: c.flag || '',
     currencies: Object.entries(c.currencies || {}).map(([code, x]) => ({ code, name: x.name, symbol: x.symbol || '' })),
