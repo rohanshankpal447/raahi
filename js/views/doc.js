@@ -14,6 +14,7 @@ import { costLines, travellerProfile } from './trip.js';
 import { roadRoute, footRoute } from '../live/route.js';
 import { kmBetween } from '../tripgeo.js';
 import { whereIs } from '../live/where.js';
+import { briefCached } from '../live/brief.js';
 
 const noteKey = s => String(s.name || '').trim().toLowerCase().slice(0, 80);
 const within = (p, ms, fallback = null) => Promise.race([p.catch(() => fallback), new Promise(r => setTimeout(() => r(fallback), ms))]);
@@ -169,6 +170,17 @@ function page(trip, M, places, r) {
       <p class="d-small">Tap a pronunciation to hear it on Google Translate.</p></section>` : '';
 
   const countries = [...new Set(places.map(p => p.country).filter(Boolean))];
+  // The AI brief, when it was already written for this trip on the trip page or the kit.
+  const brief = !M.custom && M.pack ? briefCached(trip, M.pack, travellerProfile(trip)) : null;
+  const briefPdf = brief ? `<section class="d-sec"><h2>Food, stays, SIM and money</h2>
+    ${brief.food?.plan ? `<p><b>Food.</b> ${esc(brief.food.plan)}${brief.food.look_for?.length ? ` Look for: ${esc(brief.food.look_for.join(', '))}.` : ''}</p>` : ''}
+    ${brief.food?.carry?.length ? `<p><b>Carry from home:</b> ${brief.food.carry.map(c => `${esc(c.item)}${c.qty ? ` (${esc(c.qty)})` : ''}`).join(', ')}.</p>` : ''}
+    ${brief.stay?.plan ? `<p><b>Stays.</b> ${esc(brief.stay.plan)}${brief.stay.chains?.length ? ` Try: ${brief.stay.chains.map(c => `${esc(c.name)}${c.price ? ` (${esc(c.price)})` : ''}`).join(', ')}.` : ''}</p>` : ''}
+    ${brief.sim?.plan ? `<p><b>Phone.</b> ${esc(brief.sim.plan)}${brief.sim.options?.length ? ` ${brief.sim.options.map(o => `${esc(o.name)}${o.cost ? `, ${esc(o.cost)}` : ''}`).join('; ')}.` : ''}</p>` : ''}
+    ${brief.money?.plan ? `<p><b>Money.</b> ${esc(brief.money.plan)}</p>` : ''}
+    ${(brief.transit || []).filter(t => t.has).map(t => `<p><b>Getting around ${esc(t.city)}.</b> ${esc([t.system, t.hours, t.fares, t.card].filter(Boolean).join('; '))}.</p>`).join('')}
+    ${brief.alerts?.length ? `<p><b>Before you go:</b> ${brief.alerts.map(a => `${esc(a.title)}: ${esc(a.text)}`).join(' ')}</p>` : ''}
+    <p class="d-small">Written by an AI travel agent for this trip: check prices and rules before you rely on them.</p></section>` : '';
   const sosHtml = `<section class="d-sec"><h2>Emergency</h2>${(countries.length ? countries : ['India']).map(c => `<p><b>${esc(c)}:</b> ${sosFor(c).map(([num, what]) => `<a href="tel:${esc(num)}">${esc(num)}</a> ${esc(what)}`).join(' · ')}</p>`).join('')}</section>`;
 
   return `
@@ -198,6 +210,7 @@ function page(trip, M, places, r) {
     ${dayHtml}
     ${staysHtml}
     ${budgetHtml}
+    ${briefPdf}
     ${(trip.resv || []).length ? `<section class="d-sec"><h2>Bookings</h2><table class="d-tab"><tbody>${trip.resv.slice().sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map(x => `<tr><td>${esc(x.date ? fmtDay(x.date) : '')}${x.time ? ` ${esc(x.time)}` : ''}</td><td><b>${esc(x.title)}</b>${x.kind === 'stay' && x.checkout ? ` <span class="d-sub">to ${esc(fmtDay(x.checkout))}</span>` : ''}</td><td>${x.pnr ? `PNR ${esc(x.pnr)} ` : ''}${x.ref ? `Ref ${esc(x.ref)}` : ''}</td><td>${C.list('status', 'link').filter(p => (p.for === 'train' && x.train) || (p.for === 'flight' && x.flight)).slice(0, 1).map(p => `<a href="${esc(p.url(x))}">Live status</a>`).join('')}</td></tr>`).join('')}</tbody></table></section>` : ''}
     ${Object.keys(trip.journal || {}).length ? `<section class="d-sec"><h2>Journal</h2>${Object.entries(trip.journal).sort().map(([d, j]) => `<p><b>${esc(fmtDay(d))}</b> ${'★'.repeat(j.stars || 0)}${j.note ? ` ${esc(j.note)}` : ''}</p>`).join('')}</section>` : ''}
     ${phraseHtml}
