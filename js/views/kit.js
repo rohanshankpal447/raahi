@@ -30,7 +30,8 @@ export async function render(el, r) {
     if (reg) { const p = reg.split(',').map(x => x.trim()); t.country = p[p.length - 1]; t.state = p.length > 1 ? p[p.length - 2] : ''; return; }
     const w = t.stop ? await whereIs(t.stop.lat, t.stop.lng) : null;
     t.country = w?.country || (M?.india !== false ? 'India' : ''); t.state = w?.state || '';
-  })), 7000);
+  })), 12000);
+  towns.forEach(t => { if (t.country == null) t.country = M?.india !== false ? 'India' : ''; });
   draw(fresh(el), trip, M, towns, first, last);
 }
 
@@ -125,6 +126,7 @@ function draw(el, trip, M, towns, first, last) {
 
 async function where(trip, towns, countries, first, last) {
   const box = document.getElementById('kit-where'); if (!box) return;
+  if (!countries.length && towns.length && towns.every(t => !t.country)) { box.innerHTML = `<h3>${icon('compass')} Where you are going</h3><p class="small mute">The country lookup did not answer in time. <a href="#/kit/${esc(trip.id)}">Try again</a></p>`; return; }
   const parts = await Promise.all((countries.length ? countries : ['India']).map(async c => {
     if (c === 'India') {
       const h = await loadJSON('data/holidays-2027.json').catch(() => null);
