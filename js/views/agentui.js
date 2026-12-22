@@ -61,7 +61,7 @@ export function bindAgent(root, prof, startWith = '') {
     s.step = step; clearAsk();
     const n = Math.max(1, Math.min(4, Math.round((s.days || 4) / 2)));
     if (step === 'dest') bubble(`Where would you like to go? A town, a state or a country is fine.${chips(WEEKEND_FROM.map(x => [x, x]))}`);
-    else if (step === 'picks') bubble(`${esc(s.region.title)} is big. Which places should I build around? For ${s.days || 'a few'} days I would pick about ${n}.${chips([...s.region.cities, ...s.region.other].slice(0, 16).map(x => [x, x, s.places.includes(x)]), true)}<div class="quick"><button type="button" class="qr go" data-q="__done">Done</button><button type="button" class="qr" data-q="__auto">You choose</button></div><p class="small mute">Towns from <a href="${esc(s.region.url)}" target="_blank" rel="noopener">Wikivoyage</a>.</p>`);
+    else if (step === 'picks') bubble(`${esc(s.region.title)} is big. Which places should I build around? For ${s.days || 'a few'} days I would pick about ${n}.${chips([...new Set([...s.region.cities, ...s.region.other])].slice(0, 16).map(x => [x, x, s.places.includes(x)]), true)}<div class="quick"><button type="button" class="qr go" data-q="__done">Done</button><button type="button" class="qr" data-q="__auto">You choose</button></div><p class="small mute">Towns from <a href="${esc(s.region.url)}" target="_blank" rel="noopener">Wikivoyage</a>.</p>`);
     else if (step === 'home') bubble(`Where does the journey start and end? Your home city or base.${chips([...(prof.home ? [[prof.home, prof.home]] : []), ['__here', 'Use my location']])}`);
     else if (step === 'when') bubble(`How many days?${chips([['2', 'A weekend'], ['3', '3 days'], ['5', '5 days'], ['7', 'A week'], ['10', '10 days']])}`);
     else if (step === 'start') {
@@ -184,7 +184,9 @@ export function bindAgent(root, prof, startWith = '') {
       const places = (await Promise.all(s.places.map(find))).filter(Boolean);
       const seen = new Set(), dests = places.filter(p => { const k = slug(p.name); if (seen.has(k)) return false; seen.add(k); return true; });
       if (!dests.length) { t.remove(); bubble('I could not find those places on the map. Check the spelling, or type them again.'); busy = false; btn.disabled = false; return; }
-      const home = s.homeGeo || (s.home ? await find(s.home).catch(() => null) : null);
+      // Home is never searched near the destination ("Mumbai, Rajasthan" finds a highway). Prefer a town or city.
+      const findHome = async name => { const r = await searchPlaces(name, 5).catch(() => []); return r.find(x => /city|town|village|locality|district|county|municipality|administrative/i.test(x.type || '')) || r[0]; };
+      const home = s.homeGeo || (s.home ? await findHome(s.home) : null);
       const days = Math.max(1, s.days || 3), start = s.start || addDays(today(), 30), end = s.end || addDays(start, days - 1);
       const far = home ? km(home, dests[0]) : 0;
       const ids = dests.map(d => slug(d.name));
