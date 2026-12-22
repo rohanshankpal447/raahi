@@ -3,7 +3,7 @@ import * as S from '../store.js';
 import { esc, $, $$, toast, whyChip, addDays, today, fresh } from '../ui.js';
 import { buildTown, slug } from '../live/build.js';
 import { tripPack } from '../live/trip.js';
-import { fromParam, toParam } from '../live/geo.js';
+import { fromParam, toParam, searchPlaces } from '../live/geo.js';
 import * as C from '../connectors.js';
 import { viatorSearch } from '../live/partners.js';
 import { go } from '../app.js';
@@ -26,8 +26,9 @@ export async function render(el, r) {
       const pack = await tripPack(trip, m => { const x = $('#ld'); if (x) x.textContent = m; });
       parts = pack.towns.map(t => ({ town: t, places: pack.places.filter(p => p.town === t.id), wv: pack.links?.find(l => l.label.endsWith(t.name))?.url, notes: [] }));
     } else {
-      const p = fromParam(q.p);
-      if (!p) { el.innerHTML = '<section class="band"><div class="wrap"><h2>Pick a place first</h2><p><a class="btn" href="#/?tab=explore">Search</a></p></div></section>'; return; }
+      // ?p= is a picked place; ?q= is a typed name (shared links, bookmarks), looked up here.
+      const p = fromParam(q.p) || (q.q ? (await searchPlaces(q.q, 1).catch(() => []))[0] : null);
+      if (!p) { location.replace('#/?tab=explore'); return; }
       parts = [await buildTown(p, m => { const x = $('#ld'); if (x) x.textContent = m; })];
     }
   } catch (e) {
