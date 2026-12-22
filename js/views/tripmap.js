@@ -21,7 +21,7 @@ import { missedSights } from '../missed.js';
 import { DIETS, vegFor } from './eat.js';
 import { nearby as wikiNearby } from '../live/wiki.js';
 import { addBase } from '../mapbase.js';
-import { roadRoute, bearing } from '../live/route.js';
+import { roadRoute, footRoute, bearing } from '../live/route.js';
 import { icon } from '../icons.js';
 
 let map = null, layer = null, foodLayer = null, essLayer = null, missLayer = null, missRows = [], timer = null, foodRows = [];
@@ -597,12 +597,21 @@ async function traceRoads(days, M, labels) {
       if (map !== myMap) return; // the map was redrawn meanwhile
       if (!r) continue;
       ok++;
+      // Where the car road loops far round a short hop, check the footpath and walk it if it is much shorter.
+      for (let i = 0; i < ch.length; i++) {
+        const seg = r[i], A = day.stops[ch[i].from], B = day.stops[ch[i].to], air = kmBetween(A, B);
+        if (!seg || air > 3 || seg.km < 2.5 * air + 0.5) continue;
+        const f = await footRoute(A, B);
+        if (map !== myMap) return;
+        if (f && f.km < 0.6 * seg.km && f.km <= 4) r[i] = { ...f, foot: true, carKm: seg.km };
+      }
       ch.forEach((l, i) => {
         const seg = r[i]; if (!seg || seg.line.length < 2) return;
         (l.layers || []).forEach(x => layer.removeLayer(x));
         l.line = seg.line;
         const info = legInfo(day.stops[l.from], day.stops[l.to], { india: M.india, roadKm: seg.km });
-        if (info.short !== 'Long') Object.assign(l, { mode: info.mode, short: info.short, min: info.min, cost: info.cost, why: info.why });
+        if (seg.foot) Object.assign(l, { mode: 'Walk', short: 'Walk', min: seg.min, cost: 0, why: [`${seg.km} km on foot at an easy 4.5 km/h`, `By car the road goes round: ${seg.carKm} km, so walking is quicker here`, 'Footpath from OpenStreetMap; check it is open before you set out'] });
+        else if (info.short !== 'Long') Object.assign(l, { mode: info.mode, short: info.short, min: info.min, cost: info.cost, why: info.why });
         l.km = seg.km; l.road = true;
         drawRoad(l, labels, day.stops[l.from], day.stops[l.to]);
         const row = labels && document.querySelector(`.tmleg[data-leg="${l.k}"] .lgtxt`);
@@ -686,7 +695,7 @@ function dragReorder(el, cur, M, save) {
   });
 }
 
-const legText = leg => `<b>${esc(leg.short)}</b> ${esc(leg.min)} min · ${esc(leg.km)} km${leg.road ? ' by road' : ''}${leg.cost ? ` · about ${inr(leg.cost)}` : leg.cost === 0 ? ' · free' : ''}`;
+const legText = leg => `<b>${esc(leg.short)}</b> ${esc(leg.min)} min · ${esc(leg.km)} km${leg.road ? (leg.short === 'Walk' ? ' on foot' : ' by road') : ''}${leg.cost ? ` · about ${inr(leg.cost)}` : leg.cost === 0 ? ' · free' : ''}`;
 
 // The point a fraction f of the way along a line, by distance, so the dot moves at an even pace on winding roads.
 function along(line, f) {

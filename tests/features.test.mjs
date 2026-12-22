@@ -430,3 +430,14 @@ test('road routes split into one piece per leg and are cached', async () => {
   const G2 = await import('../js/tripgeo.js');
   assert.equal(G2.legInfo({ lat: 25.40, lng: 75.60 }, { lat: 25.45, lng: 75.65 }, { india: true, roadKm: 8.4 }).km, 8.4, 'road distance replaces the straight-line guess');
 });
+
+test('a short hop walks the footpath when the car road loops far round', async () => {
+  const R = await import('../js/live/route.js');
+  const realFetch = globalThis.fetch;
+  let asked = '';
+  globalThis.fetch = async u => { asked = String(u); return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ code: 'Ok', routes: [{ distance: 1640, geometry: { coordinates: [[75.64, 25.45], [75.645, 25.448], [75.65, 25.44]] } }] }) }; };
+  const f = await R.footRoute({ lat: 25.45, lng: 75.64 }, { lat: 25.44, lng: 75.65 });
+  globalThis.fetch = realFetch;
+  assert.match(asked, /routed-foot\/route\/v1\/foot\//);
+  assert.equal(f.km, 1.6); assert.equal(f.min, 21); assert.equal(f.line.length, 3);
+});

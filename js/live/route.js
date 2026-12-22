@@ -65,3 +65,21 @@ export const bearing = (a, b) => {
   const r = d => d * Math.PI / 180, y = Math.sin(r(b[1] - a[1])) * Math.cos(r(b[0])), x = Math.cos(r(a[0])) * Math.sin(r(b[0])) - Math.sin(r(a[0])) * Math.cos(r(b[0])) * Math.cos(r(b[1] - a[1]));
   return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
 };
+
+// A walking route between two nearby stops, for when the road for cars goes the long way round
+// (a hilltop fort reached by steps, a lake promenade). FOSSGIS foot profile only. Returns { km, min, line } or null.
+export async function footRoute(a, b) {
+  if (a?.lat == null || b?.lat == null) return null;
+  const c = coordKey([a, b]), k = 'foot:' + c;
+  const hit = cacheGet(k);
+  if (hit) return hit;
+  try {
+    const j = await getJSON(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${c}?overview=full&geometries=geojson&steps=false`, { max: 1, timeout: 10000, tries: 1 });
+    const r = j.routes?.[0];
+    if (j.code !== 'Ok' || !r?.geometry?.coordinates?.length) return null;
+    const km = Math.round(r.distance / 100) / 10;
+    const out = { km, min: Math.max(3, Math.round(km / 4.5 * 60)), line: r.geometry.coordinates.map(([x, y]) => [+y.toFixed(5), +x.toFixed(5)]) };
+    cachePut(k, out);
+    return out;
+  } catch { return null; }
+}
