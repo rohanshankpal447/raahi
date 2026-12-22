@@ -956,3 +956,40 @@ button.why::after{content:"";position:absolute;inset:-6px}
 .rv .ic{width:16px;height:16px;margin-top:1px;color:#8a6a1f}
 .msg.note{font-size:13px;background:rgba(255,255,255,.82)}
 .qdate .small{display:block;margin-bottom:2px}
+
+/* Sheet: big tiles that rise from the bottom instead of dropdown menus */
+.sheet-bg{position:fixed;inset:0;z-index:3000;background:rgba(10,14,34,.42);display:flex;align-items:flex-end;justify-content:center;animation:fadein .16s ease-out}
+.sheet-bg.out{opacity:0;transition:opacity .15s}
+.sheet{width:min(560px,100%);max-height:86vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -14px 40px rgba(10,14,34,.25);animation:sheetup .22s cubic-bezier(.2,.9,.3,1.1)}
+@media(min-width:760px){.sheet-bg{align-items:center}.sheet{border-radius:22px;padding:14px 20px 18px}}
+.sheet-grab{width:42px;height:5px;border-radius:9px;background:var(--line);margin:2px auto 10px}
+.sheet-t{font-weight:700;font-size:17px;margin:0 2px 12px}
+.sheet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sheet-grid.c1{grid-template-columns:1fr}
+.sheet-grid.c2{grid-template-columns:1fr 1fr}
+.st{display:grid;justify-items:start;gap:3px;text-align:left;padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--zone);color:var(--ink);font:inherit;text-decoration:none;cursor:pointer;min-height:64px;transition:transform .12s,box-shadow .12s,border-color .12s}
+.st:hover,.st:focus-visible{transform:translateY(-2px);box-shadow:0 8px 20px rgba(20,26,58,.12);border-color:#d8c08a;outline:none}
+.st.on{border-color:#c79b3b;background:#fbf3df}
+.st .st-ic{width:34px;height:34px;border-radius:11px;background:#fff;display:grid;place-items:center;color:#8a6a1f;box-shadow:0 2px 6px rgba(20,26,58,.08)}
+.st .st-ic .ic{width:19px;height:19px;margin:0}
+.st-l{font-weight:650;font-size:15px}
+.st-s{font-size:12.5px;color:var(--mute);line-height:1.3}
+.st.danger{background:#fff4f2;border-color:#f1d2cc}.st.danger .st-l{color:#a3352a}
+.sheet-n{font-size:12.5px;color:var(--mute);margin:12px 2px 0}
+.sheet-x{display:block;margin:14px auto 0;background:none;border:0;color:var(--mute);font:inherit;font-size:14px;padding:8px 18px;cursor:pointer}
+@keyframes sheetup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+/* Menus that are still dropdowns sit above the sections after them */
+#view > section{position:relative}
+#view > section:has(details[open]){z-index:50}
+/* List or map: a two-way switch */
+.seg{display:inline-flex;background:rgba(20,26,58,.07);border-radius:999px;padding:3px;gap:2px}
+.seg a,.seg button{border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--ink);padding:7px 14px;border-radius:999px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+.seg .on{background:#fff;box-shadow:0 2px 8px rgba(20,26,58,.14)}
+.seg .ic{width:16px;height:16px;margin:0}
+/* Traveller button in the header */
+button.who{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:4px 12px 4px 4px;min-height:40px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;max-width:170px}
+button.who:hover{background:rgba(255,255,255,.2)}
+.who-av,.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold1),var(--gold2));color:#1c1405;font-weight:800;font-size:14px;flex:none}
+.who-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st .av{width:34px;height:34px}

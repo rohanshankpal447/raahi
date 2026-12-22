@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, addDays, today, toast, diffDays, toHM, slug } from '../ui.js';
+import { esc, $, $$, fmtDay, addDays, today, toast, diffDays, toHM, slug, sheet } from '../ui.js';
 import { attach, resolve } from '../live/ac.js';
 import { toParam } from '../live/geo.js';
 import { go } from '../app.js';
@@ -79,7 +79,7 @@ export async function render(el, r) {
     <h2>Your trips</h2>
     <div class="grid g3">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null; return `<div class="card tripcard">
       <a class="tc-main" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}"><h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${esc(fmtDay(first))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p>${away != null && away >= 0 && away <= 120 ? `<span class="chip gem small">${away === 0 ? 'Starts today' : away === 1 ? 'Starts tomorrow' : `In ${away} days`}</span>` : ''}${(() => { const n = Object.values(t.booked || {}).filter(Boolean).length; return n ? ` <span class="chip small">${n} booked</span>` : ''; })()}</a>
-      <div class="row tc-acts"><a class="btn sm" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}">Open</a><details class="more"><summary class="ghost sm">More</summary><div class="menu"><a href="#/map/${id}?day=0">Map</a><a href="#/kit/${id}">Trip kit and bookings</a><a href="#/eat?trip=${id}&day=0">Food</a><a href="#/pack/${id}">Packing list</a><a href="#/doc/${id}?print=1">Export PDF</a></div></details></div>
+      <div class="row tc-acts"><a class="btn sm" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}">Open</a><button class="ghost sm" type="button" data-tripmore="${id}">More</button></div>
     </div>`; }).join('')}</div>
   </div></section>` : ''}
 
@@ -88,6 +88,17 @@ export async function render(el, r) {
 `;
 
   $('#sample')?.addEventListener('click', () => sample(prof));
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-tripmore]'); if (!b) return;
+    const id = b.dataset.tripmore;
+    sheet({ title: 'This trip', items: [
+      { href: `#/map/${id}?day=0`, label: 'Map', sub: 'Each day on real roads', icon: icon('route') },
+      { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Bookings, SIM, money, checklist', icon: icon('ticket') },
+      { href: `#/eat?trip=${id}&day=0`, label: 'Food', sub: 'Near each day', icon: icon('food') },
+      { href: `#/pack/${id}`, label: 'Packing list', sub: 'From weather and places', icon: icon('bag') },
+      { href: `#/doc/${id}?print=1`, label: 'PDF', sub: 'Summary, then each day', icon: icon('ticket') }
+    ] });
+  });
   if (agent) { bindAgent(el, prof, r.query.q || ''); return; }
   const stops = [];
   const drawChips = () => {

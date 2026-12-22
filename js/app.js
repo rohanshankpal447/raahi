@@ -1,6 +1,7 @@
 // Router and app shell. Hash routes keep hosting static (works on Netlify, GitHub Pages, any server).
 import * as S from './store.js';
-import { $, $$, esc, initWhy, hidePop, chipify } from './ui.js';
+import { $, $$, esc, initWhy, hidePop, chipify, sheet } from './ui.js';
+import { icon } from './icons.js';
 import { setShown, shown } from './fx.js';
 
 const routes = {
@@ -36,11 +37,13 @@ export function go(hash) { if (location.hash === hash) render(); else location.h
 export const refresh = () => render(true);
 
 function renderWho() {
-  const sel = $('#who-sel');
-  const list = S.profiles();
   const act = S.active();
-  sel.innerHTML = list.map(p => `<option value="${esc(p.id)}" ${p.id === act.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') + '<option value="__new">+ New traveller</option>';
+  const b = $('#who-btn'); if (!b) return;
+  b.querySelector('.who-av').textContent = (act.name || '?').trim().charAt(0).toUpperCase();
+  b.querySelector('.who-n').textContent = act.name;
 }
+const avatar = name => `<b class="av">${esc((name || '?').trim().charAt(0).toUpperCase())}</b>`;
+const NAV_ICON = { travel: 'train', stays: 'bed', eat: 'food', saved: 'pin', weekends: 'calendar', import: 'route', split: 'wallet', profile: 'user', settings: 'plug', about: 'info', feedback: 'mic' };
 
 async function render(keep = false) {
   hidePop();
@@ -76,9 +79,22 @@ function init() {
   // Rates arrived after the page was drawn: draw it again with the converted amounts, unless the traveller is typing.
   addEventListener('raahi-fx', () => { if (shown() !== 'INR' && !document.activeElement?.matches('input, textarea, select')) render(true); });
   renderWho();
-  $('#who-sel').addEventListener('change', e => {
-    if (e.target.value === '__new') { const p = S.newProfile('Traveller ' + (S.profiles().length + 1)); S.upsertProfile(p); S.setActive(p.id); renderWho(); go('#/profile'); return; }
-    S.setActive(e.target.value); render();
+  $('#who-btn').addEventListener('click', async () => {
+    const act = S.active();
+    const v = await sheet({ title: 'Who is planning?', cols: 2, note: 'Each traveller has their own style, diet and saved trips on this device.', items: [
+      ...S.profiles().map(p => ({ value: p.id, label: p.name, sub: [p.home, p.diet && p.diet !== 'any' ? p.diet : '', p.budget].filter(Boolean).join(', '), icon: avatar(p.name), on: p.id === act.id })),
+      { value: '__new', label: 'New traveller', sub: 'A friend or family member', icon: icon('plus') }
+    ] });
+    if (!v) return;
+    if (v === '__new') { const p = S.newProfile('Traveller ' + (S.profiles().length + 1)); S.upsertProfile(p); S.setActive(p.id); renderWho(); go('#/profile'); return; }
+    S.setActive(v); renderWho(); render();
+  });
+  // The More menu opens as a sheet of tiles; the links stay in the page for browsers without scripts.
+  document.addEventListener('click', async e => {
+    const sm = e.target.closest('nav.main details.more > summary'); if (!sm) return;
+    e.preventDefault();
+    const links = [...sm.parentElement.querySelectorAll('.menu a')];
+    await sheet({ title: 'More in Raahi', items: links.map(a => ({ href: a.getAttribute('href'), label: a.textContent, icon: icon(NAV_ICON[a.dataset.r] || 'spark'), on: a.classList.contains('on') })) });
   });
   addEventListener('hashchange', render);
   // Live travel mode: a switch in the header. On, the brand opens the live view and the page wears a live accent.

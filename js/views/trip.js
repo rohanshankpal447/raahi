@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh } from '../ui.js';
+import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet } from '../ui.js';
 import { tripWeather } from '../weather.js';
 import { tripPack, forget, aiRefine } from '../live/trip.js';
 import { attach, resolve } from '../live/ac.js';
@@ -207,20 +207,11 @@ function itinerary(el, trip, pack, r) {
       <li><a href="#/live?trip=${esc(trip.id)}"><b>4 Go</b><span>Live mode on the day</span></a></li>
     </ol>
     <div class="row noprint actrow">
-      <a class="btn sm" href="#/map/${esc(trip.id)}?day=0">${icon('route')}Map</a>
+      <div class="seg" role="tablist" aria-label="View"><a class="on" role="tab" aria-selected="true" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a role="tab" aria-selected="false" href="#/map/${esc(trip.id)}?day=0">${icon('route')}Map</a></div>
       <a class="ghost sm" href="#/trip/${esc(trip.id)}/setup">Edit</a>
       <a class="ghost sm" href="#/doc/${esc(trip.id)}?print=1">PDF</a>
       <span id="ai-slot"></span>
-      <details class="more"><summary class="ghost sm">More</summary><div class="menu">
-        <a href="#/eat?trip=${esc(trip.id)}&day=0">Food near each day</a>
-        <a href="#/stays?trip=${esc(trip.id)}">Stays</a>
-        <a href="#/travel?trip=${esc(trip.id)}">Flights, trains and buses</a>
-        <a href="#/explore?trip=${esc(trip.id)}">Explore the area</a>
-        <a href="#/split?trip=${esc(trip.id)}">Split costs</a>
-        <button id="csv" type="button">Google My Maps file</button>
-        <button id="share" type="button">Copy share link</button>
-        <button id="del" type="button">Delete trip</button>
-      </div></details>
+      <button class="ghost sm" id="tools" type="button">${icon('spark')}More tools</button>
     </div>
   </div></section>
 
@@ -236,7 +227,7 @@ function itinerary(el, trip, pack, r) {
     ${plan.days.map((d, i) => dayCard(d, i, pack, prof, trip)).join('')}
     ${homeLeg(trip, pack, 'back')}
     ${plan.leftovers.length ? `<details class="left"><summary><b>${plan.leftovers.length} more place${plan.leftovers.length > 1 ? 's' : ''} did not fit</b> <span class="small mute">Tap to see them and add any to a day</span></summary><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}
-      <label class="noprint"><span class="sr">Add ${esc(l.place.name)} to a day</span><select data-keep data-pin="${esc(l.place.id)}" style="width:auto;min-height:34px;padding:2px 8px;font-size:14px;margin-left:6px"><option value="">Add to a day</option>${plan.days.map((d, i) => `<option value="${esc(d.date)}">Day ${i + 1}, ${esc(fmtDay(d.date))}, ${esc(townName(pack, d.to))}</option>`).join('')}</select></label></li>`).join('')}</ul>
+      <button class="ghost sm noprint" type="button" data-addday="${esc(l.place.id)}" data-name="${esc(l.place.name)}">${icon('plus')}Add to a day</button></li>`).join('')}</ul>
     <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></details>` : ''}
     ${plan.removed?.length ? `<p class="small mute noprint" style="margin-top:12px">Removed from this trip: ${plan.removed.map(p => `${esc(p.name)} <button class="ghost sm" data-restore="${esc(p.id)}" type="button">Restore</button>`).join(' ')}</p>` : ''}
     <div class="card noprint" id="ask" hidden style="margin-top:18px"><h3>Ask Claude about this trip ${whyChip(['Claude reads this plan, your travel style and the places not yet in it, then answers and suggests changes.', 'Nothing changes until you press Apply.'])}</h3>
@@ -249,11 +240,13 @@ function itinerary(el, trip, pack, r) {
   $$('.daytabs button', el).forEach(b => b.addEventListener('click', () => document.getElementById('day' + b.dataset.day)?.scrollIntoView({ behavior: 'smooth' })));
   $$('[data-scroll]', el).forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById(a.dataset.scroll)?.scrollIntoView({ behavior: 'smooth' }); }));
   const rerender = msg => { S.saveTrip(trip); if (msg) toast(msg); render(el, { ...r, query: { keepScroll: 1 } }); };
-  el.addEventListener('change', e => {
-    const s = e.target.closest('select[data-pin]'); if (!s || !s.value) return;
-    trip.pins = { ...(trip.pins || {}), [s.dataset.pin]: s.value }; rerender(`Added to ${fmtDay(s.value)}`);
-  });
-  el.addEventListener('click', e => {
+  el.addEventListener('click', async e => {
+    const ad = e.target.closest('[data-addday]');
+    if (ad) {
+      const v = await sheet({ title: `Add ${ad.dataset.name} to`, cols: 2, items: plan.days.map((d, i) => ({ value: d.date, label: `Day ${i + 1}, ${fmtDay(d.date)}`, sub: townName(pack, d.to), icon: icon('calendar') })) });
+      if (v) { trip.pins = { ...(trip.pins || {}), [ad.dataset.addday]: v }; rerender(`Added to ${fmtDay(v)}`); }
+      return;
+    }
     const ue = e.target.closest('[data-uneat]');
     if (ue) { trip.eats = (trip.eats || []).filter(x => !(x.id === ue.dataset.uneat && x.date === ue.dataset.date)); rerender('Restaurant removed from the day'); return; }
     const rd = e.target.closest('[data-rest]');
@@ -271,10 +264,24 @@ function itinerary(el, trip, pack, r) {
     toast(b.dataset.fb === 'like' ? `Noted. ${me.name} gets more ${place.cat[0]} next time` : `Noted. ${place.name} is dropped for ${me.name}`);
     render(el, { ...r, query: { keepScroll: 1 } });
   });
-  $('#csv').addEventListener('click', () => download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv'));
-  $('#share').addEventListener('click', () => { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); });
+  $('#tools').addEventListener('click', async () => {
+    const id = esc(trip.id);
+    const v = await sheet({ title: 'Trip tools', items: [
+      { href: `#/eat?trip=${id}&day=0`, label: 'Food near each day', sub: 'Restaurants by your diet and budget', icon: icon('food') },
+      { href: `#/stays?trip=${id}`, label: 'Stays', sub: 'Where to sleep each night', icon: icon('bed') },
+      { href: `#/travel?trip=${id}`, label: 'Flights, trains, buses', sub: 'Getting there and back', icon: icon('train') },
+      { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Bookings, SIM, money, checklist', icon: icon('ticket') },
+      { href: `#/explore?trip=${id}`, label: 'Explore the area', sub: 'Tours and things to do', icon: icon('compass') },
+      { href: `#/split?trip=${id}`, label: 'Split costs', sub: 'Who paid what, settle by UPI', icon: icon('wallet') },
+      { value: 'csv', label: 'Google My Maps file', sub: 'All stops as a CSV', icon: icon('pin') },
+      { value: 'share', label: 'Copy share link', sub: 'Anyone with it sees this plan', icon: icon('send') },
+      { value: 'del', label: 'Delete trip', danger: true, icon: icon('close') }
+    ] });
+    if (v === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
+    else if (v === 'share') { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); }
+    else if (v === 'del' && confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); }
+  });
   setupClaude(trip, pack, prof, plan, rerender);
-  $('#del').addEventListener('click', () => { if (confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); } });
   bindFx(el, () => rerender(''));
   loadWeather(trip, pack, plan);
 }

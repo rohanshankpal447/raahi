@@ -150,3 +150,36 @@ export function chipify(root = document) {
     build();
   });
 }
+
+// A sheet of big tappable tiles that rises from the bottom, used instead of dropdown menus.
+// items: [{ value, label, sub, icon (html), href, danger, on }]. Resolves with the chosen value, or null.
+export function sheet({ title = '', items = [], note = '', cols = 0 } = {}) {
+  document.querySelector('.sheet-bg')?.remove();
+  return new Promise(resolve => {
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title || 'Choose')}">
+      <div class="sheet-grab" aria-hidden="true"></div>
+      ${title ? `<p class="sheet-t">${esc(title)}</p>` : ''}
+      <div class="sheet-grid${cols ? ` c${cols}` : ''}">${items.map((it, i) => {
+        const inner = `${it.icon ? `<span class="st-ic">${it.icon}</span>` : ''}<span class="st-l">${esc(it.label)}</span>${it.sub ? `<span class="st-s">${esc(it.sub)}</span>` : ''}`;
+        const cls = `st${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}`;
+        return it.href ? `<a class="${cls}" href="${esc(it.href)}" data-i="${i}"${/^https?:/.test(it.href) ? ' target="_blank" rel="noopener"' : ''}>${inner}</a>` : `<button type="button" class="${cls}" data-i="${i}">${inner}</button>`;
+      }).join('')}</div>
+      ${note ? `<p class="sheet-n">${esc(note)}</p>` : ''}
+      <button type="button" class="sheet-x" data-close>Close</button>
+    </div>`;
+    const done = v => { document.removeEventListener('keydown', key); bg.classList.add('out'); setTimeout(() => bg.remove(), 160); resolve(v); };
+    const key = e => { if (e.key === 'Escape') done(null); };
+    bg.addEventListener('click', e => {
+      if (e.target === bg || e.target.closest('[data-close]')) return done(null);
+      const t = e.target.closest('[data-i]'); if (!t) return;
+      const it = items[+t.dataset.i];
+      if (!it.href) e.preventDefault();
+      done(it.value ?? it.href ?? it.label);
+    });
+    document.addEventListener('keydown', key);
+    document.body.append(bg);
+    requestAnimationFrame(() => bg.querySelector('[data-i]')?.focus({ preventScroll: true }));
+  });
+}

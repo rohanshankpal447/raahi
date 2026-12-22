@@ -4,7 +4,7 @@
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
 import { needLeaflet } from '../lazy.js';
-import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON } from '../ui.js';
+import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON, sheet } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
@@ -116,6 +116,7 @@ function draw(el, trip, M, r) {
   <section class="band zone" style="padding-bottom:12px"><div class="wrap">
     <p class="small mute"><a href="#/">Plan</a> / <a href="${esc(M.back)}">${esc(M.backLabel)}</a> / Map</p>
     <h1>${esc(trip.title)}</h1>
+    ${M.custom ? '' : `<div class="seg noprint" role="tablist" aria-label="View" style="margin:2px 0 10px"><a role="tab" aria-selected="false" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a class="on" role="tab" aria-selected="true" href="#/map/${esc(trip.id)}?day=${all ? 'all' : di}">${icon('route')}Map</a></div>`}
     <div class="daytabs noprint" role="tablist">
       <a role="tab" class="${all ? 'on' : ''}" href="#/map/${esc(trip.id)}?day=all"><b>All days</b><span class="small mute">${M.days.length} day${M.days.length > 1 ? 's' : ''}</span></a>
       ${M.days.map(d => `<a role="tab" class="${d.i === di ? 'on' : ''}" href="${hrefDay(d.i)}"><b>Day ${d.i + 1}</b><span class="small mute">${esc(d.date ? fmtDay(d.date) : d.title || '')}</span></a>`).join('')}
@@ -133,14 +134,8 @@ function draw(el, trip, M, r) {
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
         <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute" id="holi" aria-live="polite"></span><span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${t.min < 90 ? `${Math.round(t.min)} minutes` : `${Math.round(t.min / 60 * 10) / 10} hours`} on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
         <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
-        <details class="more"><summary class="ghost sm">Save or share</summary><div class="menu">
-          <button id="ics" type="button">Add every stop to my calendar</button>
-          <button id="wa" type="button">Copy the plan for WhatsApp</button>
-          ${M.custom ? '<button id="share" type="button">Copy a share link</button><button id="csv" type="button">Google My Maps file</button>' : ''}
-          <a href="#/doc/${esc(trip.id)}?print=1">Export the whole trip as PDF</a>
-          <a href="#/kit/${esc(trip.id)}">Trip kit: checklist and bookings</a>
-          <button id="prt" type="button">Print this page</button>
-        </div></details>
+        <button class="ghost sm" id="saveshare" type="button">${icon('send')}Save or share</button>
+        <div hidden><button id="ics" type="button"></button><button id="wa" type="button"></button><button id="share" type="button"></button><button id="csv" type="button"></button><button id="prt" type="button"></button></div>
       </div>
       ${cur ? `<div class="legend small mute" aria-hidden="true"><span><i style="background:#1f9d55"></i>Free</span><span><i style="background:#2340a8"></i>Under Rs 200</span><span><i style="background:#ff6a13"></i>Under Rs 800</span><span><i style="background:#b3261e"></i>More</span><span><i class="thin"></i>Short ride</span><span><i class="thick"></i>Long ride</span></div>` : ''}
       ${cur ? '<div id="dcheck" class="dcheck small" aria-live="polite"></div>' : ''}
@@ -217,6 +212,19 @@ function draw(el, trip, M, r) {
 
   const stopOf = id => cur?.stops.find(s => String(s.id) === id);
   el.addEventListener('click', async e => {
+    if (e.target.closest('#saveshare')) {
+      const id = esc(trip.id);
+      const v = await sheet({ title: 'Save or share', items: [
+        { value: 'wa', label: 'Copy for WhatsApp', sub: 'The day by day plan as text', icon: icon('send') },
+        { value: 'ics', label: 'Add to my calendar', sub: 'Every stop with its time', icon: icon('calendar') },
+        { href: `#/doc/${id}?print=1`, label: 'PDF of the whole trip', sub: 'Summary first, then each day', icon: icon('ticket') },
+        { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Checklist and bookings', icon: icon('check') },
+        ...(M.custom ? [{ value: 'share', label: 'Copy a share link', icon: icon('pin') }, { value: 'csv', label: 'Google My Maps file', icon: icon('pin') }] : []),
+        { value: 'prt', label: 'Print this page', icon: icon('ticket') }
+      ] });
+      if (v && !String(v).startsWith('#')) el.querySelector('#' + v)?.click();
+      return;
+    }
     const t = e.target;
     if (t.id === 'opt') { const o = M.optimize(cur.i); return save(o.after < o.before - 0.05 ? `Reordered: ${o.after} km of rides instead of ${o.before} km. Timed stops and meals stayed put.` : 'This order is already the shortest.'); }
     const rm = t.closest('[data-rm]'); if (rm) { const s = stopOf(rm.dataset.rm); if (s) { M.remove(cur.i, s); return save(`${s.name} removed`); } }
