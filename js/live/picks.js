@@ -43,7 +43,7 @@ export async function mealPicks({ town, diet = 'any', budget = 'mid', lookFor = 
     const k = lc(x.r.name).replace(/[^a-z]/g, '');
     if (seen.has(k)) continue; seen.add(k);
     out.push({
-      name: x.r.name, url: x.r.url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${x.r.name}, ${town.name}`)}`,
+      name: x.r.name, matched: x.hits.length > 0, url: x.r.url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${x.r.name}, ${town.name}`)}`,
       tag: x.r.veg === 'only' ? 'Pure veg' : (x.r.cuisine || [])[0]?.replace(/_/g, ' ') || x.r.kind || '',
       why: [x.hits.length ? `Matches what you look for: ${x.hits.join(', ')}` : '', x.r.veg === 'only' && VEG_DIETS.includes(diet) ? 'Pure vegetarian kitchen' : '', x.r.ai ? `AI local guide: ${x.r.ai.known_for || 'well liked locally'}` : '', x.r.rating ? `${x.r.rating} on Google` : '', `${x.r.km < 1 ? `${Math.round(x.r.km * 1000)} m` : `${x.r.km.toFixed(1)} km`} from the centre`].filter(Boolean)
     });
