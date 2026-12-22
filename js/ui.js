@@ -1,3 +1,4 @@
+import { money } from './fx.js';
 // Small UI helpers shared by every view.
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6,7 +7,8 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export function fresh(el) { const n = el.cloneNode(false); el.replaceWith(n); return n; }
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-export const inr = v => '₹' + Math.round(v).toLocaleString('en-IN');
+// Rupees, plus the traveller's second currency when one is chosen (see fx.js).
+export const inr = v => money(v);
 
 // Dates are handled as local YYYY-MM-DD strings to avoid UTC shifts.
 export const pad = n => String(n).padStart(2, '0');

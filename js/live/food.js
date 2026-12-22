@@ -6,9 +6,10 @@ import { parseOsm } from './hours.js';
 import { tzHours } from './geo.js';
 import { googleKey, isOn } from '../connectors.js';
 import { kmBetween } from '../tripgeo.js';
+import { craveScore } from '../crave.js';
 
 const split = s => String(s || '').split(/[;,]/).map(x => x.trim().replace(/_/g, ' ')).filter(Boolean);
-const KIND = { restaurant: 'Restaurant', cafe: 'Cafe', fast_food: 'Quick bite', food_court: 'Food court', ice_cream: 'Ice cream' };
+const KIND = { restaurant: 'Restaurant', cafe: 'Cafe', fast_food: 'Quick bite', food_court: 'Food court', ice_cream: 'Ice cream', bar: 'Bar', pub: 'Pub' };
 
 export function fromOsm(e) {
   const t = e.tags;
@@ -20,6 +21,7 @@ export function fromOsm(e) {
     veg: pureVeg ? 'only' : vegTag === 'yes' ? 'yes' : vegTag === 'no' ? 'no' : '',
     hoursText: t.opening_hours || '', hours: parseOsm(t.opening_hours), rating: null, reviews: 0, price: null,
     jain: t['diet:jain'] === 'yes' || t['diet:jain'] === 'only', vegan: t['diet:vegan'] === 'yes' || t['diet:vegan'] === 'only',
+    halal: /^(yes|only)$/.test(t['diet:halal'] || ''), outdoor: t.outdoor_seating === 'yes', wifi: /^(wlan|yes|wifi)$/.test(t.internet_access || ''),
     url: '', web: t.website || t['contact:website'] || '', src: 'OpenStreetMap'
   };
 }
@@ -30,7 +32,7 @@ async function nominatimFood(lat, lng, radius) {
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=restaurant&viewbox=${box}&bounded=1&limit=40&extratags=1`;
   const j = await getJSON(url, { max: 1, tries: 1 }).catch(() => relayJSON(url));
   // Only real food places with their own name: the text search also returns roads and areas named after one.
-  return j.filter(r => r.name && (!r.category || r.category === 'amenity') && /^(restaurant|cafe|fast_food|food_court|ice_cream)$/.test(r.type || ''))
+  return j.filter(r => r.name && (!r.category || r.category === 'amenity') && /^(restaurant|cafe|fast_food|food_court|ice_cream|bar|pub)$/.test(r.type || ''))
     .map(r => fromOsm({ osm: `${r.osm_type}/${r.osm_id}`, lat: +r.lat, lng: +r.lon, tags: { name: r.name, amenity: r.type, ...(r.extratags || {}) } }));
 }
 
@@ -108,6 +110,8 @@ export function foodScore(r, diet = 'any') {
   if (['vegetarian', 'jain', 'vegan'].includes(diet)) s += r.veg === 'only' ? 3 : r.veg === 'yes' ? 0.5 : 0;
   else if (diet === 'eggetarian') s += r.veg === 'only' || r.veg === 'yes' ? 1.5 : 0;
   if (diet === 'jain' && r.jain) s += 1.5;
+  if (diet === 'nonveg') s += r.veg === 'only' ? -3 : /chicken|mutton|meat|kebab|kabab|biryani|mughlai|barbecue|grill|steak|seafood|fish|burger|tandoor/i.test(`${(r.cuisine || []).join(' ')} ${r.name}`) ? 1 : 0;
+  if (diet === 'halal') s += r.halal ? 2.5 : 0;
   if (diet === 'vegan' && r.vegan) s += 1.5;
   if (r.rating != null) s += (r.rating - 3.8) * 2.5 + Math.min(1, Math.log10((r.reviews || 0) + 1) / 3);
   s -= (r.km || 0) * 0.8;
@@ -124,14 +128,16 @@ export function foodScore(r, diet = 'any') {
 export function filterFood(rows, f, stops, now = new Date()) {
   const withDist = rows.map(r => {
     const n = stops.length ? stops.reduce((b, s) => { const k = kmBetween(r, s); return k < b.km ? { km: k, name: s.name } : b; }, { km: Infinity, name: '' }) : { km: 0, name: '' };
-    return { ...r, km: n.km, near: n.name, open: openNow(r, r.lng, r.lat, now) };
+    const c = craveScore(r, f.want);
+    return { ...r, km: n.km, near: n.name, open: openNow(r, r.lng, r.lat, now), fit: c.s, fitWhy: c.why };
   });
   return withDist.filter(r =>
     (!f.cuisine || r.cuisine.includes(f.cuisine)) &&
+    (!f.only || r.fit > 0) &&
     (!f.veg || r.veg === 'only' || (f.veg === 'yes' && r.veg === 'yes')) &&
     (!f.price || (r.price != null && r.price <= f.price)) &&
     (!f.open || r.open === true) &&
     (!f.rating || (r.rating != null && r.rating >= f.rating)) &&
     (!f.km || r.km <= f.km)
-  ).sort(f.sort === 'rating' ? (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.km - b.km : f.sort === 'best' ? (a, b) => foodScore(b, f.diet) - foodScore(a, f.diet) || a.km - b.km : (a, b) => a.km - b.km);
+  ).sort(f.sort === 'rating' ? (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.km - b.km : f.sort === 'best' ? (a, b) => (foodScore(b, f.diet) + b.fit) - (foodScore(a, f.diet) + a.fit) || a.km - b.km : (a, b) => a.km - b.km);
 }

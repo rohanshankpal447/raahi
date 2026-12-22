@@ -3,7 +3,7 @@
 // rating and distance from the day's stops, Claude's picks, and one tap to make a place that day's
 // lunch or dinner (it then shows in the plan and on the trip map).
 import * as S from '../store.js';
-import { esc, $, fmtDay, toast, whyChip, fresh } from '../ui.js';
+import { esc, $, $$, fmtDay, toast, whyChip, fresh } from '../ui.js';
 import { attach, resolve } from '../live/ac.js';
 import { fromParam, toParam } from '../live/geo.js';
 import { tripPack } from '../live/trip.js';
@@ -13,9 +13,13 @@ import { addStop } from '../custom.js';
 import { findFood, filterFood } from '../live/food.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
 import { mapsSearch, googleKey } from '../connectors.js';
+import { THEMES, parseCrave, craveQuery } from '../crave.js';
 
 const PRICE = ['', '₹', '₹₹', '₹₹₹', '₹₹₹₹'];
-export const DIETS = [['any', 'Anything'], ['vegetarian', 'Vegetarian'], ['eggetarian', 'Vegetarian, eggs fine'], ['jain', 'Jain'], ['vegan', 'Vegan']];
+export const DIETS = [['any', 'Anything'], ['nonveg', 'Non-veg first'], ['halal', 'Halal'], ['vegetarian', 'Vegetarian'], ['eggetarian', 'Veg, eggs fine'], ['jain', 'Jain'], ['vegan', 'Vegan']];
+// What this traveller wants right now: diet, favourite cuisines and the craving typed in their own words.
+export const wantOf = p => parseCrave(p.crave || '', { diet: p.diet, themes: p.themes || [] });
+let current = null;
 // Which places a diet allows: pure vegetarian kitchens for vegetarian, Jain and vegan; veg options for eggetarian.
 export const vegFor = diet => (['vegetarian', 'jain', 'vegan'].includes(diet) ? 'only' : diet === 'eggetarian' ? 'yes' : '');
 
@@ -60,10 +64,17 @@ export async function render(el, r) {
     <h1>Eat</h1>
     <p class="mute">Restaurants, cafes and street food near where you will be each day, from live map data${googleKey() ? ' and Google ratings' : ''}. Pick one and it becomes that day's lunch or dinner.</p>
     <div class="card grid" style="margin-top:12px">
+      <label class="f craving">What are you in the mood for? ${whyChip(['Type it the way you would say it: "spicy laal maas with a lake view", "cheap rooftop beer and momos", "quiet cafe with good coffee to work".', 'Raahi reads the diet, dishes, cuisine, kind of place and mood from it, ranks the live list by fit, and builds the live searches from it.', 'Saved to your travel style; live travel mode uses it too.'])}
+        <input id="crave" maxlength="160" placeholder="Spicy laal maas with a lake view" value="${esc(prof.crave || '')}" autocomplete="off"></label>
+      <div class="readas small" id="readas" aria-live="polite"></div>
       <div class="row" style="align-items:flex-end">
         <label class="f">Your diet<select id="diet">${DIETS.map(([v, l]) => `<option value="${v}" ${v === (prof.diet || 'any') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      </div>
+      <div><span class="small" style="font-weight:700">Cuisines you love</span> <span class="small mute">Tap any. They rise to the top.</span>
+        <div class="themes" id="themes">${THEMES.map(([id, label]) => `<button type="button" class="seg-b${(prof.themes || []).includes(id) ? ' on' : ''}" aria-pressed="${(prof.themes || []).includes(id)}" data-theme="${id}">${esc(label)}</button>`).join('')}</div></div>
+      <div class="row" style="align-items:flex-end">
         <label class="f" style="flex:1 1 220px">Avoid or allergic to (optional)<input id="avoid" maxlength="120" placeholder="Peanuts, very spicy food, onion and garlic" value="${esc(prof.avoid || '')}"></label>
-        <span class="small mute">${whyChip(['Saved to your travel style, so plans and picks use it everywhere.', 'Vegetarian, Jain and vegan show pure vegetarian kitchens first; eggs fine also shows places with veg options.', 'Allergies go to Claude\'s picks. Always tell the restaurant too.'])}</span>
+        <span class="small mute">${whyChip(['Saved to your travel style, so plans and picks use it everywhere.', 'Non-veg first puts places known for meat and fish dishes up and pure veg kitchens down. Halal uses the halal tag on the map.', 'Vegetarian, Jain and vegan show pure vegetarian kitchens first; eggs fine also shows places with veg options.', 'Allergies go to Claude\'s picks. Always tell the restaurant too.'])}</span>
       </div>
       <form class="row" id="eat-f" style="align-items:flex-end">
         <label class="f" style="flex:1 1 240px">Near<input id="eat-where" placeholder="Any town, area or landmark" value="${esc(ctx && !ctx.trip ? ctx.town : '')}"></label>
@@ -75,9 +86,18 @@ export async function render(el, r) {
   </div></section>
   <section class="band"><div class="wrap" id="eat-body">${ctx ? '' : '<p class="mute">Search a place, or open a day of your trip, to see food around it.</p>'}</div></section>`;
 
-  const saveDiet = () => { const p = S.active(); p.diet = $('#diet').value; p.dietSet = true; p.avoid = $('#avoid').value.trim(); S.upsertProfile(p); return p; };
-  $('#diet', el).addEventListener('change', () => { saveDiet(); if (ctx) results($('#eat-body', el), ctx, S.active(), q); toast('Diet saved to your travel style'); });
+  const saveDiet = () => { const p = S.active(); p.diet = $('#diet').value; p.dietSet = true; p.avoid = $('#avoid').value.trim(); p.crave = $('#crave').value.trim(); p.themes = $$('#themes [data-theme].on').map(b => b.dataset.theme); S.upsertProfile(p); return p; };
+  const readAs = () => {
+    const w = wantOf(S.active());
+    $('#readas', el).innerHTML = w.summary.length ? `Raahi reads this as: ${w.summary.map(x => `<span class="chip">${esc(x)}</span>`).join(' ')}` : '';
+    if (current) { current.f.want = w; if (w.diet && w.diet !== current.f.diet) { current.f.diet = w.diet; current.f.veg = vegFor(w.diet); } current.paint(); }
+  };
+  readAs();
+  $('#diet', el).addEventListener('change', () => { saveDiet(); if (ctx) results($('#eat-body', el), ctx, S.active(), q); readAs(); toast('Diet saved to your travel style'); });
   $('#avoid', el).addEventListener('change', saveDiet);
+  let ct = 0;
+  $('#crave', el).addEventListener('input', () => { clearTimeout(ct); ct = setTimeout(() => { saveDiet(); readAs(); }, 350); });
+  $('#themes', el).addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (!b) return; const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); saveDiet(); readAs(); });
   attach($('#eat-where', el), null);
   $('#eat-f', el).addEventListener('submit', async e => {
     e.preventDefault();
@@ -106,8 +126,9 @@ async function results(box, ctx, prof, q) {
   try { data = await findFood(ctx.center, ctx.town, 3); }
   catch (e) { box.innerHTML = `${head}<p>${esc(e.message || 'Restaurant search is busy')}. <button class="ghost sm" id="eat-retry" type="button">Try again</button></p>`; $('#eat-retry').addEventListener('click', () => results(box, ctx, prof, q)); return; }
   const cuisines = [...new Set(data.rows.flatMap(r => r.cuisine))].sort();
-  const diet = prof.diet || 'any';
-  const f = { cuisine: '', veg: vegFor(diet), price: 0, open: q.open === '1', rating: 0, km: ctx.trip ? 2 : q.open === '1' ? 1.5 : 3, sort: 'best', diet };
+  const want = wantOf(prof);
+  const diet = want.diet || prof.diet || 'any';
+  const f = { cuisine: '', veg: vegFor(diet), price: 0, open: q.open === '1' || (want.vibes || []).includes('late'), rating: 0, km: ctx.trip ? 2 : q.open === '1' ? 1.5 : 3, sort: 'best', diet, want };
   let picks = null;
   const ai = await aiOn();
 
@@ -124,12 +145,15 @@ async function results(box, ctx, prof, q) {
     ${ai ? `<div class="card" style="margin-bottom:14px"><div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 260px">Ask Claude to pick ${whyChip(['Claude ranks the places on this list for your diet, allergies, budget and the day\'s stops, with a reason for each.', 'It only chooses from places shown here, so every pick is real and on the map.'])}<input id="ai-wish" maxlength="200" placeholder="Optional: local thali, quiet place, good for kids"></label><button class="ghost" id="ai-go" type="button">Pick for me</button></div><div id="ai-out"></div></div>` : ''}
     <p class="small mute" id="cnt"></p>
     <div class="pgrid eatgrid" id="eat-list"></div>
-    <p class="small mute" style="margin-top:14px">Not finding it? Search live: ${['best restaurants', 'local food', 'street food', 'cafes', ...(vegFor(diet) ? ['pure vegetarian restaurants'] : []), ...(diet === 'jain' ? ['jain food'] : []), ...(diet === 'vegan' ? ['vegan restaurants'] : [])].map(s => `<a href="${esc(mapsSearch(`${s} near ${ctx.town}`))}" target="_blank" rel="noopener">${esc(s)}</a>`).join(' · ')}</p>`;
+    <div class="card livesearch" style="margin-top:14px"><b>Search live for exactly this</b> <span class="small mute">Google Maps has current ratings, photos and hours; TripAdvisor has traveller reviews.</span>
+      <p class="row" style="gap:8px;margin:8px 0 0" id="crave-links"></p>
+      <p class="small mute" style="margin:8px 0 0">More: ${['best restaurants', 'local food', 'street food', 'cafes', ...(vegFor(diet) ? ['pure vegetarian restaurants'] : []), ...(diet === 'nonveg' ? ['non veg restaurants', 'kebabs and biryani'] : []), ...(diet === 'halal' ? ['halal restaurants'] : []), ...(diet === 'jain' ? ['jain food'] : []), ...(diet === 'vegan' ? ['vegan restaurants'] : [])].map(s => `<a href="${esc(mapsSearch(`${s} near ${ctx.town}`))}" target="_blank" rel="noopener">${esc(s)}</a>`).join(' · ')}</p></div>`;
 
   const list = () => filterFood(data.rows, f, ctx.stops);
   const card = (x, why) => `<article class="pcard ${why ? 'pick' : ''}">${x.photo ? `<img src="${esc(x.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div class="pc-b">
       <h3><a href="${esc(x.url || mapsSearch(`${x.name} ${ctx.town}`))}" target="_blank" rel="noopener">${esc(x.name)}</a></h3>
       ${why ? `<p class="small"><b>Claude:</b> ${esc(why)}</p>` : ''}
+      ${x.fitWhy?.length ? `<p class="small fitline">Fits what you asked: ${esc(x.fitWhy.join(', '))}</p>` : ''}
       <div class="row" style="gap:6px">${x.veg === 'only' ? '<span class="chip gem"><span class="veg-dot"></span> Pure veg</span>' : x.veg === 'yes' ? '<span class="chip">Veg options</span>' : ''}${x.jain ? '<span class="chip">Jain food</span>' : ''}${x.vegan ? '<span class="chip">Vegan options</span>' : ''}${x.open === true ? '<span class="chip gem">Open now</span>' : x.open === false ? '<span class="chip">Closed now</span>' : ''}${[x.kind, ...x.cuisine].slice(0, 3).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>
       <p class="small mute">${x.rating ? `${esc(x.rating)} on Google (${esc((x.reviews || 0).toLocaleString('en-IN'))}) · ` : ''}${x.price ? `${PRICE[x.price]} · ` : ''}${x.km < 0.05 ? 'right there' : `${x.km.toFixed(1)} km`}${x.near ? ` from ${esc(x.near)}` : ''}</p>
       ${x.hoursText && x.open == null ? `<p class="small mute">Hours: ${esc(x.hoursText.slice(0, 80))}</p>` : ''}
@@ -137,6 +161,8 @@ async function results(box, ctx, prof, q) {
     </div></article>`;
   const paint = () => {
     const rows = list();
+    const cq = craveQuery(f.want, ctx.town);
+    $('#crave-links').innerHTML = `<a class="ghost sm" href="${esc(mapsSearch(cq))}" target="_blank" rel="noopener">Google Maps: ${esc(cq.replace(/ near .*$/, ''))}</a><a class="ghost sm" href="https://www.tripadvisor.com/Search?q=${encodeURIComponent(cq.replace(/ near /, ' '))}" target="_blank" rel="noopener">TripAdvisor</a>`;
     $('#cnt').innerHTML = `${rows.length} of ${data.rows.length} places match${f.veg === 'only' ? ' (pure vegetarian)' : ''}${f.veg === 'only' && rows.length < 6 && data.rows.length > rows.length ? '. Few places are tagged pure veg on the map. <button class="linkish small" id="vegwide" type="button">Show all places, veg ones first</button>' : ''}`;
     $('#vegwide')?.addEventListener('click', () => { const sel = $('#fv'); sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); });
     const top = picks ? picks.map(p => [rows.find(x => x.id === p.id) || filterFood(data.rows.filter(x => x.id === p.id), {}, ctx.stops)[0], p.why]).filter(([x]) => x) : [];
@@ -144,6 +170,7 @@ async function results(box, ctx, prof, q) {
     $('#eat-list').innerHTML = (top.map(([x, w]) => card(x, w)).join('') + rows.filter(x => !shown.has(x.id)).slice(0, 60).map(x => card(x)).join('')) || `<p class="mute">Nothing matches these filters. ${f.veg ? 'Many pure vegetarian places are not tagged on the map yet: try Veg options, a wider distance, or the live searches below.' : 'Widen the distance or clear a filter.'}</p>`;
   };
   const bind = (id, key, conv = v => v) => $(id).addEventListener('change', e => { f[key] = e.target.type === 'checkbox' ? e.target.checked : conv(e.target.value); paint(); });
+  current = { f, paint };
   bind('#fc', 'cuisine'); bind('#fv', 'veg'); bind('#fp', 'price', Number); bind('#fr', 'rating', Number); bind('#fk', 'km', Number); bind('#fs', 'sort'); bind('#fo', 'open');
   paint();
 
@@ -153,7 +180,7 @@ async function results(box, ctx, prof, q) {
       const p = S.active();
       const pool = list().length >= 5 ? list() : filterFood(data.rows, { km: f.km }, ctx.stops);
       const cands = pool.slice(0, 40).map(x => ({ id: x.id, name: x.name, cuisine: x.cuisine, veg: x.veg, rating: x.rating, price: x.price, km: x.km }));
-      const wish = [$('#ai-wish').value.trim(), p.avoid ? `Avoid: ${p.avoid}` : ''].filter(Boolean).join('. ');
+      const wish = [$('#ai-wish').value.trim(), p.crave ? `In the mood for: ${p.crave}` : '', p.avoid ? `Avoid: ${p.avoid}` : ''].filter(Boolean).join('. ');
       const j = await claude('eats', { town: ctx.town, meal: q.meal || 'any', profile: profileFor(p), stops: named, candidates: cands, ask: wish });
       picks = j.result.picks;
       $('#ai-out').innerHTML = `<p class="small">${esc(j.result.note)} <span class="mute">(${j.cached ? 'saved answer, no cost' : `cost about $${j.usage.usd.toFixed(4)}`})</span></p>`;

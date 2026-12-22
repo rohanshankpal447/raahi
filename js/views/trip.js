@@ -11,9 +11,11 @@ import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
 import { go } from '../app.js';
 import { applyEats } from '../tripgeo.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
+import { fxPicker, fxConverter, bindFx } from '../fxui.js';
+import { currencyOf } from '../fx.js';
 
 const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
-const travellerProfile = trip => {
+export const travellerProfile = trip => {
   const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
   const base = S.blend(list.length ? list : [S.active()]);
   return Object.assign({}, base, { pace: trip.pace || base.pace });
@@ -28,7 +30,12 @@ export async function render(el, r) {
   let pack;
   try { pack = await tripPack(trip, m => { const x = document.getElementById('ld'); if (x) x.textContent = m; }); }
   catch (e) { el.innerHTML = `<section class="band"><div class="wrap"><h2>Could not load live data</h2><p>${esc(e.message || e)}</p><p><button class="btn" id="retry" type="button">Try again</button> <a class="ghost" href="#/">Back</a></p></div></section>`; $('#retry').addEventListener('click', () => render(el, r)); return; }
-  if (r.sub === 'setup' || !trip.nights?.length) return setup(el, trip, pack);
+  if (r.sub !== 'setup' && !trip.nights?.length && trip.quick) {
+    // Planned from the one-step form: suggest the nights now and go straight to the plan.
+    const sr = suggestRoute(pack, trip, travellerProfile(trip));
+    trip.nights = sr.nights; trip.routeNotes = sr.notes; trip.ready = true; delete trip.quick; S.saveTrip(trip);
+  }
+  if (r.sub === 'setup' || (!trip.nights?.length && !trip.ready)) return setup(el, trip, pack);
   return itinerary(el, trip, pack, r);
 }
 
@@ -50,8 +57,8 @@ function setup(el, trip, pack) {
   el.innerHTML = `
   <section class="band zone"><div class="wrap">
     <p class="small mute"><a href="#/">Plan</a> / ${esc(pack.name)}</p>
-    <h1>Set up the trip</h1>
-    <p class="mute">Fix what is fixed (trains, events), choose the towns, and Raahi decides the rest. You can change everything after.</p>
+    <h1>Edit the trip</h1>
+    <p class="mute">Change times, towns, order and nights. Build again and the plan follows.</p>
   </div></section>
   <section class="band"><div class="wrap grid g2">
     <div class="card grid">
@@ -165,7 +172,7 @@ function setup(el, trip, pack) {
     // Overnight arrival before noon means the train left the day before.
     trip.outDate = trip.start.time < '12:00' ? addDays(trip.start.date, -1) : trip.start.date;
     trip.retDate = trip.end.date;
-    S.saveTrip(trip); go(`#/trip/${trip.id}`);
+    trip.ready = true; S.saveTrip(trip); go(`#/trip/${trip.id}`);
   });
 }
 
@@ -193,6 +200,7 @@ function itinerary(el, trip, pack, r) {
       <a class="btn" href="#/map/${esc(trip.id)}?day=0">Trip map</a>
       <a class="ghost" href="#/eat?trip=${esc(trip.id)}&day=0">Eat</a>
       <span id="ai-slot"></span>
+      <a class="ghost" href="#/doc/${esc(trip.id)}?print=1">Export PDF</a>
       <a class="ghost" href="#/trip/${esc(trip.id)}/setup">Edit setup</a>
       <a class="ghost" href="#/stays?trip=${esc(trip.id)}">Stays</a>
       <a class="ghost" href="#/travel?trip=${esc(trip.id)}">Flights and trains</a>
@@ -202,7 +210,6 @@ function itinerary(el, trip, pack, r) {
         <a href="#/split?trip=${esc(trip.id)}">Split costs</a>
         <button id="csv" type="button">Google My Maps file</button>
         <button id="share" type="button">Copy share link</button>
-        <button id="print" type="button">Print</button>
         <button id="del" type="button">Delete trip</button>
       </div></details>
     </div>
@@ -255,9 +262,9 @@ function itinerary(el, trip, pack, r) {
   });
   $('#csv').addEventListener('click', () => download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv'));
   $('#share').addEventListener('click', () => { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); });
-  $('#print').addEventListener('click', () => print());
   setupClaude(trip, pack, prof, plan, rerender);
   $('#del').addEventListener('click', () => { if (confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); } });
+  bindFx(el, () => rerender(''));
   loadWeather(trip, pack, plan);
 }
 
@@ -277,8 +284,9 @@ async function loadWeather(trip, pack, plan) {
   }
 }
 
-function costCard(trip, pack, plan, prof) {
-  if (!pack.costs) return `<div class="card"><h3>Cost per person</h3><p class="mute">Cost estimates are calibrated for India so far. Use <a href="#/stays?trip=${esc(trip.id)}">Stays</a> and <a href="#/travel?trip=${esc(trip.id)}">Flights</a> for real prices, and log spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p></div>`;
+// Rough cost per person, in rupees, for planned trips in India. Null where it is not calibrated.
+export function costLines(trip, pack, plan, prof) {
+  if (!pack.costs) return null;
   const c = pack.costs;
   const n = Math.max(1, trip.travellers || 1);
   const band = { budget: 'budget', mid: 'mid', premium: 'upper' }[prof.budget] || 'mid';
@@ -295,11 +303,26 @@ function costCard(trip, pack, plan, prof) {
     ['Other entries', days * c.entriesDay, 'Monument tickets and guides, rough'],
     ['Food', days * c.foodDay, `${days} days`]
   ];
-  const total = lines.reduce((s, l) => s + l[1], 0), mx = Math.max(...lines.map(l => l[1]), 1);
+  const total = lines.reduce((s, l) => s + l[1], 0);
+  return { lines, total, n, note: c.note };
+}
+
+function costCard(trip, pack, plan, prof) {
+  if (!pack.costs) return `<div class="card"><h3>Cost per person</h3><p class="mute">Cost estimates are calibrated for India so far. Use <a href="#/stays?trip=${esc(trip.id)}">Stays</a> and <a href="#/travel?trip=${esc(trip.id)}">Flights</a> for real prices, and log spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p>${moneyBox(pack)}</div>`;
+  const { lines, total, n } = costLines(trip, pack, plan, prof);
+  const c = pack.costs;
+  const mx = Math.max(...lines.map(l => l[1]), 1);
   return `<div class="card"><h3>Cost per person ${whyChip([c.note || 'Estimates for planning, not quotes.', 'Change travellers, budget or pace to see this move.'])}</h3>
     <p style="margin:0"><b style="font-size:28px">${inr(total)}</b> <span class="mute">each, ${inr(total * n)} for ${n}</span></p>
     <div class="grid" style="gap:6px;margin-top:8px">${lines.map(([l, v, note]) => `<div class="mb" title="${esc(note)}"><span>${esc(l)}</span><div class="bar"><i style="width:${Math.max(2, v / mx * 100)}%"></i></div><span>${inr(v)}</span></div>`).join('')}</div>
-    <p class="small mute">Estimate only. Log real spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p></div>`;
+    <p class="small mute">Estimate only. Log real spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p>
+    ${moneyBox(pack)}</div>`;
+}
+
+// Currency: show every amount in a second currency too, and convert on the spot.
+function moneyBox(pack) {
+  const local = currencyOf(pack.region || pack.towns?.[0]?.region || '');
+  return `<details class="moneybox"><summary>Currency converter</summary>${fxPicker()}${fxConverter({ from: local && local !== 'INR' ? local : 'INR', to: local && local !== 'INR' ? 'INR' : undefined })}</details>`;
 }
 
 function dayCard(d, i, pack, prof, trip) {

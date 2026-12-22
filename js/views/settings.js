@@ -6,6 +6,7 @@ import * as C from '../connectors.js';
 import { clearCache } from '../live/build.js';
 import { forgetAll } from '../live/trip.js';
 import { attach, resolve } from '../live/ac.js';
+import { fxPicker, fxConverter, bindFx } from '../fxui.js';
 
 const KEYS = [
   ['google', 'Google Maps API key', 'Ratings, review counts, opening hours and photos from Google, and better hidden-gem detection.', 'https://console.cloud.google.com/google/maps-apis/credentials', 'Create a key with Maps JavaScript API and Places API (New) enabled, then restrict it to the website https://raahi-sai7.netlify.app/*. Google gives a monthly free allowance; a billing account is required.'],
@@ -54,11 +55,14 @@ export async function render(el) {
     <h2 style="margin-top:24px">You</h2>
     <div class="grid g3">
       <label class="f">Home city for flights and trains<input id="home" value="${esc(prof.home || '')}"></label>
-      <label class="f">Currency<select id="cur">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(c => `<option ${c === (st.currency || 'INR') ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label class="f">Currency partner prices come in<select id="cur">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(c => `<option ${c === (st.currency || 'INR') ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      ${fxPicker('Show every budget also in')}
     </div>
+    <div class="card" style="margin-top:12px;max-width:560px"><h3>Currency converter</h3>${fxConverter()}</div>
     <div class="row" style="margin-top:16px"><button class="btn" id="save" type="button">Save keys and IDs</button><button class="ghost" id="clear" type="button">Clear cached destination data</button></div>
   </div></section>`;
 
+  bindFx(el, () => toast('Budgets now also show in that currency'));
   el.addEventListener('change', e => {
     const box = e.target.closest('.stops[data-cat] input[type=checkbox]');
     if (!box) return;

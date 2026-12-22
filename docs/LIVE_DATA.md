@@ -15,6 +15,9 @@ Raahi keeps no destination data in the repo. When someone searches a place, `js/
 | Travelpayouts (Aviasales data) | Recent flight fares | User token, via relay | `js/live/partners.js` |
 | Viator Partner API | Tours with prices and ratings | User key, via relay | `js/live/partners.js` |
 | Open-Meteo | Forecast or last year's weather for trip dates | None | `js/weather.js` |
+| ExchangeRate-API open access, then Frankfurter (European Central Bank rates) | Currency rates for the second currency and the converter; cached 12 hours | None | `js/fx.js` |
+| Nominatim reverse, then BigDataCloud client lookup | State and country of a point, for phrases, money and emergency numbers in live mode and the PDF | None | `js/live/where.js` |
+| Open-Meteo current | Weather now and sunset in live travel mode | None | `js/views/live.js` |
 | OSRM on OpenStreetMap (FOSSGIS server, then the OSRM demo server) | Road routes drawn on the trip map, with real road distance for ride time and fare; cached 30 days on the device; straight lines if both fail | None | `js/live/route.js` |
 
 ## How a place becomes a plan item

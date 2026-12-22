@@ -59,7 +59,7 @@ export async function hubs(lat, lng) {
 // Restaurants, cafes and snack places around a point, with cuisine, vegetarian and hours tags when mapped.
 export function food(lat, lng, radius = 2500, limit = 250) {
   const a = `(around:${radius},${lat},${lng})`;
-  return overpass(`[out:json][timeout:25];(nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream)$"]["name"]${a};);out tags center ${limit};`);
+  return overpass(`[out:json][timeout:25];(nwr["amenity"~"^(restaurant|cafe|fast_food|food_court|ice_cream|bar|pub)$"]["name"]${a};);out tags center ${limit};`);
 }
 
 // Places by name near a point, for finding the stops of a pasted itinerary in one request.

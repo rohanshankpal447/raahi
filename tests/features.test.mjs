@@ -441,3 +441,59 @@ test('a short hop walks the footpath when the car road loops far round', async (
   assert.match(asked, /routed-foot\/route\/v1\/foot\//);
   assert.equal(f.km, 1.6); assert.equal(f.min, 21); assert.equal(f.line.length, 3);
 });
+
+test('cravings in plain words become diet, dishes, cuisine and mood', async () => {
+  const C = await import('../js/crave.js');
+  const a = C.parseCrave('spicy laal maas with a lake view');
+  assert.equal(a.diet, 'nonveg'); assert.ok(a.dishes.includes('laal maas')); assert.ok(a.vibes.includes('view')); assert.ok(a.vibes.includes('spicy'));
+  assert.equal(C.parseCrave('rooftop non-veg please').diet, 'nonveg', 'non-veg is not read as veg');
+  assert.equal(C.parseCrave('no meat, eggs fine').diet, 'eggetarian');
+  assert.equal(C.parseCrave('jain food no onion garlic').diet, 'jain');
+  assert.deepEqual(C.parseCrave('Italian or Mexican, romantic').themes.sort(), ['italian', 'mexican']);
+  assert.equal(C.craveQuery(C.parseCrave('cheap rooftop beer and momos'), 'Bundi'), 'rooftop cheap momos drinks bar near Bundi');
+  const w = C.parseCrave('rooftop non veg with a view');
+  assert.ok(C.craveScore({ name: 'Rooftop Lake View Restaurant', cuisine: ['north indian', 'chicken'], kind: 'Restaurant', veg: '' }, w).s > 3);
+  assert.ok(C.craveScore({ name: 'Shree Bhojnalaya', cuisine: ['vegetarian'], kind: 'Restaurant', veg: 'only' }, w).s < 0, 'pure veg kitchens drop for a non-veg craving');
+});
+
+test('a craving reorders the live restaurant list', async () => {
+  const F = await import('../js/live/food.js');
+  const C = await import('../js/crave.js');
+  const rows = [
+    { id: 'a', name: 'Shree Thali', lat: 25.44, lng: 75.64, kind: 'Restaurant', cuisine: ['vegetarian', 'indian'], veg: 'only', hours: null },
+    { id: 'b', name: 'Haveli Rooftop', lat: 25.441, lng: 75.641, kind: 'Restaurant', cuisine: ['rajasthani', 'chicken'], veg: '', hours: null, outdoor: true }
+  ];
+  const want = C.parseCrave('laal maas on a rooftop');
+  const out = F.filterFood(rows, { sort: 'best', diet: want.diet, want }, [{ lat: 25.44, lng: 75.64, name: 'Fort' }]);
+  assert.equal(out[0].id, 'b'); assert.ok(out[0].fitWhy.includes('rooftop'));
+});
+
+test('phrases follow the state or country of each leg, and the diet', async () => {
+  const P = await import('../js/phrases.js');
+  const raj = P.langForRegion('Bundi, Rajasthan, India');
+  assert.equal(raj.code, 'hi'); assert.match(raj.note, /Khamma ghani/);
+  assert.equal(P.langForRegion('Tamil Nadu, India').code, 'ta');
+  assert.equal(P.langFor({ state: 'Kyoto', country: 'Japan' }).code, 'ja');
+  assert.ok(P.langFor({ country: 'United Kingdom' }).english);
+  const veg = P.phraseList(P.langFor({ state: 'Rajasthan', country: 'India' }), 'jain');
+  assert.ok(veg.some(x => x.k === 'veg') && veg.some(x => x.k === 'jain'));
+  assert.ok(!P.phraseList(P.langFor({ state: 'Rajasthan', country: 'India' }), 'any').some(x => x.k === 'veg'));
+  assert.match(P.hearIt(raj, 'Thank you'), /translate\.google\.com\/\?sl=en&tl=hi&text=Thank%20you/);
+  assert.equal(P.sosFor('India')[0][0], '112'); assert.equal(P.sosFor('Thailand')[2][0], '1155');
+});
+
+test('budget amounts also show in a second currency at a live rate', async () => {
+  const fx = await import('../js/fx.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ result: 'success', rates: { INR: 1, USD: 0.012, EUR: 0.011, THB: 0.41 } }) });
+  globalThis.dispatchEvent ||= () => true;
+  await fx.loadRates(true);
+  globalThis.fetch = realFetch;
+  fx.setShown('USD');
+  assert.equal(fx.money(1000), '₹1,000 (US$12)');
+  assert.equal(fx.money(150), '₹150 (US$1.8)');
+  assert.equal(Math.round(fx.convert(100, 'THB', 'INR')), 244);
+  assert.equal(fx.currencyOf('Bangkok, Thailand'), 'THB');
+  fx.setShown('INR');
+  assert.equal(fx.money(1000), '₹1,000');
+});

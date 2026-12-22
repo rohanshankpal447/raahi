@@ -5,7 +5,10 @@
 A free, installable travel superapp: search any place, plan around your own style, and open flights, stays and tours on the sites you choose.
 
 - **Live, not preloaded**: type any town, city or park on earth. Places, opening hours, photos and traveller picks are fetched live from OpenStreetMap, Wikivoyage and Wikipedia, plus Google ratings and reviews when you add a key.
-- **Planner**: day-by-day itinerary from that live data and your profile. Every choice has a **Why** chip that explains it.
+- **Planner**: one form on the Plan tab (places in order, dates and times, travellers, pace, trains, a fixed event) builds a day-by-day itinerary from that live data and your profile. Every choice has a **Why** chip that explains it.
+- **Export PDF**: the whole trip as one A4 document with live links for every place, ride, booking, stay search and phrase.
+- **Live travel mode**: a header switch that turns Raahi into an on-trip companion: next stop with directions and cab links, running late, ticking stops off, food that fits your mood near you, sights nearby, phrases in the language of each leg (tap to show in large letters), money converter, weather, sunset and emergency numbers.
+- **Currency**: every budget amount can also show in a second currency at a live rate, plus a converter on the trip, in live mode and in settings.
 - **Explore**: Tripadvisor-style pages with top sights, hidden gems, things to do, food, a map and how to get there.
 - **Flights, trains and buses**: nearest airports and stations found automatically, one search opened on your flight sites (Skyscanner, Google Flights, MakeMyTrip, ixigo, Cleartrip), redBus for buses, recent fares inside the app with a Travelpayouts token, IRCTC booking windows, and a time, cost and daylight comparison of every mode.
 - **Stays**: live list and map of hotels and guesthouses, sortable, with one tap to price each on Agoda, Booking.com, MakeMyTrip, Airbnb or Google Hotels.
@@ -13,7 +16,7 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. "Loved it" and "Not for me" adjust the next plan.
 - **Trip map**: numbered pins in visiting order, animated arrows sized by ride time and coloured by cost, Uber, Ola and Google directions for each leg, weather with sunrise and sunset, a Play button, and edits right on the map.
 - **Map my own itinerary**: paste any plan (notes, an agent's mail, a chat) and get the same map; Shortest route reorders a day without moving timed stops or meals; Ask Claude suggests stops to add or drop.
-- **Eat**: diet first (vegetarian, Jain, vegan, eggs fine) and allergies, restaurants near each day's stops or Near me now, filters, and Claude's picks; one tap makes a place lunch or dinner.
+- **Eat**: say what you are in the mood for in your own words ("spicy laal maas with a lake view"); diet (non-veg first, halal, vegetarian, Jain, vegan, eggs fine), cuisine themes (Italian, Mexican, Mughlai and more) and allergies, restaurants near each day's stops or Near me now, filters, and Claude's picks; one tap makes a place lunch or dinner.
 - **Day check**: on each day of the map, flags a fixed time you cannot make, a very long day, many hours in rides, sights after sunset, forts at midday and a missing lunch, and points out golden hour. On a rainy or very hot day it offers indoor sights nearby.
 - **Notes on stops**: add your own note to any stop (booking number, who to ask for, what to order). It shows on the pin, in the WhatsApp copy, in the calendar file and on print, and stays on your phone.
 - **Undo**: every edit on the map shows an Undo button for a few seconds.

@@ -45,7 +45,7 @@ export async function render(el, r) {
   let pack;
   try { pack = await tripPack(trip, m => { const x = document.getElementById('ld'); if (x) x.textContent = m; }); }
   catch (e) { el.innerHTML = `<section class="band"><div class="wrap"><h2>Could not load live data</h2><p>${esc(e.message || e)}</p><p><a class="ghost" href="#/trip/${esc(trip.id)}">Back to the plan</a></p></div></section>`; return; }
-  if (!trip.nights?.length) { location.hash = `#/trip/${trip.id}/setup`; return; }
+  if (!trip.nights?.length && !trip.ready) { location.hash = `#/trip/${trip.id}/setup`; return; }
   draw(fresh(el), trip, planModel(trip, pack), r);
 }
 
@@ -60,7 +60,7 @@ export async function loadModel(trip, onStep) {
 function planModel(trip, pack) {
   const plan = applyEats(buildPlan(pack, trip, profFor(trip)), trip);
   return {
-    custom: false, back: `#/trip/${trip.id}`, backLabel: trip.title, india: !!pack.costs,
+    custom: false, back: `#/trip/${trip.id}`, backLabel: trip.title, india: !!pack.costs, plan, pack, trip,
     rebuild: () => planModel(trip, pack),
     town: di => pack.towns.find(t => t.id === plan.days[di].to)?.name || pack.name,
     days: plan.days.map((d, i) => { const stops = dayStops(d, pack).map(s => ({ ...s, at: s.time })); return { i, date: d.date, stops, legs: dayLegs(stops, pack, legBetween) }; }),
@@ -135,6 +135,7 @@ function draw(el, trip, M, r) {
           <button id="ics" type="button">Add every stop to my calendar</button>
           <button id="wa" type="button">Copy the plan for WhatsApp</button>
           ${M.custom ? '<button id="share" type="button">Copy a share link</button><button id="csv" type="button">Google My Maps file</button>' : ''}
+          <a href="#/doc/${esc(trip.id)}?print=1">Export the whole trip as PDF</a>
           <button id="prt" type="button">Print this page</button>
         </div></details>
       </div>

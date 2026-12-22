@@ -1,6 +1,7 @@
 // Router and app shell. Hash routes keep hosting static (works on Netlify, GitHub Pages, any server).
 import * as S from './store.js';
 import { $, $$, esc, initWhy, hidePop, chipify } from './ui.js';
+import { setShown, shown } from './fx.js';
 
 const routes = {
   '': () => import('./views/home.js'),
@@ -16,7 +17,9 @@ const routes = {
   map: () => import('./views/tripmap.js'),
   eat: () => import('./views/eat.js'),
   import: () => import('./views/import.js'),
-  pack: () => import('./views/pack.js')
+  pack: () => import('./views/pack.js'),
+  doc: () => import('./views/doc.js'),
+  live: () => import('./views/live.js')
 };
 
 export function parseHash() {
@@ -27,6 +30,7 @@ export function parseHash() {
 }
 
 export function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+export const refresh = () => render(true);
 
 function renderWho() {
   const sel = $('#who-sel');
@@ -35,11 +39,12 @@ function renderWho() {
   sel.innerHTML = list.map(p => `<option value="${esc(p.id)}" ${p.id === act.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') + '<option value="__new">+ New traveller</option>';
 }
 
-async function render() {
+async function render(keep = false) {
   hidePop();
   const r = parseHash();
+  if (keep === true) r.query.keepScroll = 1;
   const main = $('#view');
-  const cur = r.route === '' ? (r.query.tab === 'explore' ? 'explore' : 'home') : r.route === 'trip' || r.route === 'map' || r.route === 'pack' ? 'home' : r.route;
+  const cur = r.route === 'live' ? 'live' : r.route === '' ? (r.query.tab === 'explore' ? 'explore' : 'home') : r.route === 'trip' || r.route === 'map' || r.route === 'pack' || r.route === 'doc' ? 'home' : r.route;
   $$('nav.main a').forEach(a => a.classList.toggle('on', a.dataset.r === cur));
   const more = $('nav.main details.more');
   if (more) { more.open = false; more.querySelector('summary').classList.toggle('on', !!more.querySelector(`a[data-r="${cur}"]`)); }
@@ -58,12 +63,24 @@ async function render() {
 
 function init() {
   S.profiles();
+  setShown(S.settings().show || 'INR');
+  // Rates arrived after the page was drawn: draw it again with the converted amounts, unless the traveller is typing.
+  addEventListener('raahi-fx', () => { if (shown() !== 'INR' && !document.activeElement?.matches('input, textarea, select')) render(true); });
   renderWho();
   $('#who-sel').addEventListener('change', e => {
     if (e.target.value === '__new') { const p = S.newProfile('Traveller ' + (S.profiles().length + 1)); S.upsertProfile(p); S.setActive(p.id); renderWho(); go('#/profile'); return; }
     S.setActive(e.target.value); render();
   });
   addEventListener('hashchange', render);
+  // Live travel mode: a switch in the header. On, the brand opens the live view and the page wears a live accent.
+  const liveSync = () => { const on = !!S.settings().live?.on; document.body.classList.toggle('is-live', on); const b = $('#live-sw'); if (b) b.setAttribute('aria-pressed', String(on)); $('.brand')?.setAttribute('href', on ? '#/live' : '#/'); };
+  $('#live-sw')?.addEventListener('click', () => {
+    const st = S.settings(); const on = !st.live?.on; st.live = { ...(st.live || {}), on }; S.saveSettings(st); liveSync();
+    if (on) go('#/live'); else if (parseHash().route === 'live') go('#/');
+  });
+  addEventListener('raahi-live', liveSync);
+  liveSync();
+  if (S.settings().live?.on && !location.hash.replace(/^#\/?/, '')) location.hash = '#/live';
   addEventListener('raahi:profiles', renderWho);
   initWhy();
   render();
