@@ -615,7 +615,7 @@ async function traceRoads(days, M, labels) {
         l.km = seg.km; l.road = true;
         drawRoad(l, labels, day.stops[l.from], day.stops[l.to]);
         const row = labels && document.querySelector(`.tmleg[data-leg="${l.k}"] .lgtxt`);
-        if (row) { row.innerHTML = legText(l); const ic = row.parentElement.querySelector('.lgic'); if (ic) ic.innerHTML = icon(legIcon(l)); }
+        if (row) { row.innerHTML = legText(l); const li = row.parentElement, ic = li.querySelector('.lgic'); if (ic) ic.innerHTML = icon(legIcon(l)); li.querySelectorAll('.leglinks a:not(:first-child)').forEach(x => { x.hidden = l.short === 'Walk'; }); }
       });
     }
   }
