@@ -207,6 +207,15 @@ export function bindAgent(root, prof, startWith = '') {
           t.remove();
           aiFails = 0;
           merge(r.trip);
+          // Dates written in this message come from Raahi's own reader: calendar sums are where AI models slip.
+          const loc = parseTripPrompt(text);
+          if (loc.start) {
+            const end = loc.end || (loc.days ? addDays(loc.start, loc.days - 1) : (s.end && s.end >= loc.start ? s.end : ''));
+            Object.assign(s, { start: loc.start, end, days: 0 });
+            if (loc.outDate) s.outDate = loc.outDate; else if (s.outDate > loc.start) s.outDate = '';
+            if (loc.retDate) s.retDate = loc.retDate; else if (s.retDate && end && s.retDate !== end) s.retDate = end;
+            if (loc.events.length && end && s.events.some(e => e.date < loc.start || e.date > end)) s.events = loc.events;
+          }
           hist.push({ role: 'assistant', content: [r.reply, r.question].filter(Boolean).join(' ') });
           if (r.reply && r.reply !== r.question) bubble(esc(r.reply));
           busy = false;

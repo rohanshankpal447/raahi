@@ -50,13 +50,13 @@ export function datesIn(text, today) {
   return out.sort();
 }
 
-// Two weeks of dates with weekdays, from the first date in play, so weekday words
+// Nine days of dates with weekdays, from the first date in play, so weekday words
 // ("Saturday", "by Tuesday evening") land on real dates without the model doing calendar sums.
 export function calendarHint(today, trip, text = '') {
   const from = [trip?.outDate, trip?.start, ...datesIn(text, today)].filter(isYmd).sort()[0] || today;
   const out = [];
   const [y, m, d] = from.split('-').map(Number);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 9; i++) {
     const x = new Date(Date.UTC(y, m - 1, d + i));
     out.push(`${x.toISOString().slice(0, 10)} ${WD[x.getUTCDay()].slice(0, 3)}`);
   }
@@ -86,7 +86,7 @@ Reply with ONLY one JSON object, no other text:
   "travellers": number or 0, "kids": true or false, "pace": "light|medium|intense or empty",
   "interests": ["short words"],
   "events": [{"title": "short", "place": "a stop name from places", "date": "YYYY-MM-DD", "start": "HH:MM", "endDate": "YYYY-MM-DD", "end": "HH:MM", "note": "say 'Time assumed' and why when you guessed the time"}],
-  "notes": ["anything else they asked for, in a few words"]
+  "notes": ["only wishes not already in places, events or dates; usually none"]
  },
  "ask": "dest|picks|home|dates|budget|who|none",
  "question": "the one next question in plain words, or empty",
@@ -97,7 +97,7 @@ Reply with ONLY one JSON object, no other text:
 How to work:
 - Read the whole conversation and the current trip every time. Never ask for something the traveller already gave, in any words. If they say they already told you, find it in the conversation and use it.
 - Infer what a good travel agent would infer and say it in the reply in a short clause, so they can correct you. Examples: a wedding in the middle of a Bundi trip is in Bundi; "a safari at Ranthambore" means staying near Sawai Madhopur; an evening train from Mumbai to Rajasthan arrives the next morning.
-- Pin weekday words to real dates next to the dates they gave. Use the calendar line in the message.
+- Pin weekday words to real dates next to the dates they gave, in the same week as the trip: the first such weekday on or after the day they leave home. Copy dates from the calendar line in the message; never work them out yourself.
 - Ask at most one question per turn, the most useful missing thing. To build a plan you need: where (places, or a region), the home city, and dates (or a month and a length). Never ask about budget or who is coming: fill budget, amount and travellers only when the traveller gave them or clearly implied them ("with my wife" is 2); otherwise leave them empty and 0, and Raahi shows a default they can change.
 - Times you guessed (a train's departure, an arrival) are fine; leave a time empty rather than invent one when nothing suggests it.
 - places are the stops in visiting order. Each real place once, even if they return to it later. For a national park or a famous sight, search is its base town and state, like "Sawai Madhopur, Rajasthan" for Ranthambore.
