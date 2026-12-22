@@ -13,8 +13,8 @@
 export const DEFAULTS = { groq: 'openai/gpt-oss-120b', gemini: 'gemini-flash-lite-latest', pollen: 'openai', gateway: 'gemini-flash-lite-latest' };
 // Model names change; when one is not found (404), the next is tried.
 export const FALLBACK_MODELS = { gemini: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'], gateway: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'] };
-// Rough US dollars per million tokens, used only for the gateway's daily cap.
-export const GATEWAY_PRICE = { in: 0.1, out: 0.4 };
+// US dollars per million tokens, set on the high side, used only for the gateway's daily cap.
+export const GATEWAY_PRICE = { in: 0.25, out: 1.5 };
 
 const off = v => /^(off|no|false|0)$/i.test(String(v ?? '').trim());
 
