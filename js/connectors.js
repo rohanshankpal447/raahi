@@ -32,6 +32,7 @@ export const PROVIDERS = {
     { id: 'makemytrip', name: 'MakeMyTrip', kind: 'link', url: f => `https://www.makemytrip.com/flight/search?itinerary=${f.from}-${f.to}-${ddmmyyyy(f.dep)}${f.ret ? `_${f.to}-${f.from}-${ddmmyyyy(f.ret)}` : ''}&tripType=${f.ret ? 'R' : 'O'}&paxType=A-${f.adults}_C-0_I-0&intl=false&cabinClass=E` },
     { id: 'ixigo', name: 'ixigo', kind: 'link', url: f => `https://www.ixigo.com/search/result/flight?from=${f.from}&to=${f.to}&date=${ddmmyyyy(f.dep).replace(/\//g, '')}${f.ret ? `&returnDate=${ddmmyyyy(f.ret).replace(/\//g, '')}` : ''}&adults=${f.adults}&children=0&infants=0&class=e` },
     { id: 'cleartrip', name: 'Cleartrip', kind: 'link', url: f => `https://www.cleartrip.com/flights/results?adults=${f.adults}&childs=0&infants=0&class=Economy&depart_date=${ddmmyyyy(f.dep)}${f.ret ? `&return_date=${ddmmyyyy(f.ret)}` : ''}&from=${f.from}&to=${f.to}&intl=n` },
+    { id: 'kayak', name: 'KAYAK', kind: 'link', url: f => `https://www.kayak.co.in/flights/${f.from}-${f.to}/${f.dep}${f.ret ? '/' + f.ret : ''}/${f.adults}adults?sort=bestflight_a` },
     { id: 'travelpayouts', name: 'Cheapest fares (Aviasales data)', kind: 'live', needs: 'travelpayouts' }
   ],
   stays: [
@@ -39,6 +40,7 @@ export const PROVIDERS = {
     { id: 'booking', name: 'Booking.com', kind: 'link', url: h => withId(`https://www.booking.com/searchresults.html?ss=${q(h.city)}&checkin=${h.inD}&checkout=${h.outD}&group_adults=${h.adults}&no_rooms=${h.rooms}`, 'aid', cfg().ids.booking) },
     { id: 'makemytrip', name: 'MakeMyTrip', kind: 'link', url: h => `https://www.makemytrip.com/hotels/hotel-listing/?checkin=${mmddyyyy(h.inD)}&checkout=${mmddyyyy(h.outD)}&searchText=${q(h.city)}&roomStayQualifier=${h.adults}e0e` },
     { id: 'airbnb', name: 'Airbnb', kind: 'link', url: h => `https://www.airbnb.co.in/s/${q(h.city)}/homes?checkin=${h.inD}&checkout=${h.outD}&adults=${h.adults}` },
+    { id: 'expedia', name: 'Expedia', kind: 'link', url: h => `https://www.expedia.co.in/Hotel-Search?destination=${q(h.city)}&startDate=${h.inD}&endDate=${h.outD}&adults=${h.adults}&rooms=${h.rooms}` },
     { id: 'googlehotels', name: 'Google Hotels', kind: 'link', url: h => `https://www.google.com/travel/search?q=${q('hotels in ' + h.city)}` }
   ],
   activities: [
@@ -46,12 +48,24 @@ export const PROVIDERS = {
     { id: 'getyourguide', name: 'GetYourGuide', kind: 'link', url: a => withId(`https://www.getyourguide.com/s/?q=${q(a.query)}`, 'partner_id', cfg().ids.gyg) },
     { id: 'viator', name: 'Viator', kind: 'link', url: a => withId(`https://www.viator.com/searchResults/all?text=${q(a.query)}`, 'pid', cfg().ids.viator) },
     { id: 'tripadvisor', name: 'Tripadvisor', kind: 'link', url: a => `https://www.tripadvisor.in/Search?q=${q(a.query)}` },
+    { id: 'airbnbexp', name: 'Airbnb Experiences', kind: 'link', url: a => `https://www.airbnb.co.in/s/${q(a.query)}/experiences` },
     { id: 'viatorlive', name: 'Viator tours inside Raahi', kind: 'live', needs: 'viator' }
   ],
   trains: [
     { id: 'irctc', name: 'IRCTC', kind: 'link', url: () => 'https://www.irctc.co.in/nget/train-search' },
     { id: 'redbus', name: 'redBus (buses)', kind: 'link', url: t => `https://www.redbus.in/bus-tickets/${slug(t.from)}-to-${slug(t.to)}` },
     { id: 'timetable', name: 'Timetable search', kind: 'link', url: t => `https://www.google.com/search?q=${q(`trains from ${t.from} to ${t.to}`)}` }
+  ],
+  // Rides to a place. c = { lat, lng, name } for the drop; pickup is the rider's current location.
+  cabs: [
+    { id: 'uber', name: 'Uber', kind: 'link', url: c => `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${(+c.lat).toFixed(6)}&dropoff[longitude]=${(+c.lng).toFixed(6)}&dropoff[nickname]=${q(c.name)}` },
+    { id: 'ola', name: 'Ola', kind: 'link', url: c => `https://book.olacabs.com/?drop_lat=${(+c.lat).toFixed(6)}&drop_lng=${(+c.lng).toFixed(6)}&drop_name=${q(c.name)}` },
+    { id: 'gmdrive', name: 'Google Maps directions', kind: 'link', url: c => `https://www.google.com/maps/dir/?api=1&destination=${(+c.lat).toFixed(6)},${(+c.lng).toFixed(6)}&travelmode=driving` }
+  ],
+  // Live weather maps for a place. w = { lat, lng, name }
+  weather: [
+    { id: 'windy', name: 'Windy radar', kind: 'link', url: w => `https://www.windy.com/?${(+w.lat).toFixed(3)},${(+w.lng).toFixed(3)},10` },
+    { id: 'googleweather', name: 'Google weather', kind: 'link', url: w => `https://www.google.com/search?q=${q('weather ' + w.name)}` }
   ],
   maps: [
     { id: 'google', name: 'Google Maps', kind: 'link' },
@@ -64,7 +78,7 @@ export const PROVIDERS = {
   ]
 };
 
-export const CAT_LABEL = { flights: 'Flights', stays: 'Stays', activities: 'Tours and activities', trains: 'Trains', maps: 'Maps and places', ai: 'AI' };
+export const CAT_LABEL = { flights: 'Flights', stays: 'Stays', activities: 'Tours and activities', trains: 'Trains and buses', cabs: 'Cabs', weather: 'Weather', maps: 'Maps and places', ai: 'AI' };
 
 // Providers in the user's order, without the ones they switched off.
 export function list(cat, kind) {

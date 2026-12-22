@@ -7,8 +7,9 @@ import { fromParam, toParam } from '../live/geo.js';
 import * as C from '../connectors.js';
 import { viatorSearch } from '../live/partners.js';
 import { go } from '../app.js';
+import { icon, catIcon } from '../icons.js';
 
-const TABS = [['see', 'Top sights'], ['do', 'Things to do'], ['eat', 'Food'], ['map', 'Map'], ['go', 'Getting there']];
+const TABS = [['see', 'Top sights', 'spark'], ['do', 'Things to do', 'ticket'], ['eat', 'Food', 'food'], ['map', 'Map', 'pin'], ['go', 'Getting there', 'route']];
 const CATS = ['heritage', 'nature', 'wildlife', 'spiritual', 'art', 'photography', 'adventure', 'shopping', 'food'];
 let map = null;
 
@@ -53,7 +54,7 @@ export async function render(el, r) {
     </div>
   </div></section>
   <section class="band"><div class="wrap">
-    <div class="tabs" role="tablist">${TABS.map(([id, l]) => `<a role="tab" class="tabl ${id === tab ? 'on' : ''}" href="${esc(link({ tab: id }))}">${l}</a>`).join('')}</div>
+    <div class="tabs" role="tablist">${TABS.map(([id, l, ic]) => `<a role="tab" class="tabl ${id === tab ? 'on' : ''}" href="${esc(link({ tab: id }))}">${icon(ic)}${l}</a>`).join('')}</div>
     <div id="body"></div>
   </div></section>`;
 
@@ -79,7 +80,7 @@ function card(p, prof, town) {
   const tours = C.list('activities', 'link').slice(0, 2);
   const hrs = p.sessions ? p.sessions.map(s => s.join(' to ')).join(', ') : p.slots ? p.slots.map(s => s.join(' to ')).join(', ') : p.open ? `${p.open} to ${p.close}` : '';
   return `<article class="pcard">
-    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noph">${esc((p.cat?.[0] || 'place').slice(0, 1).toUpperCase())}</div>`}
+    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noph c-${esc(p.cat?.[0] || 'place')}">${icon(catIcon(p.cat?.[0]))}</div>`}
     <div class="pc-b">
       <h3><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">${esc(p.name)}</a> ${whyChip([p.why, `Raahi score for you: ${fit(p, prof).toFixed(1)}`])}</h3>
       <div class="row" style="gap:6px">${p.prio === 3 ? '<span class="chip acc">Must-see</span>' : ''}${p.gem ? '<span class="chip gem">Hidden gem</span>' : ''}${p.permit ? '<span class="chip">Permit</span>' : ''}${(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>
@@ -168,5 +169,7 @@ function goTab(body, town, prof) {
     <div class="card"><h3>Airports near ${esc(town.name)}</h3>${town.airports?.length ? `<ul class="clean">${town.airports.map(a => `<li><b>${esc(a.iata)}</b> ${esc(a.name)} · ${esc(a.km)} km away</li>`).join('')}</ul>` : '<p class="small mute">No airport with scheduled flights found within 220 km.</p>'}</div>
     <div class="card"><h3>Railway stations</h3>${town.stations?.length ? `<ul class="clean">${town.stations.map(s => `<li>${s.code ? `<b>${esc(s.code)}</b> ` : ''}${esc(s.name)} · ${esc(s.km)} km</li>`).join('')}</ul>` : '<p class="small mute">No station found within 35 km.</p>'}</div>
   </div>
+  <div class="card" style="margin-top:14px"><h3>${icon('car')} Ride there or around</h3><div class="row">${C.list('cabs', 'link').map(c => `<a class="ghost sm" href="${esc(c.url({ lat: town.lat, lng: town.lng, name: town.name }))}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join('')}</div>
+    <h3 style="margin-top:12px">${icon('sun')} Weather now</h3><div class="row">${C.list('weather', 'link').map(c => `<a class="ghost sm" href="${esc(c.url({ lat: town.lat, lng: town.lng, name: town.name }))}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join('')}</div></div>
   <p style="margin-top:14px"><a class="btn" href="#/travel?to=${esc(encodeURIComponent(toParam(town)))}">Compare ways to get here${home ? ` from ${esc(home)}` : ''}</a></p>`;
 }

@@ -4,9 +4,10 @@ import { attach, resolve } from '../live/ac.js';
 import { toParam } from '../live/geo.js';
 import { slug } from '../live/build.js';
 import { go } from '../app.js';
+import { icon } from '../icons.js';
 import { fillTimes } from '../custom.js';
 
-const TABS = [['plan', 'Plan a trip'], ['explore', 'Explore'], ['flights', 'Flights'], ['stays', 'Stays'], ['do', 'Things to do'], ['trains', 'Trains']];
+const TABS = [['plan', 'Plan a trip', 'route'], ['explore', 'Explore', 'compass'], ['flights', 'Flights', 'plane'], ['stays', 'Stays', 'bed'], ['do', 'Things to do', 'ticket'], ['trains', 'Trains', 'train']];
 
 export async function render(el, r) {
   const prof = S.active();
@@ -19,10 +20,14 @@ export async function render(el, r) {
   try { recent = Object.values(JSON.parse(localStorage.getItem('raahi.cache') || '{}')).map(x => x.v?.town).filter(Boolean).slice(0, 6); } catch {}
 
   el.innerHTML = `
-  <section class="hero"><div class="wrap">
+  <section class="hero has-art"><div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+        <circle cx="20" cy="210" r="6" fill="#ff6a13"/><circle cx="360" cy="120" r="5" fill="#ffd27a"/><circle cx="590" cy="70" r="6" fill="#ff6a13"/>
+        <g class="hero-plane"><path d="M-9 0l7-2 4-7h2l-1 7 7 2v2l-7 2 1 7h-2l-4-7-7-2z" fill="#fff"/><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#hr"/></animateMotion></g></svg>
+    </div><div class="wrap">
     <h1>Where to next?</h1>
     <p>Any place on earth, planned around your pace and interests, with a <b>Why</b> on every choice.</p>
-    <div class="tabs" role="tablist">${TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${label}</button>`).join('')}</div>
+    <div class="tabs" role="tablist">${TABS.map(([id, label, ic]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${icon(ic)}${label}</button>`).join('')}</div>
     <form class="search" id="sf" autocomplete="off" data-mode="${tab}">
       <label class="m-where">Where to?<input id="s-where" placeholder="Bundi, Hampi, Kyoto, Lisbon"></label>
       <label class="m-from">From<input id="s-from" value="${esc(prof.home || '')}" placeholder="Your city"></label>
@@ -41,9 +46,9 @@ export async function render(el, r) {
 
   ${todayCard(trips)}
   <section class="band" style="padding-bottom:0"><div class="wrap starts">
-    <a href="#/weekends"><b>Find a long weekend</b><span class="small mute">Holidays plus the fewest leave days, then plan straight from the dates.</span></a>
-    <a href="#/import"><b>Map my own itinerary</b><span class="small mute">Paste the plan you have. See every stop on one map with ride times and costs, and edit it there.</span></a>
-    <a href="#/eat"><b>Find food that fits</b><span class="small mute">Pure veg, Jain or anything: restaurants near each day's stops, and Claude's picks.</span></a>
+    <a href="#/weekends">${icon('calendar', 'tile')}<b>Find a long weekend</b><span class="small mute">Holidays plus the fewest leave days, then plan straight from the dates.</span></a>
+    <a href="#/import">${icon('route', 'tile')}<b>Map my own itinerary</b><span class="small mute">Paste the plan you have. See every stop on one map with ride times and costs, and edit it there.</span></a>
+    <a href="#/eat">${icon('food', 'tile')}<b>Find food that fits</b><span class="small mute">Pure veg, Jain or anything: restaurants near each day's stops, and Claude's picks.</span></a>
   </div></section>
 
   ${trips.length ? `<section class="band"><div class="wrap">
