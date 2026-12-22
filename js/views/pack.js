@@ -73,7 +73,7 @@ export async function render(el, r) {
         </div>
       </aside>
     </div></section>`;
-    aiOn().then(on => { const b = $('#tailor'); if (b) b.disabled = !on; if (!on) { const w = $('#ai-why'); if (w) w.textContent = 'Claude is not switched on for this browser. The quick list above still fits your weather and places.'; } });
+    aiOn().then(on => { const b = $('#tailor'); if (b) b.disabled = !on; if (!on) { const w = $('#ai-why'); if (w) w.textContent = 'The AI is off for this browser. The quick list above still fits your weather and places.'; } });
   };
   draw();
 
@@ -106,7 +106,7 @@ export async function render(el, r) {
         const j = await claude('pack', { days: days.map(d => ({ date: d.date, town: d.town, max: d.max, min: d.min, rain: d.rain, stops: d.stops })), weather: wx.mode, travellers: trip.travellers || 1, profile: profileFor(prof), ask: $('#ask').value });
         if (!j.result?.groups?.length) throw new Error('Claude returned an empty list');
         trip.packList = { by: 'claude', groups: j.result.groups, tip: j.result.tip }; save(); draw();
-        toast(`List tailored by Claude${j.cached ? '' : `, cost about $${j.usage.usd.toFixed(4)}`}.`);
+        toast(`List tailored by the AI${j.cached || j.free ? '' : `, cost about $${j.usage.usd.toFixed(4)}`}.`);
       } catch (err) { st.textContent = err.message || 'Claude is not available right now'; t.disabled = false; }
     }
   });

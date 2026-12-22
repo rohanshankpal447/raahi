@@ -21,14 +21,14 @@ export async function render(el) {
   </div></section>
   <section class="band"><div class="wrap grid g21">
     <form class="card grid" id="imp">
-      <label class="f">Your itinerary ${whyChip(['Start a day with "Day 1" or leave a blank line between days.', 'Write the town after the day ("Day 2 Udaipur:"), then places separated by commas.', 'Times like 9am or 19:30 are kept; the rest are worked out from visit and travel times.', ai ? 'Claude reads messy or mixed-language text when the simple reader misses things.' : 'Plain keywords work best: place names, meals and times.'])}
+      <label class="f">Your itinerary ${whyChip(['Start a day with "Day 1" or leave a blank line between days.', 'Write the town after the day ("Day 2 Udaipur:"), then places separated by commas.', 'Times like 9am or 19:30 are kept; the rest are worked out from visit and travel times.', ai ? 'The AI reads messy or mixed-language text when the simple reader misses things.' : 'Plain keywords work best: place names, meals and times.'])}
         <textarea id="imp-t" rows="10" placeholder="${esc(SAMPLE)}"></textarea></label>
       <label class="small">Or open a file: a note (.txt) or a calendar (.ics) <input id="imp-f" type="file" accept=".txt,.md,.ics,text/plain,text/calendar" style="min-height:auto"></label>
       <div class="grid g3">
         <label class="f">First day<input id="imp-d" type="date" value="${esc(today())}"></label>
         <label class="f">Trip name (optional)<input id="imp-n" placeholder="Rajasthan with family"></label>
       </div>
-      ${ai ? '<label class="chip"><input type="checkbox" id="imp-ai" checked style="width:auto;min-height:auto"> Let Claude read it (better with messy text, costs a fraction of a cent)</label>' : ''}
+      ${ai ? '<label class="chip"><input type="checkbox" id="imp-ai" checked style="width:auto;min-height:auto"> Let the AI read it (better with messy text)</label>' : ''}
       <div class="row"><button class="btn" type="submit">Put it on the map</button><button class="ghost" type="button" id="imp-s">Try an example</button></div>
       <p class="small mute" id="imp-st" role="status"></p>
     </form>
@@ -59,7 +59,7 @@ export async function render(el) {
     btn.disabled = true;
     let parsed = parseItinerary(text, start), title = $('#imp-n').value.trim();
     if ($('#imp-ai')?.checked) {
-      st.textContent = 'Claude is reading your itinerary';
+      st.textContent = 'The AI is reading your itinerary';
       try {
         const j = await claude('parse', { text, start });
         if (j.result.days.some(d => d.stops.length)) { parsed = { days: j.result.days.map((d, i) => ({ ...d, date: d.date || parsed.days[i]?.date || null })) }; title ||= j.result.title; }

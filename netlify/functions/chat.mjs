@@ -6,13 +6,13 @@
 // same task is never paid for twice.
 import { getStore } from '@netlify/blobs';
 import { providers, request, readAnswer, parseJson, clean, gatewayUsd } from '../lib/chat-core.mjs';
-import { TASKS, BadTask, taskRequest } from '../lib/ai-tasks.mjs';
-import { Limiter, DayBudget, memoryStore, originOk } from '../lib/claude-core.mjs';
+import { TASKS, BadTask, taskRequest, fromClaudeTask } from '../lib/ai-tasks.mjs';
+import { Limiter, DayBudget, memoryStore, originOk, TASKS as CLAUDE_TASKS, SYSTEM as CLAUDE_SYSTEM, BadInput } from '../lib/claude-core.mjs';
 
 const env = k => (globalThis.Netlify?.env?.get?.(k) ?? process.env[k]);
 const off = v => /^(off|no|false|0)$/i.test(String(v ?? '').trim());
 const limiter = new Limiter({ perIpHour: +env('RAAHI_AI_PER_DEVICE_HOUR') || 60, perDay: +env('RAAHI_AI_DAILY') || 800 });
-const TTL_DAYS = { resolve: 180, places: 60, brief: 14 };
+const TTL_DAYS = { resolve: 180, places: 60, brief: 14, 'claude:refine': 30, 'claude:pack': 7, 'claude:eats': 3 };
 
 function store(name) {
   const mem = memoryStore();
@@ -103,10 +103,11 @@ export default async (req, context) => {
 
   // One-shot tasks, answered from the shared cache when anyone asked the same before.
   if (body.task && body.task !== 'chat') {
-    const T = TASKS[body.task];
+    const ct = String(body.task).startsWith('claude:') ? CLAUDE_TASKS[String(body.task).slice(7)] : null;
+    const T = ct ? fromClaudeTask(ct, CLAUDE_SYSTEM) : TASKS[body.task];
     if (!T) return json(400, { error: 'Unknown task' });
     let built;
-    try { built = T.build(body.input || {}); } catch (e) { return json(400, { error: e instanceof BadTask ? e.message : 'Bad request' }); }
+    try { built = T.build(body.input || {}); } catch (e) { return json(400, { error: e instanceof BadTask || e instanceof BadInput ? e.message : 'Bad request' }); }
     const ck = `${body.task}-${await sha(built.key)}`;
     const hit = await answers().get(ck, { type: 'json' }).catch(() => null);
     if (hit && Date.now() - hit.at < (TTL_DAYS[body.task] || 30) * 864e5) return json(200, { result: hit.result, provider: hit.provider, cached: true });
@@ -116,9 +117,9 @@ export default async (req, context) => {
       const out = await run(list, async (p, signal) => {
         const g = ground && p.id === 'gemini' && !!T.ground;
         let ans;
-        try { ans = await callProvider(p, q => taskRequest(q, body.task, built.text, { ground: g }), signal); }
-        catch (e) { if (!g || ![400, 403, 429].includes(e.status)) throw e; ans = await callProvider(p, q => taskRequest(q, body.task, built.text), signal); }
-        return { result: T.clean(parseJson(ans.text)), usage: ans.usage, model: ans.model, grounded: g };
+        try { ans = await callProvider(p, q => taskRequest(q, T, built.text, { ground: g }), signal); }
+        catch (e) { if (!g || ![400, 403, 429].includes(e.status)) throw e; ans = await callProvider(p, q => taskRequest(q, T, built.text), signal); }
+        return { result: T.clean(parseJson(ans.text), built.known), usage: ans.usage, model: ans.model, grounded: g };
       });
       if (out.result) await answers().setJSON(ck, { at: Date.now(), result: out.result, provider: out.provider }).catch(() => null);
       return out;

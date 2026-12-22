@@ -657,3 +657,16 @@ test('static map fits every pin and numbers them', async () => {
   assert.ok(pins.every(([x, y]) => x >= 10 && x <= 230 && y >= 10 && y <= 150), 'pins inside the box');
   assert.equal(staticMap([]), '');
 });
+
+test('Claude tasks run on the free AI with the same checks', async () => {
+  const T = await import('../netlify/lib/ai-tasks.mjs');
+  const K = await import('../netlify/lib/claude-core.mjs');
+  const t = T.fromClaudeTask(K.TASKS.ask, K.SYSTEM);
+  assert.match(t.system, /JSON schema/); assert.match(t.system, /"answer"/);
+  assert.throws(() => t.build({ question: 'x' }), /Type a question/);
+  const b = t.build({ question: 'Is day 2 too packed?', dest: 'Bundi', days: [{ date: '2027-02-21', town: 'Bundi', items: [{ id: 'bundi-fort', name: 'Taragarh Fort', time: '10:00' }] }], options: [{ id: 'bundi-lake', name: 'Jait Sagar' }] });
+  const out = t.clean({ answer: 'A little \u2014 drop the fort', remove: ['bundi-fort', 'made-up'], add: [{ id: 'bundi-lake', date: '2027-02-21' }, { id: 'x', date: '2027-02-21' }], pace: 'light' }, b.known);
+  assert.deepEqual(out.remove, ['bundi-fort']); assert.deepEqual(out.add, [{ id: 'bundi-lake', date: '2027-02-21' }]); assert.equal(out.pace, 'light');
+  const r = T.taskRequest({ kind: 'openai', base: 'https://x/v1', key: 'k', model: 'm' }, t, b.text);
+  assert.equal(r.body.messages[0].content, t.system); assert.equal(r.body.response_format.type, 'json_object');
+});

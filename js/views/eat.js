@@ -144,7 +144,7 @@ async function results(box, ctx, prof, q) {
       <label class="f">Sort<select id="fs"><option value="best">Best for you</option><option value="near">Nearest</option>${data.google ? '<option value="rating">Top rated</option>' : ''}</select></label>
       <label class="chip" style="align-self:end;min-height:40px"><input type="checkbox" id="fo" style="width:auto;min-height:auto" ${f.open ? 'checked' : ''}> Open now</label>
     </div>
-    ${ai ? `<div class="card" style="margin-bottom:14px"><div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 260px">Ask Claude to pick ${whyChip(['Claude ranks the places on this list for your diet, allergies, budget and the day\'s stops, with a reason for each.', 'It only chooses from places shown here, so every pick is real and on the map.'])}<input id="ai-wish" maxlength="200" placeholder="Optional: local thali, quiet place, good for kids"></label><button class="ghost" id="ai-go" type="button">Pick for me</button></div><div id="ai-out"></div></div>` : ''}
+    ${ai ? `<div class="card" style="margin-bottom:14px"><div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 260px">Ask the AI to pick ${whyChip(['The AI ranks the places on this list for your diet, allergies, budget and the day\'s stops, with a reason for each.', 'It only chooses from places shown here, so every pick is real and on the map.'])}<input id="ai-wish" maxlength="200" placeholder="Optional: local thali, quiet place, good for kids"></label><button class="ghost" id="ai-go" type="button">Pick for me</button></div><div id="ai-out"></div></div>` : ''}
     <p class="small mute" id="cnt"></p>
     <div class="pgrid eatgrid" id="eat-list"></div>
     <div class="card livesearch" style="margin-top:14px"><b>Search live for exactly this</b> <span class="small mute">Google Maps has current ratings, photos and hours; TripAdvisor has traveller reviews.</span>
@@ -185,7 +185,7 @@ async function results(box, ctx, prof, q) {
       const wish = [$('#ai-wish').value.trim(), p.crave ? `In the mood for: ${p.crave}` : '', p.avoid ? `Avoid: ${p.avoid}` : ''].filter(Boolean).join('. ');
       const j = await claude('eats', { town: ctx.town, meal: q.meal || 'any', profile: profileFor(p), stops: named, candidates: cands, ask: wish });
       picks = j.result.picks;
-      $('#ai-out').innerHTML = `<p class="small">${esc(j.result.note)} <span class="mute">(${j.cached ? 'saved answer, no cost' : `cost about $${j.usage.usd.toFixed(4)}`})</span></p>`;
+      $('#ai-out').innerHTML = `<p class="small">${esc(j.result.note)} <span class="mute">(${j.cached ? 'saved answer' : j.free ? 'Raahi AI' : `cost about $${j.usage.usd.toFixed(4)}`})</span></p>`;
       paint();
     } catch (err) { toast(err.message); }
     b.disabled = false; b.textContent = 'Pick again';

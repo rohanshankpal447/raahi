@@ -151,7 +151,7 @@ function draw(el, trip, M, r) {
       <div id="missout" aria-live="polite"></div>
       <div id="essout" aria-live="polite"></div>
       ${cur ? sideList(cur, M, trip) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
-      ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
+      ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
     </aside>
   </div></section>`;
@@ -303,7 +303,7 @@ async function askClaude(trip, M, cur, btn, save) {
     out.innerHTML = `<p>${esc(r2.answer)}</p>
       ${r2.add.map(a => `<p class="small"><button class="ghost sm" type="button" data-madd="${a.day - 1}" data-name="${esc(a.name)}">Add ${esc(a.name)} to Day ${a.day}</button> <span class="mute">${esc(a.why)}</span></p>`).join('')}
       ${r2.remove.map(id => { const o = byId(id); return o ? `<p class="small"><button class="ghost sm" type="button" data-mrm="${o.d.i}|${esc(id)}">Remove ${esc(o.x.name)} from Day ${o.d.i + 1}</button></p>` : ''; }).join('')}
-      <p class="small mute">${j.cached ? 'Saved answer, no cost.' : `Cost about $${j.usage.usd.toFixed(4)}.`}</p>`;
+      <p class="small mute">${j.cached ? 'Saved answer, no cost.' : j.free ? 'Answered by Raahi AI.' : `Cost about $${j.usage.usd.toFixed(4)}.`}</p>`;
   } catch (e) { out.innerHTML = `<p class="small">${esc(e.message || 'Claude is not available right now')}</p>`; }
   btn.disabled = false;
 }

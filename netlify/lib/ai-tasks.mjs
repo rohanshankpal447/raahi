@@ -86,7 +86,7 @@ transit: one entry per destination city where public transport is useful to a vi
 // Provider request for a one-shot task. Grounding (Google Search) only with the owner's own Gemini key:
 // on the Netlify gateway it would be billed per request.
 export function taskRequest(p, task, text, { ground = false } = {}) {
-  const t = TASKS[task];
+  const t = typeof task === 'string' ? TASKS[task] : task;
   if (p.kind === 'gemini') {
     const body = { systemInstruction: { parts: [{ text: t.system }] }, contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.3, maxOutputTokens: t.maxTokens } };
     if (ground && t.ground) body.tools = [{ google_search: {} }];
@@ -94,4 +94,16 @@ export function taskRequest(p, task, text, { ground = false } = {}) {
     return { url: `${p.base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent`, headers: { 'content-type': 'application/json', 'x-goog-api-key': p.key }, body };
   }
   return { url: `${p.base}/chat/completions`, headers: { 'content-type': 'application/json', authorization: `Bearer ${p.key}` }, body: { model: p.model, messages: [{ role: 'system', content: t.system }, { role: 'user', content: text }], response_format: { type: 'json_object' }, temperature: 0.3, max_tokens: t.maxTokens } };
+}
+
+// The Claude tasks (netlify/lib/claude-core.mjs) answered by the free model instead: same input checks,
+// same cleaning, with the JSON schema written into the prompt. So "Ask", "Refine", food picks and the
+// packing list work with the AI that is switched on, Claude or not.
+export function fromClaudeTask(ct, system) {
+  return {
+    maxTokens: Math.min(4000, ct.maxTokens || 2000), ground: false,
+    system: `${system}\n\nReply with ONLY one JSON object that matches this JSON schema, no other text, never the characters \u2013 or \u2014:\n${JSON.stringify(ct.schema)}`,
+    build(i) { const b = ct.build(i); return { text: b.text, key: b.text, known: b.known }; },
+    clean: (o, known) => ct.clean(o, known)
+  };
 }

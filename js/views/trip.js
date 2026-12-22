@@ -11,11 +11,12 @@ import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
 import { go } from '../app.js';
 import { applyEats, kmBetween } from '../tripgeo.js';
 import { icon } from '../icons.js';
-import { aiOn, claude, profileFor } from '../live/ai.js';
+import { aiOn, claude, profileFor, aiLabel, aiKind, freeIsFree } from '../live/ai.js';
 import { chatWanted } from '../live/chat.js';
 import { mealPicks, stayPicks, stayLinks } from '../live/picks.js';
 import { briefCached, getBrief, briefHtml, briefLine, tripBudget } from '../live/brief.js';
 import { fillTransit } from '../live/transit.js';
+import { micButton, bindMics } from '../voice.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
 import { currencyOf } from '../fx.js';
 
@@ -235,8 +236,8 @@ function itinerary(el, trip, pack, r) {
       <button class="ghost sm noprint" type="button" data-addday="${esc(l.place.id)}" data-name="${esc(l.place.name)}">${icon('plus')}Add to a day</button></li>`).join('')}</ul>
     <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></details>` : ''}
     ${plan.removed?.length ? `<p class="small mute noprint" style="margin-top:12px">Removed from this trip: ${plan.removed.map(p => `${esc(p.name)} <button class="ghost sm" data-restore="${esc(p.id)}" type="button">Restore</button>`).join(' ')}</p>` : ''}
-    <div class="card noprint" id="ask" hidden style="margin-top:18px"><h3>Ask Claude about this trip ${whyChip(['Claude reads this plan, your travel style and the places not yet in it, then answers and suggests changes.', 'Nothing changes until you press Apply.'])}</h3>
-      <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 280px"><span class="sr">Your question</span><textarea id="ask-q" rows="2" maxlength="600" placeholder="My parents can't climb much, adjust Day 2. Or: add more food experiences. Or: is Day 3 too packed?"></textarea></label><button class="ghost" id="ask-go" type="button">Ask</button></div>
+    <div class="card noprint" id="ask" hidden style="margin-top:18px"><h3>Ask about this trip ${whyChip(['The AI reads this plan, your travel style and the places not yet in it, then answers and suggests changes.', 'Nothing changes until you press Apply.'])}</h3>
+      <div class="row" style="align-items:flex-end"><div class="withmic" style="flex:1 1 280px"><label class="sr" for="ask-q">Your question</label><textarea id="ask-q" rows="2" maxlength="600" placeholder="My parents can't climb much, adjust Day 2. Or: add more food experiences. Or: is Day 3 too packed?"></textarea>${micButton('ask-q', 'Ask by voice')}</div><button class="ghost" id="ask-go" type="button">Ask</button></div>
       <div id="ask-out"></div></div>
     <div class="card" style="margin-top:18px"><h3>Good to know</h3><ul class="clean">${[...(pack.tips || []), ...(pack.notes || [])].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="small mute">Live data fetched ${esc(pack.updated || '')}. Sources: ${esc((pack.sources || []).join('; '))}. ${(pack.links || []).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</p></div>
@@ -499,16 +500,21 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
   const slot = document.getElementById('ai-slot'); if (!slot) return;
   // Off: say nothing here. The switch lives in Connectors and Claude, so the trip page stays simple.
   if (!(await aiOn())) { slot.innerHTML = ''; return; }
-  slot.innerHTML = `<a class="ghost sm" href="#ask" id="ask-jump">Ask Claude</a> <button class="ghost sm" id="ai" type="button">${trip.ai ? 'Refine again with Claude' : 'Refine with Claude'}</button>`;
+  const who = await aiLabel(), kind = await aiKind();
+  slot.innerHTML = `<a class="ghost sm" href="#ask" id="ask-jump">${icon('spark')}Ask ${esc(who)}</a> <button class="ghost sm" id="ai" type="button">${trip.ai ? 'Refine again' : 'Refine with AI'}</button>`;
+  const head = document.querySelector('#ask h3'); if (head) head.firstChild.textContent = `Ask ${who} about this trip `;
   $('#ask-jump').addEventListener('click', e => { e.preventDefault(); document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); });
   const run = async btn => {
-    if (btn) { btn.disabled = true; btn.textContent = 'Asking Claude'; }
-    try { await aiRefine(trip, pack, prof); rerender('Claude reviewed durations, best times and tips for your style'); }
-    catch (err) { if (btn) { toast(err.message); btn.disabled = false; btn.textContent = 'Refine with Claude'; } }
+    if (btn) { btn.disabled = true; btn.textContent = `Asking ${who}`; }
+    try { await aiRefine(trip, pack, prof); rerender(`${who} reviewed durations, best times and tips for your style`); }
+    catch (err) { if (btn) { toast(err.message); btn.disabled = false; btn.textContent = 'Refine with AI'; } }
   };
   $('#ai').addEventListener('click', e => run(e.target));
-  if (!trip.ai && !trip.aiTried) { trip.aiTried = Date.now(); S.saveTrip(trip); run(null); }
+  // Once per trip by itself, when it costs nothing (Claude has its own spend cap; the free AI on a free key).
+  if (!trip.ai && !trip.aiTried && (kind === 'claude' || await freeIsFree())) { trip.aiTried = Date.now(); S.saveTrip(trip); run(null); }
   const box = document.getElementById('ask'); box.hidden = false;
+  bindMics(box);
+  $('#ask-q').addEventListener('voice-done', () => $('#ask-go').click());
   $('#ask-go').addEventListener('click', async e => {
     const q = $('#ask-q').value.trim(); if (q.length < 3) { toast('Type a question first'); return; }
     const b = e.target; b.disabled = true; b.textContent = 'Thinking';
@@ -521,12 +527,12 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
       });
       const r = j.result, name = id => pack.places.find(p => p.id === id)?.name || id;
       const changes = [...r.remove.map(id => `Remove ${name(id)}`), ...r.add.map(a => `Add ${name(a.id)} on ${fmtDay(a.date)}`), ...(r.pace !== 'keep' && r.pace !== trip.pace ? [`Change pace to ${r.pace}`] : [])];
-      $('#ask-out').innerHTML = `<p>${esc(r.answer)}</p>${changes.length ? `<ul class="clean">${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul><button class="btn" id="ask-apply" type="button">Apply ${changes.length} change${changes.length > 1 ? 's' : ''}</button>` : ''}<p class="small mute">${j.cached ? 'Saved answer, no cost' : `This answer cost about $${j.usage.usd.toFixed(4)}`}</p>`;
+      $('#ask-out').innerHTML = `<p>${esc(r.answer)}</p>${changes.length ? `<ul class="clean">${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul><button class="btn" id="ask-apply" type="button">Apply ${changes.length} change${changes.length > 1 ? 's' : ''}</button>` : ''}<p class="small mute">${j.cached ? 'Saved answer, no cost' : j.free ? `Answered by ${esc(who)}` : `This answer cost about $${j.usage.usd.toFixed(4)}`}</p>`;
       $('#ask-apply')?.addEventListener('click', () => {
         trip.skip = [...new Set([...(trip.skip || []), ...r.remove])];
         r.add.forEach(a => { trip.pins = { ...(trip.pins || {}), [a.id]: a.date }; trip.skip = trip.skip.filter(x => x !== a.id); });
         if (r.pace !== 'keep') trip.pace = r.pace;
-        rerender('Claude\'s changes applied. The plan was rebuilt around them.');
+        rerender('Changes applied. The plan was rebuilt around them.');
       });
     } catch (err) { toast(err.message); }
     b.disabled = false; b.textContent = 'Ask';
