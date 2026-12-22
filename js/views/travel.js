@@ -88,21 +88,36 @@ export async function render(el, r) {
   if (tab === 'windows') windows(below, ctx);
 }
 
-const airportSel = (id, list) => `<select id="${id}">${list.map(a => `<option value="${esc(a.iata)}">${esc(a.iata)} ${esc(a.name)} (${esc(a.km)} km)</option>`).join('')}</select>`;
+// Airport fields are free text: the nearest airports are suggested, and any IATA code or city can be typed.
+const airportSel = (id, list) => `<input id="${id}" list="${id}-l" value="${esc(list[0]?.iata || '')}" placeholder="Code or city, e.g. JAI" autocomplete="off" spellcheck="false" style="text-transform:uppercase"><datalist id="${id}-l">${list.map(a => `<option value="${esc(a.iata)}">${esc(a.name)}, ${esc(a.km)} km</option>`).join('')}</datalist>`;
+// Turn what was typed into an IATA code: a code as is, a city name via its nearest airport.
+async function toIata(input) {
+  const raw = input.value.trim();
+  const code = /^[A-Za-z]{3}\b/.exec(raw)?.[0];
+  if (code && (raw.length === 3 || /^[A-Za-z]{3}\s/.test(raw))) { input.value = code.toUpperCase(); return code.toUpperCase(); }
+  if (raw.length < 3) return '';
+  const p = (await searchPlaces(raw, 1).catch(() => []))[0];
+  if (!p) return '';
+  const h = await getHubs(p);
+  const a = h.airports[0];
+  if (a) { input.value = a.iata; toast(`${p.name}: nearest airport ${a.iata}, ${a.name}`); return a.iata; }
+  toast(`No airport found near ${p.name}`); return '';
+}
 
 async function flights(below, c) {
-  if (!c.hf.airports.length || !c.ht.airports.length) {
-    below.innerHTML = `<p class="mute">No airport with scheduled flights near ${esc(!c.hf.airports.length ? c.from.name : c.to.name)}. See <a href="${esc(c.link('trains'))}">trains</a> or <a href="${esc(c.link('compare'))}">which mode</a>.</p>`; return;
-  }
+  const none = !c.hf.airports.length ? c.from.name : !c.ht.airports.length ? c.to.name : '';
   const provs = C.list('flights', 'link');
-  below.innerHTML = `<div class="row filt">
+  below.innerHTML = `${none ? `<p class="small mute">No airport with scheduled flights found near ${esc(none)}. Type a code or a bigger city in the box, or see <a href="${esc(c.link('trains'))}">trains</a>.</p>` : ''}<div class="row filt">
       <label class="f">From airport${airportSel('a-from', c.hf.airports)}</label>
       <label class="f">To airport ${whyChip([`Nearest airports to ${c.to.name}, with distance to the town centre. A farther airport can be cheaper: switch to compare.`])}${airportSel('a-to', c.ht.airports)}</label>
       <label class="f">Cabin<select id="a-cab"><option value="economy">Economy</option><option value="premiumeconomy">Premium economy</option><option value="business">Business</option></select></label>
     </div>
     <div id="fl-sites"></div><div id="fl-live"></div>`;
   const draw = async () => {
-    const f = { from: $('#a-from').value, to: $('#a-to').value, dep: c.dep, ret: c.ret, adults: c.n, cabin: $('#a-cab').value };
+    if (!$('#a-from') || !$('#a-to')) return; // the page changed while a lookup was running
+    const f = { from: $('#a-from').value.trim().toUpperCase(), to: $('#a-to').value.trim().toUpperCase(), dep: c.dep, ret: c.ret, adults: c.n, cabin: $('#a-cab').value };
+    if (!/^[A-Z]{3}$/.test(f.from) || !/^[A-Z]{3}$/.test(f.to)) { $('#fl-sites').innerHTML = '<p class="mute">Pick or type both airports to see flights.</p>'; $('#fl-live').innerHTML = ''; return; }
+    if (f.from === f.to) { $('#fl-sites').innerHTML = '<p class="mute">Both airports are the same. Change one of them.</p>'; $('#fl-live').innerHTML = ''; return; }
     $('#fl-sites').innerHTML = `<h2>${esc(f.from)} to ${esc(f.to)}, ${esc(fmtDay(f.dep))}${f.ret ? ' and back ' + esc(fmtDay(f.ret)) : ''}</h2>
       <div class="grid g4">${provs.map(s => `<a class="card prov" href="${esc(s.url(f))}" target="_blank" rel="noopener"><h3>${esc(s.name)}</h3><p class="small mute">Open this search</p></a>`).join('')}</div>
       <p class="small mute" style="margin-top:10px">Compare the final payable amount after convenience fees, not the first listed fare.</p>`;
@@ -122,7 +137,8 @@ async function flights(below, c) {
       paint();
     } catch (e) { live.innerHTML = `<p class="small mute">Live fares did not load: ${esc(e.message)}</p>`; }
   };
-  ['#a-from', '#a-to', '#a-cab'].forEach(id => $(id).addEventListener('change', draw));
+  $('#a-cab').addEventListener('change', draw);
+  ['#a-from', '#a-to'].forEach(id => $(id).addEventListener('change', async e => { await toIata(e.target); draw(); }));
   draw();
 }
 

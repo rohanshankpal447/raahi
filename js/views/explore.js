@@ -1,18 +1,24 @@
 // Tripadvisor-style destination page, built live: sights, things to do, food, stays, map, getting there.
 import * as S from '../store.js';
+import { needLeaflet } from '../lazy.js';
 import { esc, $, $$, toast, whyChip, addDays, today, fresh } from '../ui.js';
 import { buildTown, slug } from '../live/build.js';
 import { tripPack } from '../live/trip.js';
-import { fromParam, toParam } from '../live/geo.js';
+import { fromParam, toParam, searchPlaces } from '../live/geo.js';
 import * as C from '../connectors.js';
 import { viatorSearch } from '../live/partners.js';
 import { go } from '../app.js';
+import { addBase } from '../mapbase.js';
+import { icon, catIcon } from '../icons.js';
+import { heart, bindHearts } from '../saved.js';
+import { bookingNeed, LEVELS } from '../booking.js';
 
-const TABS = [['see', 'Top sights'], ['do', 'Things to do'], ['eat', 'Food'], ['map', 'Map'], ['go', 'Getting there']];
+const TABS = [['see', 'Top sights', 'spark'], ['do', 'Things to do', 'ticket'], ['eat', 'Food', 'food'], ['map', 'Map', 'pin'], ['go', 'Getting there', 'route']];
 const CATS = ['heritage', 'nature', 'wildlife', 'spiritual', 'art', 'photography', 'adventure', 'shopping', 'food'];
 let map = null;
 
 export async function render(el, r) {
+  await needLeaflet().catch(() => {});
   el = fresh(el);
   const q = r.query;
   el.innerHTML = `<section class="band"><div class="wrap"><div class="card loading"><p id="ld">Gathering live places, hours and photos.</p></div></div></section>`;
@@ -23,8 +29,9 @@ export async function render(el, r) {
       const pack = await tripPack(trip, m => { const x = $('#ld'); if (x) x.textContent = m; });
       parts = pack.towns.map(t => ({ town: t, places: pack.places.filter(p => p.town === t.id), wv: pack.links?.find(l => l.label.endsWith(t.name))?.url, notes: [] }));
     } else {
-      const p = fromParam(q.p);
-      if (!p) { el.innerHTML = '<section class="band"><div class="wrap"><h2>Pick a place first</h2><p><a class="btn" href="#/?tab=explore">Search</a></p></div></section>'; return; }
+      // ?p= is a picked place; ?q= is a typed name (shared links, bookmarks), looked up here.
+      const p = fromParam(q.p) || (q.q ? (await searchPlaces(q.q, 1).catch(() => []))[0] : null);
+      if (!p) { location.replace('#/?tab=explore'); return; }
       parts = [await buildTown(p, m => { const x = $('#ld'); if (x) x.textContent = m; })];
     }
   } catch (e) {
@@ -53,7 +60,7 @@ export async function render(el, r) {
     </div>
   </div></section>
   <section class="band"><div class="wrap">
-    <div class="tabs" role="tablist">${TABS.map(([id, l]) => `<a role="tab" class="tabl ${id === tab ? 'on' : ''}" href="${esc(link({ tab: id }))}">${l}</a>`).join('')}</div>
+    <div class="tabs" role="tablist">${TABS.map(([id, l, ic]) => `<a role="tab" class="tabl ${id === tab ? 'on' : ''}" href="${esc(link({ tab: id }))}">${icon(ic)}${l}</a>`).join('')}</div>
     <div id="body"></div>
   </div></section>`;
 
@@ -78,11 +85,11 @@ export const fit = (p, prof) => p.score + avg((p.cat || []).map(c => prof.weight
 function card(p, prof, town) {
   const tours = C.list('activities', 'link').slice(0, 2);
   const hrs = p.sessions ? p.sessions.map(s => s.join(' to ')).join(', ') : p.slots ? p.slots.map(s => s.join(' to ')).join(', ') : p.open ? `${p.open} to ${p.close}` : '';
-  return `<article class="pcard">
-    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noph">${esc((p.cat?.[0] || 'place').slice(0, 1).toUpperCase())}</div>`}
+  return `<article class="pcard">${heart({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, town: town.name, region: town.region || '', url: p.gUrl || C.mapsSearch(p.q), photo: p.photo, kind: p.cat?.[0] || '' })}
+    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noph c-${esc(p.cat?.[0] || 'place')}">${icon(catIcon(p.cat?.[0]))}</div>`}
     <div class="pc-b">
       <h3><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">${esc(p.name)}</a> ${whyChip([p.why, `Raahi score for you: ${fit(p, prof).toFixed(1)}`])}</h3>
-      <div class="row" style="gap:6px">${p.prio === 3 ? '<span class="chip acc">Must-see</span>' : ''}${p.gem ? '<span class="chip gem">Hidden gem</span>' : ''}${p.permit ? '<span class="chip">Permit</span>' : ''}${(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>
+      <div class="row" style="gap:6px">${p.prio === 3 ? '<span class="chip acc">Must-see</span>' : ''}${p.gem ? '<span class="chip gem">Hidden gem</span>' : ''}${(n => n && ['open', 'week', 'day'].includes(n.level) ? `<span class="chip bk bk-${n.level}" title="${esc(n.why.join(' '))}">${esc(LEVELS[n.level].short)}</span>` : n ? `<span class="chip">${esc(LEVELS[n.level].short)}</span>` : '')(bookingNeed(p, addDays(today(), 30)))}${(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>
       ${p.rating ? `<p class="small"><b>${esc(p.rating)}</b> on Google · ${esc(p.reviews.toLocaleString('en-IN'))} reviews</p>` : ''}
       ${p.blurb ? `<p class="small mute">${esc(p.blurb.length > 180 ? p.blurb.slice(0, 177) + '...' : p.blurb)}</p>` : ''}
       <p class="small">${hrs ? `${p.slots ? 'Drives' : 'Open'} ${esc(hrs)}${p.hoursGuess ? ' (assumed)' : ''} · ` : ''}about ${esc(p.dur)} h${p.best ? ` · best ${esc(p.best)}` : ''}</p>
@@ -108,6 +115,7 @@ function sightsTab(body, sights, prof, town) {
   $('#f-cat').addEventListener('change', e => { cat = e.target.value; draw(); });
   $('#f-sort').addEventListener('change', e => { sort = e.target.value; draw(); });
   $('#f-gem').addEventListener('change', e => { gems = e.target.checked; draw(); });
+  bindHearts(body, on => toast(on ? 'Saved. Find it under Saved places.' : 'Removed from saved places'));
   body.addEventListener('click', e => {
     const b = e.target.closest('[data-fb]'); if (!b) return;
     const p = sights.find(x => x.id === b.dataset.id); if (!p) return;
@@ -147,16 +155,16 @@ function eatTab(body, meals, town, prof) {
 }
 
 function mapTab(body, places, town) {
-  body.innerHTML = `<div id="map" role="region" aria-label="Map of places in ${esc(town.name)}"></div><p class="small mute">Orange: must-see. Green: hidden gem. Places with approximate locations are not pinned.</p>
+  body.innerHTML = `<div id="map" role="region" aria-label="Map of places in ${esc(town.name)}"></div><p class="small mute">Gold: must-see. Green: hidden gem. Places with approximate locations are not pinned.</p>
     <details style="margin-top:12px"><summary>Google Maps view</summary><iframe title="Google Maps" src="${esc(C.mapsEmbed(town.q || town.name, 12))}" style="width:100%;height:380px;border:0;border-radius:12px" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></details>`;
   if (map) { map.remove(); map = null; }
   if (!window.L) { $('#map').innerHTML = '<p class="mute">Map library did not load.</p>'; return; }
   map = L.map('map').setView([town.lat, town.lng], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
+  addBase(map);
   const pts = [];
   places.filter(p => !p.approx && p.lat).forEach(p => {
     pts.push([p.lat, p.lng]);
-    L.circleMarker([p.lat, p.lng], { radius: p.prio === 3 ? 9 : 6, color: '#2340a8', weight: 1.5, fillColor: p.gem ? '#1f9d55' : p.prio === 3 ? '#ff6a13' : '#2340a8', fillOpacity: .85 }).addTo(map)
+    L.circleMarker([p.lat, p.lng], { radius: p.prio === 3 ? 9 : 6, color: '#0e1736', weight: 1.5, fillColor: p.gem ? '#1f9d55' : p.prio === 3 ? '#c6a15b' : '#2340a8', fillOpacity: .85 }).addTo(map)
       .bindPopup(`<b>${esc(p.name)}</b><br>${esc((p.cat || []).join(', '))}<br><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">Open in Google Maps</a>`);
   });
   if (pts.length > 1) map.fitBounds(pts, { padding: [24, 24], maxZoom: 14 });
@@ -168,5 +176,7 @@ function goTab(body, town, prof) {
     <div class="card"><h3>Airports near ${esc(town.name)}</h3>${town.airports?.length ? `<ul class="clean">${town.airports.map(a => `<li><b>${esc(a.iata)}</b> ${esc(a.name)} · ${esc(a.km)} km away</li>`).join('')}</ul>` : '<p class="small mute">No airport with scheduled flights found within 220 km.</p>'}</div>
     <div class="card"><h3>Railway stations</h3>${town.stations?.length ? `<ul class="clean">${town.stations.map(s => `<li>${s.code ? `<b>${esc(s.code)}</b> ` : ''}${esc(s.name)} · ${esc(s.km)} km</li>`).join('')}</ul>` : '<p class="small mute">No station found within 35 km.</p>'}</div>
   </div>
+  <div class="card" style="margin-top:14px"><h3>${icon('car')} Ride there or around</h3><div class="row">${C.list('cabs', 'link').map(c => `<a class="ghost sm" href="${esc(c.url({ lat: town.lat, lng: town.lng, name: town.name }))}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join('')}</div>
+    <h3 style="margin-top:12px">${icon('sun')} Weather now</h3><div class="row">${C.list('weather', 'link').map(c => `<a class="ghost sm" href="${esc(c.url({ lat: town.lat, lng: town.lng, name: town.name }))}" target="_blank" rel="noopener">${esc(c.name)}</a>`).join('')}</div></div>
   <p style="margin-top:14px"><a class="btn" href="#/travel?to=${esc(encodeURIComponent(toParam(town)))}">Compare ways to get here${home ? ` from ${esc(home)}` : ''}</a></p>`;
 }

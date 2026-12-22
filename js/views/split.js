@@ -1,4 +1,5 @@
 import * as S from '../store.js';
+import { needQR } from '../lazy.js';
 import { esc, $, $$, inr, today, toast, copy, enc, dec, download, whyChip, fresh } from '../ui.js';
 import { upi } from '../links.js';
 import { go } from '../app.js';
@@ -103,9 +104,11 @@ function group(el, g, r) {
       const p = plan[+qr.dataset.qr], to = g.members.find(m => m.id === p.to);
       $('#qr-t').textContent = `${name(p.from)} pays ${to.name} ${inr(p.amount)}`;
       $('#qr-box').innerHTML = '';
-      if (window.QRCode) new QRCode($('#qr-box'), { text: upi({ vpa: to.upi, name: to.name, amount: p.amount, note: g.name }), width: 220, height: 220 });
-      else $('#qr-box').textContent = 'QR library did not load.';
       $('#qrd').showModal();
+      needQR().catch(() => {}).then(() => {
+        if (window.QRCode) new QRCode($('#qr-box'), { text: upi({ vpa: to.upi, name: to.name, amount: p.amount, note: g.name }), width: 220, height: 220 });
+        else $('#qr-box').textContent = 'QR library did not load.';
+      });
     }
   });
   $('#m-add').addEventListener('click', () => { const [n, v] = $('#m-new').value.split(',').map(x => x.trim()); if (!n) return; g.members.push({ id: S.uid(), name: n, upi: v || '' }); save(); });

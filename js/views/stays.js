@@ -1,11 +1,13 @@
 // Agoda-style stays search: live list and map from OpenStreetMap and Google, prices on the sites you choose.
 import * as S from '../store.js';
+import { needLeaflet } from '../lazy.js';
 import { esc, $, $$, addDays, today, fmtDay, toast, whyChip, fresh } from '../ui.js';
 import { buildStays } from '../live/build.js';
 import { attach, resolve } from '../live/ac.js';
 import { fromParam, toParam } from '../live/geo.js';
 import * as C from '../connectors.js';
 import { go } from '../app.js';
+import { addBase } from '../mapbase.js';
 
 const BANDS = ['budget', 'mid', 'upper', 'luxury'];
 const WANT = { budget: 'budget', mid: 'mid', premium: 'upper' };
@@ -23,6 +25,7 @@ function tripTowns(trip) {
 }
 
 export async function render(el, r) {
+  await needLeaflet().catch(() => {});
   el = fresh(el);
   const q = r.query, prof = S.active();
   const trip = q.trip ? S.getTrip(q.trip) : null;
@@ -91,8 +94,8 @@ export async function render(el, r) {
     if (view === 'map' && window.L) {
       $('#out').innerHTML = '<div id="map" role="region" aria-label="Map of stays"></div>';
       map = L.map('map').setView([place.lat, place.lng], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
-      list.forEach(s => L.circleMarker([s.lat, s.lng], { radius: 7, color: '#2340a8', weight: 1.5, fillColor: s.band === want ? '#ff6a13' : '#2340a8', fillOpacity: .85 }).addTo(map)
+      addBase(map);
+      list.forEach(s => L.circleMarker([s.lat, s.lng], { radius: 7, color: '#0e1736', weight: 1.5, fillColor: s.band === want ? '#c6a15b' : '#2340a8', fillOpacity: .85 }).addTo(map)
         .bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.type)} · ${esc(s.band)}${s.rating ? ` · ${esc(s.rating)}` : ''}<br>${chosen.slice(0, 3).map(x => `<a href="${esc(x.url(h(s.name)))}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(' · ')}`));
       if (list.length > 1) map.fitBounds(list.map(s => [s.lat, s.lng]), { padding: [24, 24], maxZoom: 15 });
       return;

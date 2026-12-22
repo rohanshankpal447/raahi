@@ -5,14 +5,17 @@ import { tripPack, forget, aiRefine } from '../live/trip.js';
 import { attach, resolve } from '../live/ac.js';
 import { slug } from '../live/build.js';
 import * as C from '../connectors.js';
+import { bookingPlan, bookingNeed, LEVELS } from '../booking.js';
 import { suggestRoute, buildPlan, legBetween, PACES } from '../engine.js';
 import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
 import { go } from '../app.js';
 import { applyEats } from '../tripgeo.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
+import { fxPicker, fxConverter, bindFx } from '../fxui.js';
+import { currencyOf } from '../fx.js';
 
 const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
-const travellerProfile = trip => {
+export const travellerProfile = trip => {
   const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
   const base = S.blend(list.length ? list : [S.active()]);
   return Object.assign({}, base, { pace: trip.pace || base.pace });
@@ -27,7 +30,12 @@ export async function render(el, r) {
   let pack;
   try { pack = await tripPack(trip, m => { const x = document.getElementById('ld'); if (x) x.textContent = m; }); }
   catch (e) { el.innerHTML = `<section class="band"><div class="wrap"><h2>Could not load live data</h2><p>${esc(e.message || e)}</p><p><button class="btn" id="retry" type="button">Try again</button> <a class="ghost" href="#/">Back</a></p></div></section>`; $('#retry').addEventListener('click', () => render(el, r)); return; }
-  if (r.sub === 'setup' || !trip.nights?.length) return setup(el, trip, pack);
+  if (r.sub !== 'setup' && !trip.nights?.length && trip.quick) {
+    // Planned from the one-step form: suggest the nights now and go straight to the plan.
+    const sr = suggestRoute(pack, trip, travellerProfile(trip));
+    trip.nights = sr.nights; trip.routeNotes = sr.notes; trip.ready = true; delete trip.quick; S.saveTrip(trip);
+  }
+  if (r.sub === 'setup' || (!trip.nights?.length && !trip.ready)) return setup(el, trip, pack);
   return itinerary(el, trip, pack, r);
 }
 
@@ -49,8 +57,8 @@ function setup(el, trip, pack) {
   el.innerHTML = `
   <section class="band zone"><div class="wrap">
     <p class="small mute"><a href="#/">Plan</a> / ${esc(pack.name)}</p>
-    <h1>Set up the trip</h1>
-    <p class="mute">Fix what is fixed (trains, events), choose the towns, and Raahi decides the rest. You can change everything after.</p>
+    <h1>Edit the trip</h1>
+    <p class="mute">Change times, towns, order and nights. Build again and the plan follows.</p>
   </div></section>
   <section class="band"><div class="wrap grid g2">
     <div class="card grid">
@@ -164,7 +172,7 @@ function setup(el, trip, pack) {
     // Overnight arrival before noon means the train left the day before.
     trip.outDate = trip.start.time < '12:00' ? addDays(trip.start.date, -1) : trip.start.date;
     trip.retDate = trip.end.date;
-    S.saveTrip(trip); go(`#/trip/${trip.id}`);
+    trip.ready = true; S.saveTrip(trip); go(`#/trip/${trip.id}`);
   });
 }
 
@@ -192,6 +200,8 @@ function itinerary(el, trip, pack, r) {
       <a class="btn" href="#/map/${esc(trip.id)}?day=0">Trip map</a>
       <a class="ghost" href="#/eat?trip=${esc(trip.id)}&day=0">Eat</a>
       <span id="ai-slot"></span>
+      <a class="ghost" href="#/kit/${esc(trip.id)}">Trip kit</a>
+      <a class="ghost" href="#/doc/${esc(trip.id)}?print=1">Export PDF</a>
       <a class="ghost" href="#/trip/${esc(trip.id)}/setup">Edit setup</a>
       <a class="ghost" href="#/stays?trip=${esc(trip.id)}">Stays</a>
       <a class="ghost" href="#/travel?trip=${esc(trip.id)}">Flights and trains</a>
@@ -201,16 +211,12 @@ function itinerary(el, trip, pack, r) {
         <a href="#/split?trip=${esc(trip.id)}">Split costs</a>
         <button id="csv" type="button">Google My Maps file</button>
         <button id="share" type="button">Copy share link</button>
-        <button id="print" type="button">Print</button>
         <button id="del" type="button">Delete trip</button>
       </div></details>
     </div>
   </div></section>
 
-  ${alarms.length ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card">
-    <h3>Booking windows ${whyChip(['Indian Railways opens bookings 60 days before the journey at 08:00, and only Aadhaar-verified IRCTC accounts can book on the opening day.', 'Permit reminders appear for parks and other places that sell limited slots.'])}</h3>
-    <div class="grid" style="gap:8px">${alarms.map(a => `<div class="settle"><span><b>${esc(a.what)}</b><br><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip acc">Open now</span>' : `<span class="chip">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}${a.url ? `<a class="ghost sm" href="${esc(a.url)}" target="_blank" rel="noopener">Open</a>` : ''}</span></div>`).join('')}</div>
-  </div></div></section>` : ''}
+  ${bookCard(trip, pack, plan, alarms)}
 
   <section class="band" style="padding-bottom:0"><div class="wrap grid g2">
     <div class="card" id="wx"><h3>Weather</h3><p class="small mute">Loading weather for your towns and dates.</p></div>
@@ -220,9 +226,9 @@ function itinerary(el, trip, pack, r) {
   <section class="band"><div class="wrap">
     <div class="daytabs noprint">${dayLinks}</div>
     ${plan.days.map((d, i) => dayCard(d, i, pack, prof, trip)).join('')}
-    ${plan.leftovers.length ? `<div class="left"><h3>Did not make the cut</h3><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}
-      <label class="noprint"><span class="sr">Add ${esc(l.place.name)} to a day</span><select data-pin="${esc(l.place.id)}" style="width:auto;min-height:34px;padding:2px 8px;font-size:14px;margin-left:6px"><option value="">Add to a day</option>${plan.days.map((d, i) => `<option value="${esc(d.date)}">Day ${i + 1}, ${esc(fmtDay(d.date))}, ${esc(townName(pack, d.to))}</option>`).join('')}</select></label></li>`).join('')}</ul>
-    <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></div>` : ''}
+    ${plan.leftovers.length ? `<details class="left"><summary><b>${plan.leftovers.length} more place${plan.leftovers.length > 1 ? 's' : ''} did not fit</b> <span class="small mute">Tap to see them and add any to a day</span></summary><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}
+      <label class="noprint"><span class="sr">Add ${esc(l.place.name)} to a day</span><select data-keep data-pin="${esc(l.place.id)}" style="width:auto;min-height:34px;padding:2px 8px;font-size:14px;margin-left:6px"><option value="">Add to a day</option>${plan.days.map((d, i) => `<option value="${esc(d.date)}">Day ${i + 1}, ${esc(fmtDay(d.date))}, ${esc(townName(pack, d.to))}</option>`).join('')}</select></label></li>`).join('')}</ul>
+    <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></details>` : ''}
     ${plan.removed?.length ? `<p class="small mute noprint" style="margin-top:12px">Removed from this trip: ${plan.removed.map(p => `${esc(p.name)} <button class="ghost sm" data-restore="${esc(p.id)}" type="button">Restore</button>`).join(' ')}</p>` : ''}
     <div class="card noprint" id="ask" hidden style="margin-top:18px"><h3>Ask Claude about this trip ${whyChip(['Claude reads this plan, your travel style and the places not yet in it, then answers and suggests changes.', 'Nothing changes until you press Apply.'])}</h3>
       <div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 280px"><span class="sr">Your question</span><textarea id="ask-q" rows="2" maxlength="600" placeholder="My parents can't climb much, adjust Day 2. Or: add more food experiences. Or: is Day 3 too packed?"></textarea></label><button class="ghost" id="ask-go" type="button">Ask</button></div>
@@ -257,9 +263,9 @@ function itinerary(el, trip, pack, r) {
   });
   $('#csv').addEventListener('click', () => download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv'));
   $('#share').addEventListener('click', () => { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); });
-  $('#print').addEventListener('click', () => print());
   setupClaude(trip, pack, prof, plan, rerender);
   $('#del').addEventListener('click', () => { if (confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); } });
+  bindFx(el, () => rerender(''));
   loadWeather(trip, pack, plan);
 }
 
@@ -279,8 +285,9 @@ async function loadWeather(trip, pack, plan) {
   }
 }
 
-function costCard(trip, pack, plan, prof) {
-  if (!pack.costs) return `<div class="card"><h3>Cost per person</h3><p class="mute">Cost estimates are calibrated for India so far. Use <a href="#/stays?trip=${esc(trip.id)}">Stays</a> and <a href="#/travel?trip=${esc(trip.id)}">Flights</a> for real prices, and log spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p></div>`;
+// Rough cost per person, in rupees, for planned trips in India. Null where it is not calibrated.
+export function costLines(trip, pack, plan, prof) {
+  if (!pack.costs) return null;
   const c = pack.costs;
   const n = Math.max(1, trip.travellers || 1);
   const band = { budget: 'budget', mid: 'mid', premium: 'upper' }[prof.budget] || 'mid';
@@ -297,11 +304,26 @@ function costCard(trip, pack, plan, prof) {
     ['Other entries', days * c.entriesDay, 'Monument tickets and guides, rough'],
     ['Food', days * c.foodDay, `${days} days`]
   ];
-  const total = lines.reduce((s, l) => s + l[1], 0), mx = Math.max(...lines.map(l => l[1]), 1);
+  const total = lines.reduce((s, l) => s + l[1], 0);
+  return { lines, total, n, note: c.note };
+}
+
+function costCard(trip, pack, plan, prof) {
+  if (!pack.costs) return `<div class="card"><h3>Cost per person</h3><p class="mute">Cost estimates are calibrated for India so far. Use <a href="#/stays?trip=${esc(trip.id)}">Stays</a> and <a href="#/travel?trip=${esc(trip.id)}">Flights</a> for real prices, and log spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p>${moneyBox(pack)}</div>`;
+  const { lines, total, n } = costLines(trip, pack, plan, prof);
+  const c = pack.costs;
+  const mx = Math.max(...lines.map(l => l[1]), 1);
   return `<div class="card"><h3>Cost per person ${whyChip([c.note || 'Estimates for planning, not quotes.', 'Change travellers, budget or pace to see this move.'])}</h3>
     <p style="margin:0"><b style="font-size:28px">${inr(total)}</b> <span class="mute">each, ${inr(total * n)} for ${n}</span></p>
     <div class="grid" style="gap:6px;margin-top:8px">${lines.map(([l, v, note]) => `<div class="mb" title="${esc(note)}"><span>${esc(l)}</span><div class="bar"><i style="width:${Math.max(2, v / mx * 100)}%"></i></div><span>${inr(v)}</span></div>`).join('')}</div>
-    <p class="small mute">Estimate only. Log real spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p></div>`;
+    <p class="small mute">Estimate only. Log real spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p>
+    ${moneyBox(pack)}</div>`;
+}
+
+// Currency: show every amount in a second currency too, and convert on the spot.
+function moneyBox(pack) {
+  const local = currencyOf(pack.region || pack.towns?.[0]?.region || '');
+  return `<details class="moneybox"><summary>Currency converter</summary>${fxPicker()}${fxConverter({ from: local && local !== 'INR' ? local : 'INR', to: local && local !== 'INR' ? 'INR' : undefined })}</details>`;
 }
 
 function dayCard(d, i, pack, prof, trip) {
@@ -325,7 +347,7 @@ function item(it, prof, date) {
   const time = it.s === it.e ? toHM(it.s) : `${toHM(it.s)}<br><span class="small mute">to ${end}</span>`;
   const chips = p ? [
     p.gem ? '<span class="chip gem">Hidden gem</span>' : '',
-    p.permit ? '<span class="chip acc">Permit needed</span>' : '',
+    bookBadge(p, date),
     ...(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`)
   ].join(' ') : '';
   const fb = p ? prof.feedback?.[p.id] : null;
@@ -336,7 +358,7 @@ function item(it, prof, date) {
     ${p?.rating ? `<span class="small mute"> ${esc(p.rating)} on Google (${esc(p.reviews.toLocaleString('en-IN'))})</span>` : ''}
     ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
-    ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<div class="fb noprint">${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div>` : ''}
+    ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${p.lat && !p.approx ? C.list('cabs', 'link').slice(0, 2).map(c => `<a href="${esc(c.url({ lat: p.lat, lng: p.lng, name: p.name }))}" target="_blank" rel="noopener">${esc(c.name)} here</a>`).join('') : ''}${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
   </div></div></li>`;
 }
 
@@ -352,10 +374,11 @@ function bookingAlarms(trip, pack, plan) {
     out.push({ what: `Train back, journey ${fmtDay(trip.retDate)}`, detail: `General quota opens ${fmtLong(w.general.date)} at 08:00. Tatkal: ${fmtDay(w.tatkalAC.date)} 10:00 AC, 11:00 non-AC.`, ...status(w.general.date, '08:00'), cal: w.general.date > now ? gcal('IRCTC opens: return train', w.general.date, '07:55', 30, 'Book at irctc.co.in') : '', url: 'https://www.irctc.co.in/nget/train-search' });
   }
   (pack.bookings || []).forEach(b => {
-    const day = plan.days.find(d => d.items.some(x => x.place?.id === b.for));
+    const days = plan.days.filter(d => d.items.some(x => x.place?.id === b.for));
+    const day = days[0];
     if (!day) return;
     const opens = b.alwaysOpen ? now : addDays(day.date, -(b.leadDays || 0));
-    out.push({ what: `${b.what} for ${fmtDay(day.date)}`, detail: `${b.rule} ${b.fees || ''}`, ...status(opens, '10:00'), cal: opens > now ? gcal(`${b.what} opens`, opens, '09:55', 30, b.rule) : '', url: b.url });
+    out.push({ what: `${b.what} for ${days.map(d => fmtDay(d.date)).join(' and ')}`, detail: `${b.rule} ${b.fees || ''}`, ...status(opens, '10:00'), cal: opens > now ? gcal(`${b.what} opens`, opens, '09:55', 30, b.rule) : '', url: b.url });
   });
   return out;
 }
@@ -369,8 +392,8 @@ function myMapsCsv(plan, pack) {
 
 // Claude: refine once per trip automatically, a button to refine again, and a question box.
 async function setupClaude(trip, pack, prof, plan, rerender) {
-  if (!(await aiOn())) return;
   const slot = document.getElementById('ai-slot'); if (!slot) return;
+  if (!(await aiOn())) { slot.innerHTML = `<a class="ghost" href="#/settings" title="Claude-powered planning is off on this device">Claude: Off</a>`; return; }
   slot.innerHTML = `<a class="ghost" href="#ask" id="ask-jump">Ask Claude</a> <button class="ghost" id="ai" type="button">${trip.ai ? 'Refine again with Claude' : 'Refine with Claude'}</button>`;
   $('#ask-jump').addEventListener('click', e => { e.preventDefault(); document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); });
   const run = async btn => {
@@ -403,4 +426,35 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
     } catch (err) { toast(err.message); }
     b.disabled = false; b.textContent = 'Ask';
   });
+}
+
+// A small badge on a plan stop when it needs booking ahead; nothing for walk-in places.
+function bookBadge(p, date) {
+  const n = bookingNeed(p, date);
+  if (!n || n.level === 'gate' || n.level === 'free') return '';
+  const late = n.by && n.by <= today();
+  return `<span class="chip bk bk-${n.level}${late ? ' bk-late' : ''}" title="${esc(n.why.join(' '))}">${esc(late ? 'Book now' : LEVELS[n.level].short)}${!late && n.by ? ` by ${esc(fmtDay(n.by))}` : ''}</span>`;
+}
+
+// What to book ahead and what can wait until the day, with deadlines, links and reminders.
+function bookCard(trip, pack, plan, alarms) {
+  const bp = bookingPlan(plan);
+  const trains = alarms.filter(a => /^Train/.test(a.what));
+  if (!bp.rows.length && !trains.length) return '';
+  const now = today();
+  const tours = C.list('activities', 'link')[0];
+  const link = r => r.url ? { href: r.url, label: r.site ? 'Official site' : 'Book' } : r.level === 'week' && tours ? { href: tours.url({ query: `${r.place.name} ${townName(pack, r.place.town)}` }), label: `Find on ${tours.name}` } : r.level === 'open' ? { href: `https://www.google.com/search?q=${encodeURIComponent(r.place.name + ' official booking')}`, label: 'Find official site' } : null;
+  const when = r => r.by && r.by <= now ? '<span class="chip bk-late">Book now</span>' : r.opensLater ? `<span class="chip bk-open">Sales open ${esc(fmtDay(r.by))}</span>` : r.by ? `<span class="chip bk-${r.level}">By ${esc(fmtDay(r.by))}</span>` : '';
+  const ahead = [
+    ...trains.map(a => `<li class="bkrow"><span class="bkn"><b>${esc(a.what)}</b><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip bk-late">Open now</span>' : `<span class="chip bk-open">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`),
+    ...bp.ahead.map(r => { const l = link(r); const remind = r.by && r.by > now ? gcal(`Book: ${r.place.name}`, r.by, '09:30', 20, r.why.join(' ')) : '';
+      return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${when(r)}${whyChip(r.why)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}${remind ? `<a class="ghost sm" href="${esc(remind)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`; })
+  ];
+  const later = bp.onDay.map(r => `<li><span>${esc(r.place.name)}</span> <span class="chip">${esc(LEVELS[r.level].short)}</span>${whyChip(r.why)}</li>`);
+  return `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card bookcard">
+    <h3>What to book, and when ${whyChip(['Raahi sorts every stop by how early it must be booked: permits and limited seats first, then tours and classes, then shows and dinner tables. Everything else is paid on the day or free.', 'Rules are general, except where an official sales window has been checked (Ranthambore). Always confirm on the official site.'])}</h3>
+    <div class="bkgrid">
+      <div><h4><span class="dot bk-open"></span>Book ahead <span class="mute">(${ahead.length})</span></h4>${ahead.length ? `<ul class="clean bklist">${ahead.join('')}</ul>` : '<p class="small mute">Nothing in this plan needs booking ahead.</p>'}</div>
+      <div><h4><span class="dot bk-free"></span>Decide on the day <span class="mute">(${later.length})</span></h4>${later.length ? `<details class="bkday"><summary class="small">${later.length} stop${later.length > 1 ? 's' : ''} you pay for at the gate or just walk into</summary><ul class="clean small">${later.join('')}</ul></details>` : '<p class="small mute">None.</p>'}</div>
+    </div></div></div></section>`;
 }

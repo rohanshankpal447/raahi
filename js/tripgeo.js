@@ -8,10 +8,10 @@ export function kmBetween(a, b) {
 const round10 = x => Math.round(x / 10) * 10;
 
 // Mode, time and cost between two stops. Assumed values say so in the reasons.
-export function legInfo(a, b, { india = true, drive = null } = {}) {
+export function legInfo(a, b, { india = true, drive = null, roadKm = null } = {}) {
   if (drive) return { mode: 'Drive', short: 'Car', km: drive.km, min: Math.round(drive.hrs * 60), cost: null, why: [`${drive.km} km by road, about ${drive.hrs} h${drive.estimated ? ', estimated from straight-line distance' : ''}`, 'Cost is in the cab line of the trip budget'] };
-  const air = kmBetween(a, b), road = air * 1.3;
-  if (air < 1) {
+  const air = kmBetween(a, b), road = roadKm != null && roadKm > 0 ? roadKm : air * 1.3; // real road distance when routed
+  if (air < 1 && road < 2.5) {
     const min = Math.max(3, Math.round(road / 4.5 * 60));
     return { mode: 'Walk', short: 'Walk', km: +road.toFixed(1), min, cost: 0, why: [`${road.toFixed(1)} km at an easy 4.5 km/h`, 'Under 1 km in a straight line, so walking beats waiting for a ride'] };
   }
@@ -93,7 +93,7 @@ export function applyEats(plan, trip) {
 export function legLinks(a, b, leg, opts = {}) {
   const ll = p => `${(+p.lat).toFixed(6)},${(+p.lng).toFixed(6)}`;
   const mode = leg.short === 'Walk' ? 'walking' : leg.short === 'Long' ? 'transit' : 'driving';
-  const out = { directions: `https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=${mode}` };
+  const out = { directions: `https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=${mode}&hl=en` };
   if (['Auto', 'Cab', 'Taxi'].includes(leg.short)) {
     out.uber = `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${(+a.lat).toFixed(6)}&pickup[longitude]=${(+a.lng).toFixed(6)}&dropoff[latitude]=${(+b.lat).toFixed(6)}&dropoff[longitude]=${(+b.lng).toFixed(6)}&dropoff[nickname]=${encodeURIComponent(b.name || '')}`;
     if (opts.india !== false) out.ola = `https://book.olacabs.com/?lat=${(+a.lat).toFixed(6)}&lng=${(+a.lng).toFixed(6)}&drop_lat=${(+b.lat).toFixed(6)}&drop_lng=${(+b.lng).toFixed(6)}&drop_name=${encodeURIComponent(b.name || '')}`;

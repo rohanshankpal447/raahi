@@ -29,7 +29,7 @@ export function tripIcs(title, days, now = new Date()) {
         `DTSTART:${stamp(d.date, s.at)}`, `DTEND:${stamp(d.date, Math.min(s.at + dur, 23 * 60 + 59))}`,
         `SUMMARY:${esc(s.name)}`);
       if (loc) lines.push(`LOCATION:${esc(s.name)}`, `GEO:${loc.replace(',', ';')}`,
-        `DESCRIPTION:${esc(`${s.mine ? s.mine + '\n' : ''}${s.note ? s.note + '\n' : ''}Map: https://www.google.com/maps/search/?api=1&query=${loc}`)}`);
+        `DESCRIPTION:${esc(`${s.mine ? s.mine + '\n' : ''}${s.note ? s.note + '\n' : ''}Map: https://www.google.com/maps/search/?api=1&query=${loc}&hl=en`)}`);
       lines.push('END:VEVENT');
     });
   }

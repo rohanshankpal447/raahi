@@ -3,6 +3,7 @@
 // cost) with mode, time and rough cost, a Play button that walks the day, and edits on the map:
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
+import { needLeaflet } from '../lazy.js';
 import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
@@ -20,6 +21,9 @@ import { ESS, EMERGENCY, nearestEssentials } from '../essentials.js';
 import { missedSights } from '../missed.js';
 import { DIETS, vegFor } from './eat.js';
 import { nearby as wikiNearby } from '../live/wiki.js';
+import { addBase } from '../mapbase.js';
+import { roadRoute, footRoute, bearing } from '../live/route.js';
+import { icon } from '../icons.js';
 
 let map = null, layer = null, foodLayer = null, essLayer = null, missLayer = null, missRows = [], timer = null, foodRows = [];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,6 +39,7 @@ const profFor = trip => {
 };
 
 export async function render(el, r) {
+  await needLeaflet().catch(() => {});
   const trip = S.getTrip(r.id);
   if (!trip) { el.innerHTML = '<div class="wrap band"><h2>Trip not found</h2><p><a href="#/">Plan a new trip</a></p></div>'; return; }
   if (trip.custom) return draw(fresh(el), trip, customModel(trip), r);
@@ -42,7 +47,7 @@ export async function render(el, r) {
   let pack;
   try { pack = await tripPack(trip, m => { const x = document.getElementById('ld'); if (x) x.textContent = m; }); }
   catch (e) { el.innerHTML = `<section class="band"><div class="wrap"><h2>Could not load live data</h2><p>${esc(e.message || e)}</p><p><a class="ghost" href="#/trip/${esc(trip.id)}">Back to the plan</a></p></div></section>`; return; }
-  if (!trip.nights?.length) { location.hash = `#/trip/${trip.id}/setup`; return; }
+  if (!trip.nights?.length && !trip.ready) { location.hash = `#/trip/${trip.id}/setup`; return; }
   draw(fresh(el), trip, planModel(trip, pack), r);
 }
 
@@ -57,7 +62,7 @@ export async function loadModel(trip, onStep) {
 function planModel(trip, pack) {
   const plan = applyEats(buildPlan(pack, trip, profFor(trip)), trip);
   return {
-    custom: false, back: `#/trip/${trip.id}`, backLabel: trip.title, india: !!pack.costs,
+    custom: false, back: `#/trip/${trip.id}`, backLabel: trip.title, india: !!pack.costs, plan, pack, trip,
     rebuild: () => planModel(trip, pack),
     town: di => pack.towns.find(t => t.id === plan.days[di].to)?.name || pack.name,
     days: plan.days.map((d, i) => { const stops = dayStops(d, pack).map(s => ({ ...s, at: s.time })); return { i, date: d.date, stops, legs: dayLegs(stops, pack, legBetween) }; }),
@@ -119,7 +124,7 @@ function draw(el, trip, M, r) {
   <section class="band" style="padding-top:12px"><div class="wrap grid g21 tmgrid">
     <div>
       <div class="row tmbar">
-        ${cur ? `<button class="btn" id="play" type="button">Play ${esc(dayName(cur))}</button>
+        ${cur ? `
         <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
         <span class="nearby" role="group" aria-label="Show near these stops"><span class="small mute">Near these stops:</span>
           <button class="ghost sm" id="eatnear" type="button" aria-pressed="false">${CHIP.food}</button>
@@ -132,13 +137,17 @@ function draw(el, trip, M, r) {
           <button id="ics" type="button">Add every stop to my calendar</button>
           <button id="wa" type="button">Copy the plan for WhatsApp</button>
           ${M.custom ? '<button id="share" type="button">Copy a share link</button><button id="csv" type="button">Google My Maps file</button>' : ''}
+          <a href="#/doc/${esc(trip.id)}?print=1">Export the whole trip as PDF</a>
+          <a href="#/kit/${esc(trip.id)}">Trip kit: checklist and bookings</a>
           <button id="prt" type="button">Print this page</button>
         </div></details>
       </div>
       ${cur ? `<div class="legend small mute" aria-hidden="true"><span><i style="background:#1f9d55"></i>Free</span><span><i style="background:#2340a8"></i>Under Rs 200</span><span><i style="background:#ff6a13"></i>Under Rs 800</span><span><i style="background:#b3261e"></i>More</span><span><i class="thin"></i>Short ride</span><span><i class="thick"></i>Long ride</span></div>` : ''}
       ${cur ? '<div id="dcheck" class="dcheck small" aria-live="polite"></div>' : ''}
-      <div id="tmap" role="region" aria-label="Map of the trip"></div>
-      <p class="small mute">${M.draggable && cur ? 'Drag a pin to correct its spot. Tap anywhere on the map to add a stop there. ' : ''}Pins are numbered in visiting order and arrows run in the direction of travel. Map data: OpenStreetMap.</p>
+      <div class="tmwrap"><div id="tmap" role="region" aria-label="Map of the trip"></div>
+        ${cur ? `<div class="tmfloat"><button class="tmplay" id="play2" type="button" aria-label="Play ${esc(dayName(cur))}">${icon('play')}<span>Play the day</span></button><span class="tmstat">${cur.stops.length} stops · ${Math.round(total.min)} min moving${total.cost ? ` · ${inr(total.cost)}` : ''}</span></div>` : ''}
+        <div class="rstat small" id="rstat" aria-live="polite"></div></div>
+      <p class="small mute">${M.draggable && cur ? 'Drag a pin to correct its spot. Tap anywhere on the map to add a stop there. ' : ''}Pins are numbered in visiting order. Routes follow real roads, with arrows in the direction of travel. Routes: OSRM on OpenStreetMap data.</p>
     </div>
     <aside class="card tmside" aria-label="Stops in order">
       ${!cur && M.india && M.custom ? budgetCard(trip, M) : ''}
@@ -157,7 +166,7 @@ function draw(el, trip, M, r) {
   if (timer) { cancelAnimationFrame(timer); timer = null; }
   if (!window.L) { $('#tmap').innerHTML = '<p class="mute" style="padding:16px">The map library did not load. Check the connection and reload.</p>'; return; }
   map = L.map('tmap', { zoomControl: true });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', crossOrigin: true }).addTo(map);
+  addBase(map);
   layer = L.layerGroup().addTo(map);
   // Every edit can be undone once: the trip as it was drawn is kept until the next edit.
   const before = JSON.stringify({ custom: trip.custom, skip: trip.skip, pins: trip.pins, eats: trip.eats });
@@ -194,6 +203,7 @@ function draw(el, trip, M, r) {
   });
   if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else if (pts.length) map.setView(pts[0], 14);
   else { const t = trip.custom?.days.find(d => d.lat != null); map.setView(t ? [t.lat, t.lng] : [22.5, 79], t ? 12 : 4); }
+  touched = false; setTimeout(() => map?.once('dragstart zoomstart', () => { touched = true; }), 400);
 
   if (cur) { drawCheck(cur, null); dayWeather(cur, M); } else tripHolidays(M);
   if (cur && M.add) map.on('click', e => {
@@ -212,8 +222,11 @@ function draw(el, trip, M, r) {
     const rm = t.closest('[data-rm]'); if (rm) { const s = stopOf(rm.dataset.rm); if (s) { M.remove(cur.i, s); return save(`${s.name} removed`); } }
     const sh = t.closest('[data-shift]'); if (sh) { const s = stopOf(sh.dataset.id); if (s) { M.shift(cur.i, s, +sh.dataset.shift); return save('Order changed'); } }
     const ad = t.closest('[data-addeat]'); if (ad) { const f = foodRows.find(x => x.id === ad.dataset.addeat); if (f) { M.addEat(cur.i, f, ad.dataset.meal); return save(`${f.name} is your ${ad.dataset.meal} on Day ${cur.i + 1}`); } }
+    const ts = t.closest('[data-tstep]'); if (ts) { const s = stopOf(ts.dataset.id); if (s) { const base = s.at ?? s.time ?? 9 * 60; M.setTime(cur.i, s, Math.max(0, Math.min(23 * 60 + 45, base + +ts.dataset.tstep))); return save(`${s.name} at ${toHM(Math.max(0, Math.min(23 * 60 + 45, base + +ts.dataset.tstep)))}. Later stops shift to fit.`); } }
+    const mb = t.closest('[data-movebtn]'); if (mb) { const box = el.querySelector(`[data-pills="${CSS.escape(mb.dataset.movebtn)}"]`); if (box) { box.hidden = !box.hidden; mb.setAttribute('aria-expanded', String(!box.hidden)); } return; }
+    const mt = t.closest('[data-moveto]'); if (mt) { const s = stopOf(mt.dataset.id); if (s) { M.move(cur.i, s, +mt.dataset.moveto); return save(`${s.name} moved to Day ${+mt.dataset.moveto + 1}`); } }
     const go = t.closest('[data-go]'); if (go) { const s = stopOf(go.dataset.go); if (s) { map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 15), { duration: reduce() ? 0 : 0.8 }); s.marker.openPopup(); } return; }
-    if (t.id === 'play') return play(cur);
+    if (t.id === 'play' || t.closest('#play2')) return play(cur);
     if (t.id === 'share') { const x = { ...trip }; delete x.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(x)}`); return; }
     if (t.closest('details.more .menu')) t.closest('details.more').open = false;
     if (t.id === 'prt') { print(); return; }
@@ -255,6 +268,8 @@ function draw(el, trip, M, r) {
       M.add(cur.i, { name: n, lat: hit.lat, lng: hit.lng, found: hit.found }); save(`${n} added`);
     }
   });
+  if (cur && M.canShift) dragReorder(el, cur, M, save);
+  if (cur || M.days.length) traceRoads(cur ? [cur] : M.days.slice(0, 8), M, !!cur);
   el.addEventListener('change', e => {
     const nt = e.target.closest('textarea[data-mynote]');
     if (nt) { const v = nt.value.trim().slice(0, 300); const all = { ...(trip.mynotes || {}) }; if (v) all[nt.dataset.mynote] = v; else delete all[nt.dataset.mynote]; trip.mynotes = all; S.saveTrip(trip); const sm = nt.closest('details')?.querySelector('summary'); if (sm) sm.textContent = v ? 'My note' : 'Add a note'; toast(v ? 'Note saved on this phone' : 'Note removed'); return; }
@@ -341,22 +356,37 @@ function sideList(cur, M, trip) {
   const days = M.days;
   return `<h3>Day ${cur.i + 1}${cur.date ? ` · ${esc(fmtDay(cur.date))}` : ''}${cur.title ? ` · ${esc(cur.title)}` : ''}</h3>
   ${cur.missing ? `<p class="small" style="color:var(--bad)">${cur.missing} place${cur.missing > 1 ? 's' : ''} could not be found and ${cur.missing > 1 ? 'are' : 'is'} not on the map.</p>` : ''}
-  <ol class="tmlist">${cur.stops.map((s, k) => {
+  <ol class="tmlist${M.canShift ? ' can-drag' : ''}">${cur.stops.map((s, k) => {
     const leg = cur.legs[k - 1];
     const id = esc(String(s.id));
-    const moveSel = M.canMove(s) && days.length > 1 ? `<label><span class="sr">Move ${esc(s.name)} to another day</span><select data-move="${id}" class="sel-sm"><option value="">Move to</option>${days.map(d => d.i === cur.i ? '' : `<option value="${d.i}">Day ${d.i + 1}</option>`).join('')}</select></label>` : '';
-    return `${leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lg lg-${esc(leg.short.toLowerCase())}">${esc(leg.short)}</span> ${esc(leg.min)} min · ${esc(leg.km)} km${leg.cost ? ` · about ${inr(leg.cost)}` : leg.cost === 0 ? ' · free' : ''} ${whyChip(leg.why)}${(() => { const L2 = legLinks(cur.stops[k - 1], s, leg, { india: M.india }); return `<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${L2.ola ? ` <a href="${esc(L2.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}</span>`; })()}</li>` : ''}
-    <li class="tmstop" data-stop="${k}"><button type="button" class="linkish" data-go="${id}"><span class="pin sm k-${esc(s.eat ? 'eat' : s.kind)}">${s.kind === 'stay' && !M.custom ? 'H' : M.custom ? k + 1 : k}</span> <b>${esc(s.name)}</b></button>
-      ${s.approx ? '<span class="chip">Approximate: drag the pin</span>' : ''}
-      ${M.setTime ? `<label class="small"><span class="sr">Time for ${esc(s.name)}</span><input type="time" class="sel-sm" data-time="${id}" value="${s.at != null ? toHM(s.at) : ''}"></label>${s.est ? '<span class="small mute"> estimated</span>' : ''}`
-        : s.time != null ? `<span class="small mute">${esc(toHM(s.time))}${s.end && s.end !== s.time ? ` to ${esc(toHM(s.end))}` : ''}</span>` : ''}
-      ${s.note ? `<span class="chip">${esc(s.note)}</span>` : ''}
-      ${s.place?.blurb ? `<details><summary class="small">About</summary><p class="small">${esc(s.place.blurb)}</p>${s.place.tip ? `<p class="small mute">${esc(s.place.tip)}</p>` : ''}</details>` : ''}
-      ${s.kind === 'travel' ? '' : (() => { const n = myNote(trip, s); return `<details class="mynote"${n ? ' open' : ''}><summary class="small">${n ? 'My note' : 'Add a note'}</summary><label><span class="sr">Your note on ${esc(s.name)}</span><textarea data-mynote="${esc(noteKey(s))}" rows="2" maxlength="300" placeholder="Booking number, who to ask for, what to order">${esc(n)}</textarea></label></details>`; })()}
-      <div class="row" style="gap:6px;margin-top:4px">${M.canShift ? `<button class="ghost sm" type="button" data-shift="-1" data-id="${id}" ${k === 0 ? 'disabled' : ''} aria-label="Move ${esc(s.name)} earlier">Up</button><button class="ghost sm" type="button" data-shift="1" data-id="${id}" ${k === cur.stops.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(s.name)} later">Down</button>` : ''}${moveSel}${(s.place && s.kind !== 'travel' && s.kind !== 'stay') || M.custom ? `<button class="ghost sm" type="button" data-rm="${id}">Remove</button>` : ''}</div>
+    const num = s.kind === 'stay' && !M.custom ? 'H' : M.custom ? k + 1 : k;
+    const t = s.at ?? s.time;
+    const L2 = leg ? legLinks(cur.stops[k - 1], s, leg, { india: M.india }) : null;
+    const modeIc = leg ? legIcon(leg) : '';
+    const legRow = leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lgic">${icon(modeIc)}</span><span class="lgtxt">${legText(leg)}</span> ${whyChip(leg.why)}<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${L2.ola ? ` <a href="${esc(L2.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}</span></li>` : '';
+    const timeUi = M.setTime
+      ? `<span class="tchip" role="group" aria-label="Time for ${esc(s.name)}"><button type="button" class="tstep" data-tstep="-15" data-id="${id}" aria-label="15 minutes earlier">${icon('minus')}</button><b>${t != null ? esc(toHM(t)) : 'Any time'}</b><button type="button" class="tstep" data-tstep="15" data-id="${id}" aria-label="15 minutes later">${icon('plus')}</button></span>${s.est ? '<span class="small mute">estimated</span>' : ''}`
+      : t != null ? `<span class="tchip ro"><b>${esc(toHM(t))}</b>${s.end && s.end !== s.time ? `<span class="small mute">to ${esc(toHM(s.end))}</span>` : ''}</span>` : '';
+    const moveUi = M.canMove(s) && days.length > 1 ? `<div class="daypills" hidden data-pills="${id}">${days.map(d => d.i === cur.i ? '' : `<button type="button" class="pill" data-moveto="${d.i}" data-id="${id}">Day ${d.i + 1}</button>`).join('')}</div>` : '';
+    const thumb = s.place?.photo ? `<img class="tmthumb" src="${esc(s.place.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
+    return `${legRow}
+    <li class="tmstop" data-stop="${k}" data-sid="${id}">
+      <div class="tmcard">
+        ${M.canShift ? `<button type="button" class="grip" data-grip="${id}" aria-label="Drag to reorder ${esc(s.name)}, or use the arrow keys">${icon('grip')}</button>` : ''}
+        <button type="button" class="tmnum linkish" data-go="${id}" aria-label="Show ${esc(s.name)} on the map"><span class="pin sm k-${esc(s.eat ? 'eat' : s.kind)}">${num}</span></button>
+        <div class="tmbody">
+          <button type="button" class="linkish tmname" data-go="${id}"><b>${esc(s.name)}</b></button>
+          <div class="tmmeta">${timeUi}${s.approx ? '<span class="chip">Approximate spot: drag the pin</span>' : ''}${s.note ? `<span class="chip">${esc(s.note)}</span>` : ''}</div>
+          ${s.place?.blurb ? `<details><summary class="small">About</summary><p class="small">${esc(s.place.blurb)}</p>${s.place.tip ? `<p class="small mute">${esc(s.place.tip)}</p>` : ''}</details>` : ''}
+          ${s.kind === 'travel' ? '' : (() => { const n = myNote(trip, s); return `<details class="mynote"${n ? ' open' : ''}><summary class="small">${n ? 'My note' : 'Add a note'}</summary><label><span class="sr">Your note on ${esc(s.name)}</span><textarea data-mynote="${esc(noteKey(s))}" rows="2" maxlength="300" placeholder="Booking number, who to ask for, what to order">${esc(n)}</textarea></label></details>`; })()}
+          ${moveUi}
+        </div>
+        ${thumb}
+        <div class="tmacts">${M.canMove(s) && days.length > 1 ? `<button type="button" class="iconbtn" data-movebtn="${id}" aria-label="Move ${esc(s.name)} to another day" title="Move to another day">${icon('calendar')}</button>` : ''}${(s.place && s.kind !== 'travel' && s.kind !== 'stay') || M.custom ? `<button type="button" class="iconbtn" data-rm="${id}" aria-label="Remove ${esc(s.name)}" title="Remove">${icon('close')}</button>` : ''}</div>
+      </div>
     </li>`;
   }).join('')}</ol>
-  ${M.add ? `<div class="row" style="align-items:flex-end;margin-top:10px"><label class="f" style="flex:1"><span>Add a place to this day</span><input id="find-name" placeholder="Name, for example Sajjangarh"></label><button class="ghost" id="find-add" type="button">Add</button></div>` : ''}
+  ${M.add ? `<form class="addstop" onsubmit="return false"><span class="addic">${icon('plus')}</span><label class="sr" for="find-name">Add a place to this day</label><input id="find-name" placeholder="Add a place, for example Sajjangarh" autocomplete="off"><button class="btn sm" id="find-add" type="button">Add</button></form>` : ''}
   ${M.custom ? '' : `<p class="small mute">Changes rebuild the day around what you keep. <a href="${esc(M.back)}">Back to the full plan</a></p>`}`;
 }
 
@@ -385,14 +415,16 @@ function drawLeg(a, b, l, col, labels, k) {
   const line = arc(a, b);
   l.line = line;
   const w = labels ? legWeight(l.min) : 3.5;
-  L.polyline(line, { color: col, weight: w + 6, opacity: 0.16, interactive: false }).addTo(layer);
-  L.polyline(line, { color: col, weight: w, opacity: 0.95, className: `leg-line${reduce() ? '' : ' leg-anim'}`, interactive: false }).addTo(layer);
+  l.layers = [];
+  l.col = col; l.labels = labels; l.k = k;
+  l.layers.push(L.polyline(line, { color: col, weight: w + 6, opacity: 0.12, interactive: false }).addTo(layer));
+  l.layers.push(L.polyline(line, { color: col, weight: Math.max(2, w - 1), opacity: 0.55, dashArray: '4 8', className: 'leg-line leg-pending', interactive: false }).addTo(layer));
   const mid = line[Math.floor(line.length * 0.6)], prev = line[Math.floor(line.length * 0.6) - 1];
   const ang = Math.atan2(mid[0] - prev[0], mid[1] - prev[1]) * -180 / Math.PI + 90;
-  L.marker(mid, { icon: L.divIcon({ className: '', html: `<span class="arrowhead" style="--c:${col};transform:rotate(${ang}deg)"></span>`, iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false, keyboard: false }).addTo(layer);
+  l.layers.push(L.marker(mid, { icon: L.divIcon({ className: '', html: `<span class="arrowhead" style="--c:${col};transform:rotate(${ang}deg)"></span>`, iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false, keyboard: false }).addTo(layer));
   if (labels) {
     const at = line[Math.floor(line.length * 0.35)];
-    L.marker(at, { icon: L.divIcon({ className: '', html: `<span class="leglbl" data-leg="${k}" style="--lc:${col}">${esc(l.short)} ${esc(l.min)}m${l.cost ? ` · ${inr(l.cost)}` : ''}</span>`, iconSize: null }), interactive: false, keyboard: false }).addTo(layer);
+    l.layers.push(L.marker(at, { icon: L.divIcon({ className: '', html: `<span class="leglbl" data-leg="${k}" style="--lc:${col}">${esc(l.short)} ${esc(l.min)}m${l.cost ? ` · ${inr(l.cost)}` : ''}</span>`, iconSize: null }), interactive: false, keyboard: false }).addTo(layer));
   }
 }
 
@@ -401,7 +433,7 @@ function play(cur) {
   if (!cur || !cur.legs.length) { toast('This day has only one stop, so there is nothing to play'); return; }
   if (timer) cancelAnimationFrame(timer);
   const dot = L.marker([cur.stops[0].lat, cur.stops[0].lng], { icon: L.divIcon({ className: '', html: '<span class="mover"></span>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(layer);
-  const btn = $('#play'); if (btn) { btn.disabled = true; btn.textContent = 'Playing'; }
+  const btn = $('#play2'), lbl = btn?.querySelector('span'); if (btn) { btn.disabled = true; btn.classList.add('is-playing'); lbl.textContent = 'Playing'; }
   const per = l => reduce() ? 700 : Math.min(2600, 1000 + l.min * 12);
   let k = 0, t0 = null;
   const light = i => {
@@ -416,11 +448,11 @@ function play(cur) {
     t0 ??= ts;
     const leg = cur.legs[k], f = Math.min(1, (ts - t0) / per(leg));
     const e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
-    dot.setLatLng(reduce() ? leg.line[leg.line.length - 1] : leg.line[Math.round(e * (leg.line.length - 1))]);
+    dot.setLatLng(reduce() ? leg.line[leg.line.length - 1] : along(leg.line, e));
     if (f >= 1) {
       cur.stops[leg.to].marker.openPopup();
       k++; t0 = null;
-      if (k >= cur.legs.length) { setTimeout(() => { layer.removeLayer(dot); $$('.tmleg.on, .leglbl.on').forEach(x => x.classList.remove('on')); if (btn) { btn.disabled = false; btn.textContent = 'Play again'; } }, 700); return; }
+      if (k >= cur.legs.length) { setTimeout(() => { layer.removeLayer(dot); $$('.tmleg.on, .leglbl.on').forEach(x => x.classList.remove('on')); if (btn) { btn.disabled = false; btn.classList.remove('is-playing'); lbl.textContent = 'Play again'; } }, 700); return; }
       light(k);
     }
     timer = requestAnimationFrame(step);
@@ -498,7 +530,7 @@ async function showEssentials(cur, M, btn) {
     const els = await osmEssentials(stops, 2000);
     const near = nearestEssentials(els, stops);
     essLayer = L.layerGroup().addTo(map);
-    const dir = r => `https://www.google.com/maps/dir/?api=1&destination=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}`;
+    const dir = r => `https://www.google.com/maps/dir/?api=1&destination=${(+r.lat).toFixed(6)},${(+r.lng).toFixed(6)}&hl=en`;
     const rows = [];
     for (const kind of ESS) {
       const list = near[kind.k] || [];
@@ -544,3 +576,137 @@ async function dayWeather(cur, M) {
     dayAir(p.lat, p.lng, cur.date).then(a => { const b2 = document.getElementById('wxday'); if (a && b2) b2.insertAdjacentHTML('beforeend', ` <span class="aqi aqi-${a.level}">AQI ${a.aqi}, ${esc(a.text)}</span>`); }).catch(() => {});
   } catch { /* weather is a nice extra; the map works without it */ }
 }
+
+
+// Replace each leg's straight line with the real road route, one routing call per day.
+let touched = false;
+async function traceRoads(days, M, labels) {
+  const myMap = map, stat = document.getElementById('rstat');
+  const say = m => { if (stat && map === myMap) stat.textContent = m; };
+  say('Tracing the roads');
+  let ok = 0, tried = 0;
+  for (const day of days) {
+    // Road chains: consecutive stops joined by legs short enough to drive. Long hops stay as arcs.
+    const chains = []; let cur = [];
+    day.legs.forEach(l => {
+      const a = day.stops[l.from], b = day.stops[l.to];
+      if (l.short === 'Long' || a.lat == null || b.lat == null) { if (cur.length) chains.push(cur); cur = []; return; }
+      cur.push(l);
+    });
+    if (cur.length) chains.push(cur);
+    for (const ch of chains) {
+      const pts = [day.stops[ch[0].from], ...ch.map(l => day.stops[l.to])];
+      tried++;
+      const r = await roadRoute(pts);
+      if (map !== myMap) return; // the map was redrawn meanwhile
+      if (!r) continue;
+      ok++;
+      // Where the car road loops far round a short hop, check the footpath and walk it if it is much shorter.
+      for (let i = 0; i < ch.length; i++) {
+        const seg = r[i], A = day.stops[ch[i].from], B = day.stops[ch[i].to], air = kmBetween(A, B);
+        if (!seg || air > 3 || seg.km < 2.5 * air + 0.5) continue;
+        const f = await footRoute(A, B);
+        if (map !== myMap) return;
+        if (f && f.km < 0.6 * seg.km && f.km <= 4) r[i] = { ...f, foot: true, carKm: seg.km };
+      }
+      ch.forEach((l, i) => {
+        const seg = r[i]; if (!seg || seg.line.length < 2) return;
+        (l.layers || []).forEach(x => layer.removeLayer(x));
+        l.line = seg.line;
+        const info = legInfo(day.stops[l.from], day.stops[l.to], { india: M.india, roadKm: seg.km });
+        if (seg.foot) Object.assign(l, { mode: 'Walk', short: 'Walk', min: seg.min, cost: 0, why: [`${seg.km} km on foot at an easy 4.5 km/h`, `By car the road goes round: ${seg.carKm} km, so walking is quicker here`, 'Footpath from OpenStreetMap; check it is open before you set out'] });
+        else if (info.short !== 'Long') Object.assign(l, { mode: info.mode, short: info.short, min: info.min, cost: info.cost, why: info.why });
+        l.km = seg.km; l.road = true;
+        drawRoad(l, labels, day.stops[l.from], day.stops[l.to]);
+        const row = labels && document.querySelector(`.tmleg[data-leg="${l.k}"] .lgtxt`);
+        if (row) { row.innerHTML = legText(l); const li = row.parentElement, ic = li.querySelector('.lgic'); if (ic) ic.innerHTML = icon(legIcon(l)); li.querySelectorAll('.leglinks a:not(:first-child)').forEach(x => { x.hidden = l.short === 'Walk'; }); }
+      });
+    }
+  }
+  if (ok && !touched) {
+    const all = days.flatMap(d => d.legs.flatMap(l => l.road ? l.line : [])).concat(days.flatMap(d => d.stops.filter(x => x.lat != null).map(x => [x.lat, x.lng])));
+    if (all.length > 1) map.flyToBounds(all, { padding: [36, 36], maxZoom: 15, duration: reduce() ? 0 : 0.8 });
+  }
+  const st = labels && document.querySelector('.tmstat');
+  if (st && days[0]) { const t = days[0].legs.reduce((a, l) => ({ min: a.min + (+l.min || 0), cost: a.cost + (+l.cost || 0) }), { min: 0, cost: 0 }); st.textContent = `${days[0].stops.length} stops · ${Math.round(t.min)} min moving${t.cost ? ` · ${inr(t.cost)}` : ''}`; }
+  say(!tried ? '' : ok === tried ? 'Routes follow real roads' : ok ? 'Some legs show straight lines: the road service did not answer for them' : 'Road routes are not available right now, so legs show straight lines');
+  if (ok === tried) setTimeout(() => { if (map === myMap && stat) stat.classList.add('fade'); }, 2500);
+}
+
+// A road leg: soft halo, solid line, a flow of dots in the direction of travel, and arrows along it.
+function drawRoad(l, labels, a, b) {
+  const line = l.line, col = labels ? costColour(l.cost) : l.col, w = labels ? legWeight(l.min) : 3.5;
+  l.col = col;
+  l.layers = [
+    L.polyline(line, { color: col, weight: w + 7, opacity: 0.14, interactive: false, lineJoin: 'round' }).addTo(layer),
+    L.polyline(line, { color: col, weight: w, opacity: 0.95, interactive: false, lineJoin: 'round', className: 'leg-road' }).addTo(layer),
+    L.polyline(line, { color: '#ffffff', weight: Math.max(2, w - 2.5), opacity: 0.9, dashArray: '1 14', lineCap: 'round', interactive: false, className: reduce() ? '' : 'leg-flow' }).addTo(layer)
+  ];
+  // A place off the road network (a hilltop fort, a lake shore): a short dotted link from the road to the pin.
+  [[a, line[0]], [b, line[line.length - 1]]].forEach(([s, end]) => {
+    if (s?.lat != null && kmBetween(s, { lat: end[0], lng: end[1] }) > 0.04) l.layers.push(L.polyline([[s.lat, s.lng], end], { color: col, weight: 2, opacity: 0.7, dashArray: '2 6', interactive: false }).addTo(layer));
+  });
+  const n = line.length;
+  [0.33, 0.66].forEach(f => {
+    const i = Math.max(1, Math.min(n - 1, Math.floor(n * f)));
+    const ang = bearing(line[i - 1], line[i]);
+    l.layers.push(L.marker(line[i], { icon: L.divIcon({ className: '', html: `<span class="arrowhead" style="--c:${col};transform:rotate(${ang}deg)"></span>`, iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false, keyboard: false }).addTo(layer));
+  });
+  if (labels) {
+    const at = line[Math.floor(n * 0.45)];
+    l.layers.push(L.marker(at, { icon: L.divIcon({ className: '', html: `<span class="leglbl" data-leg="${l.k}" style="--lc:${col}">${esc(l.short)} ${esc(l.min)}m · ${esc(l.km)} km${l.cost ? ` · ${inr(l.cost)}` : ''}</span>`, iconSize: null }), interactive: false, keyboard: false }).addTo(layer));
+  }
+}
+
+// Drag a stop card by its grip to reorder the day. Arrow keys on the grip do the same.
+function dragReorder(el, cur, M, save) {
+  const list = el.querySelector('.tmlist.can-drag'); if (!list) return;
+  const move = (s, by) => { const step = Math.sign(by); for (let i = 0; i < Math.abs(by); i++) M.shift(cur.i, s, step); };
+  list.addEventListener('keydown', e => {
+    const g = e.target.closest('[data-grip]'); if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const s = cur.stops.find(x => String(x.id) === g.dataset.grip); if (!s) return;
+    const k = cur.stops.indexOf(s), to = k + (e.key === 'ArrowUp' ? -1 : 1);
+    if (to < 0 || to >= cur.stops.length) return;
+    move(s, to - k); save(`${s.name} moved ${e.key === 'ArrowUp' ? 'earlier' : 'later'}`);
+    setTimeout(() => document.querySelector(`[data-grip="${CSS.escape(g.dataset.grip)}"]`)?.focus(), 50);
+  });
+  list.addEventListener('pointerdown', e => {
+    const g = e.target.closest('[data-grip]'); if (!g) return;
+    const li = g.closest('.tmstop'); const s = cur.stops.find(x => String(x.id) === g.dataset.grip); if (!li || !s) return;
+    e.preventDefault(); g.setPointerCapture(e.pointerId);
+    const cards = [...list.querySelectorAll('.tmstop')];
+    const from = cards.indexOf(li);
+    const rect = li.getBoundingClientRect(), y0 = e.clientY;
+    li.classList.add('dragging'); list.classList.add('is-dragging');
+    let to = from;
+    const onMove = ev => {
+      const dy = ev.clientY - y0;
+      li.style.transform = `translateY(${dy}px) scale(1.02)`;
+      const mid = rect.top + rect.height / 2 + dy;
+      to = cards.reduce((best, c, i) => { const r = c.getBoundingClientRect(); return mid > r.top + r.height / 2 ? i : best; }, 0);
+      if (to < from) to = Math.max(0, cards.findIndex(c => mid < c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
+      cards.forEach((c, i) => c.classList.toggle('drop-before', i === to && to < from));
+      cards.forEach((c, i) => c.classList.toggle('drop-after', i === to && to > from));
+    };
+    const onUp = () => {
+      g.removeEventListener('pointermove', onMove); g.removeEventListener('pointerup', onUp); g.removeEventListener('pointercancel', onUp);
+      li.classList.remove('dragging'); list.classList.remove('is-dragging'); li.style.transform = '';
+      cards.forEach(c => c.classList.remove('drop-before', 'drop-after'));
+      if (to !== from && to >= 0) { move(s, to - from); save(`${s.name} moved to stop ${to + 1}. Times and rides updated.`); }
+    };
+    g.addEventListener('pointermove', onMove); g.addEventListener('pointerup', onUp); g.addEventListener('pointercancel', onUp);
+  });
+}
+
+const legText = leg => `<b>${esc(leg.short)}</b> ${esc(leg.min)} min · ${esc(leg.km)} km${leg.road ? (leg.short === 'Walk' ? ' on foot' : ' by road') : ''}${leg.cost ? ` · about ${inr(leg.cost)}` : leg.cost === 0 ? ' · free' : ''}`;
+
+// The point a fraction f of the way along a line, by distance, so the dot moves at an even pace on winding roads.
+function along(line, f) {
+  if (!line.cum) { let d = 0; line.cum = line.map((p, i) => (d += i ? Math.hypot(p[0] - line[i - 1][0], (p[1] - line[i - 1][1]) * Math.cos(p[0] * Math.PI / 180)) : 0)); }
+  const c = line.cum, want = f * c[c.length - 1];
+  let i = 1; while (i < c.length - 1 && c[i] < want) i++;
+  const a = line[i - 1], b = line[i], seg = c[i] - c[i - 1] || 1, t = Math.max(0, Math.min(1, (want - c[i - 1]) / seg));
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+const legIcon = leg => ({ Walk: 'user', Auto: 'car', Cab: 'car', Taxi: 'car', Car: 'car', Long: 'train' }[leg.short] || 'route');

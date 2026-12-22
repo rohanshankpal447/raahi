@@ -9,7 +9,7 @@ import * as gp from './google.js';
 import { parseOsm, parseText } from './hours.js';
 import { sunTable, km as dist } from './geo.js';
 import { googleKey, isOn } from '../connectors.js';
-import { today } from '../ui.js';
+import { today, slug } from '../ui.js';
 
 const VERSION = 4;
 // If OpenStreetMap's servers fail, skip them for five minutes so other towns load fast.
@@ -19,7 +19,7 @@ const osmFailed = () => { osmFailAt = Date.now(); };
 const TTL = 14 * 864e5;
 const CACHE = 'raahi.cache';
 
-export const slug = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x';
+export { slug } from '../ui.js';
 export const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(the|of|and|shri|sri|shree|ji)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 export function same(a, b) {
   const x = norm(a), y = norm(b);

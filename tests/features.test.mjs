@@ -372,3 +372,157 @@ test('rain or heat offers indoor sights only', async () => {
   const items = dayCheck(stops, [], { wx: { rainPct: 80, max: 25, min: 12 } });
   assert.ok(items.some(x => x.indoor));
 });
+
+test('Claude is off unless the owner and the device both switch it on', async () => {
+  const env = o => k => o[k];
+  assert.equal(K.siteSwitchOn(env({ ANTHROPIC_API_KEY: 'gateway-placeholder' })), false, 'a key alone, such as one Netlify injects, is not enough');
+  assert.equal(K.siteSwitchOn(env({ RAAHI_CLAUDE: 'on' })), true);
+  assert.equal(K.siteSwitchOn(env({ RAAHI_CLAUDE: ' ON ' })), true);
+  assert.equal(K.siteSwitchOn(env({ RAAHI_CLAUDE: 'off' })), false);
+  const ai = await import('../js/live/ai.js');
+  const St = await import('../js/store.js');
+  const s = St.settings(); delete s.ai; St.saveSettings(s);
+  assert.equal(ai.aiWanted(), false, 'off by default on a device');
+  assert.equal(await ai.aiOn(), false);
+  await assert.rejects(() => ai.claude('ask', {}), /off on this device/);
+  ai.setAiWanted(true); assert.equal(ai.aiWanted(), true);
+  ai.setAiWanted(false); assert.equal(ai.aiWanted(), false);
+});
+
+test('booking urgency: permits first, tours ahead, shows a day ahead, the rest on the day', async () => {
+  const { bookingNeed, bookingPlan } = await import('../js/booking.js');
+  const now = '2026-12-22';
+  const r = bookingNeed({ id: 'r', name: 'Ranthambore National Park', kind: 'safari', permit: true, cat: ['wildlife'] }, '2027-02-20', now);
+  assert.equal(r.level, 'open'); assert.equal(r.by, now, 'January to March sales opened on 1 November, so book now');
+  assert.ok(r.url.includes('forestrajasthan.com'));
+  const r2 = bookingNeed({ id: 'r', name: 'Ranthambore National Park', kind: 'safari', permit: true }, '2027-11-10', now);
+  assert.equal(r2.by, '2027-08-01'); assert.ok(r2.opensLater);
+  assert.equal(bookingNeed({ name: 'Hot air balloon ride', cat: ['adventure'] }, '2027-02-20', now).level, 'week');
+  assert.equal(bookingNeed({ name: 'Chittorgarh light and sound show', cat: ['heritage'] }, '2027-02-22', now).by, '2027-02-21');
+  assert.equal(bookingNeed({ name: 'Chauth Mata Temple', cat: ['spiritual'] }, '2027-02-21', now).level, 'free');
+  assert.equal(bookingNeed({ name: 'Taragarh Fort', cat: ['heritage'], tip: 'Entry: Rs 100' }, '2027-02-21', now).level, 'gate');
+  assert.equal(bookingNeed({ name: 'Rooftop cafe', kind: 'meal', rating: 4.6, reviews: 1200 }, '2027-02-21', now).level, 'day');
+  const plan = { days: [
+    { date: '2027-02-20', items: [{ place: { id: 'a', name: 'Ranthambore National Park', kind: 'safari', permit: true } }, { place: { id: 'b', name: 'Ganesh Temple', cat: ['spiritual'] } }] },
+    { date: '2027-02-21', items: [{ place: { id: 'a', name: 'Ranthambore National Park', kind: 'safari', permit: true } }] }
+  ] };
+  const bp = bookingPlan(plan, now);
+  assert.equal(bp.ahead.length, 1); assert.deepEqual(bp.ahead[0].dates, ['2027-02-20', '2027-02-21'], 'two drives, one booking row');
+  assert.equal(bp.onDay.length, 1);
+});
+
+test('road routes split into one piece per leg and are cached', async () => {
+  const R = await import('../js/live/route.js');
+  const stops = [{ lat: 25.40, lng: 75.60 }, { lat: 25.45, lng: 75.65 }, { lat: 25.50, lng: 75.60 }];
+  const line = [[25.40, 75.60], [25.42, 75.62], [25.45, 75.65], [25.47, 75.63], [25.50, 75.60]];
+  const segs = R.splitLine(line, stops);
+  assert.equal(segs.length, 2);
+  assert.deepEqual(segs[0].at(-1), [25.45, 75.65]); assert.deepEqual(segs[1][0], [25.45, 75.65]);
+  assert.ok(Math.abs(R.bearing([25, 75], [26, 75]) - 0) < 1, 'north is 0 degrees');
+  assert.ok(Math.abs(R.bearing([25, 75], [25, 76]) - 90) < 1, 'east is 90 degrees');
+  let calls = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async u => { calls++; return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ code: 'Ok', routes: [{ geometry: { coordinates: line.map(([a, b]) => [b, a]) }, legs: [{ distance: 8400, duration: 900 }, { distance: 7100, duration: 840 }] }] }) }; };
+  const r = await R.roadRoute(stops);
+  assert.equal(r.length, 2); assert.equal(r[0].km, 8.4); assert.equal(r[1].min, 14);
+  await R.roadRoute(stops); assert.equal(calls, 1, 'second call served from the device cache');
+  globalThis.fetch = realFetch;
+  const G2 = await import('../js/tripgeo.js');
+  assert.equal(G2.legInfo({ lat: 25.40, lng: 75.60 }, { lat: 25.45, lng: 75.65 }, { india: true, roadKm: 8.4 }).km, 8.4, 'road distance replaces the straight-line guess');
+});
+
+test('a short hop walks the footpath when the car road loops far round', async () => {
+  const R = await import('../js/live/route.js');
+  const realFetch = globalThis.fetch;
+  let asked = '';
+  globalThis.fetch = async u => { asked = String(u); return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ code: 'Ok', routes: [{ distance: 1640, geometry: { coordinates: [[75.64, 25.45], [75.645, 25.448], [75.65, 25.44]] } }] }) }; };
+  const f = await R.footRoute({ lat: 25.45, lng: 75.64 }, { lat: 25.44, lng: 75.65 });
+  globalThis.fetch = realFetch;
+  assert.match(asked, /routed-foot\/route\/v1\/foot\//);
+  assert.equal(f.km, 1.6); assert.equal(f.min, 21); assert.equal(f.line.length, 3);
+});
+
+test('cravings in plain words become diet, dishes, cuisine and mood', async () => {
+  const C = await import('../js/crave.js');
+  const a = C.parseCrave('spicy laal maas with a lake view');
+  assert.equal(a.diet, 'nonveg'); assert.ok(a.dishes.includes('laal maas')); assert.ok(a.vibes.includes('view')); assert.ok(a.vibes.includes('spicy'));
+  assert.equal(C.parseCrave('rooftop non-veg please').diet, 'nonveg', 'non-veg is not read as veg');
+  assert.equal(C.parseCrave('no meat, eggs fine').diet, 'eggetarian');
+  assert.equal(C.parseCrave('jain food no onion garlic').diet, 'jain');
+  assert.deepEqual(C.parseCrave('Italian or Mexican, romantic').themes.sort(), ['italian', 'mexican']);
+  assert.equal(C.craveQuery(C.parseCrave('cheap rooftop beer and momos'), 'Bundi'), 'rooftop cheap momos drinks bar near Bundi');
+  const w = C.parseCrave('rooftop non veg with a view');
+  assert.ok(C.craveScore({ name: 'Rooftop Lake View Restaurant', cuisine: ['north indian', 'chicken'], kind: 'Restaurant', veg: '' }, w).s > 3);
+  assert.ok(C.craveScore({ name: 'Shree Bhojnalaya', cuisine: ['vegetarian'], kind: 'Restaurant', veg: 'only' }, w).s < 0, 'pure veg kitchens drop for a non-veg craving');
+});
+
+test('a craving reorders the live restaurant list', async () => {
+  const F = await import('../js/live/food.js');
+  const C = await import('../js/crave.js');
+  const rows = [
+    { id: 'a', name: 'Shree Thali', lat: 25.44, lng: 75.64, kind: 'Restaurant', cuisine: ['vegetarian', 'indian'], veg: 'only', hours: null },
+    { id: 'b', name: 'Haveli Rooftop', lat: 25.441, lng: 75.641, kind: 'Restaurant', cuisine: ['rajasthani', 'chicken'], veg: '', hours: null, outdoor: true }
+  ];
+  const want = C.parseCrave('laal maas on a rooftop');
+  const out = F.filterFood(rows, { sort: 'best', diet: want.diet, want }, [{ lat: 25.44, lng: 75.64, name: 'Fort' }]);
+  assert.equal(out[0].id, 'b'); assert.ok(out[0].fitWhy.includes('rooftop'));
+});
+
+test('phrases follow the state or country of each leg, and the diet', async () => {
+  const P = await import('../js/phrases.js');
+  const raj = P.langForRegion('Bundi, Rajasthan, India');
+  assert.equal(raj.code, 'hi'); assert.match(raj.note, /Khamma ghani/);
+  assert.equal(P.langForRegion('Tamil Nadu, India').code, 'ta');
+  assert.equal(P.langFor({ state: 'Kyoto', country: 'Japan' }).code, 'ja');
+  assert.ok(P.langFor({ country: 'United Kingdom' }).english);
+  const veg = P.phraseList(P.langFor({ state: 'Rajasthan', country: 'India' }), 'jain');
+  assert.ok(veg.some(x => x.k === 'veg') && veg.some(x => x.k === 'jain'));
+  assert.ok(!P.phraseList(P.langFor({ state: 'Rajasthan', country: 'India' }), 'any').some(x => x.k === 'veg'));
+  assert.match(P.hearIt(raj, 'Thank you'), /translate\.google\.com\/\?sl=en&tl=hi&text=Thank%20you/);
+  assert.equal(P.sosFor('India')[0][0], '112'); assert.equal(P.sosFor('Thailand')[2][0], '1155');
+});
+
+test('budget amounts also show in a second currency at a live rate', async () => {
+  const fx = await import('../js/fx.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ result: 'success', rates: { INR: 1, USD: 0.012, EUR: 0.011, THB: 0.41 } }) });
+  globalThis.dispatchEvent ||= () => true;
+  await fx.loadRates(true);
+  globalThis.fetch = realFetch;
+  fx.setShown('USD');
+  assert.equal(fx.money(1000), '₹1,000 (US$12)');
+  assert.equal(fx.money(150), '₹150 (US$1.8)');
+  assert.equal(Math.round(fx.convert(100, 'THB', 'INR')), 244);
+  assert.equal(fx.currencyOf('Bangkok, Thailand'), 'THB');
+  fx.setShown('INR');
+  assert.equal(fx.money(1000), '₹1,000');
+});
+
+test('a pasted confirmation becomes a booking with its PNR, flight or stay dates', async () => {
+  const R = await import('../js/resv.js');
+  const t = R.parseConfirmation('IRCTC E-Ticket\nPNR No. : 2456789012\nTrain No./Name: 12955/MMCT JP SUPERFAST\nDate of Journey: 19-Feb-2027\nFrom: MUMBAI CENTRAL (MMCT) To: SAWAI MADHOPUR (SWM)\nDeparture* 17:40 19-Feb-2027');
+  assert.equal(t.kind, 'train'); assert.equal(t.pnr, '2456789012'); assert.equal(t.train, '12955'); assert.equal(t.date, '2027-02-19'); assert.equal(t.time, '17:40');
+  const f = R.parseConfirmation('Your IndiGo booking is confirmed. PNR: K7XQ2M\n6E 2135 Delhi to Jaipur on 20 Feb 2027, departs 06:05');
+  assert.equal(f.kind, 'flight'); assert.equal(f.flight, '6E 2135'); assert.equal(f.ref, 'K7XQ2M'); assert.equal(f.date, '2027-02-20');
+  const h = R.parseConfirmation('Booking confirmation\nHaveli Braj Bhushanjee\nCheck-in: Mon, 22 Feb 2027 (from 12:00)\nCheck-out: Wed, 24 Feb 2027\nBooking ID: 4512398877');
+  assert.equal(h.kind, 'stay'); assert.equal(h.title, 'Haveli Braj Bhushanjee'); assert.equal(h.checkin, '2027-02-22'); assert.equal(h.checkout, '2027-02-24');
+  assert.deepEqual(R.datesIn('on 3/4/2027 and March 9, 2027'), ['2027-04-03', '2027-03-09']);
+});
+
+test('travel footprint counts trips, days, places and distance', async () => {
+  const { travelStats } = await import('../js/stats.js');
+  const st = travelStats([
+    { start: { date: '2027-02-20' }, end: { date: '2027-02-24' }, dests: [{ name: 'Bundi', region: 'Rajasthan, India', lat: 25.44, lng: 75.64 }, { name: 'Chittorgarh', region: 'Rajasthan, India', lat: 24.89, lng: 74.63 }] },
+    { custom: { india: true, days: [{ town: 'Hampi', stops: [{ lat: 15.33, lng: 76.46 }] }] } }
+  ]);
+  assert.equal(st.trips, 2); assert.equal(st.days, 6); assert.deepEqual(st.states, ['Rajasthan']); assert.deepEqual(st.countries, ['India']);
+  assert.ok(st.towns.includes('Hampi')); assert.ok(st.km > 100 && st.km < 140);
+});
+
+test('every connector builds an https link', async () => {
+  const C = await import('../js/connectors.js');
+  const arg = { from: 'DEL', to: 'JAI', dep: '2027-02-20', ret: '', adults: 2, city: 'Bundi', inD: '2027-02-20', outD: '2027-02-22', rooms: 1, query: 'Bundi', lat: 25.44, lng: 75.64, name: 'Bundi', town: 'Bundi', country: 'India', train: '12955', pnr: '2456789012', flight: '6E 2135' };
+  let n = 0;
+  for (const list of Object.values(C.PROVIDERS)) for (const p of list) if (p.url) { assert.match(p.url(arg), /^https:\/\/[^\s]+$/, p.id); n++; }
+  assert.ok(n >= 45, `${n} link connectors`);
+});

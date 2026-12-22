@@ -1,3 +1,4 @@
+import { money } from './fx.js';
 // Small UI helpers shared by every view.
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6,9 +7,11 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export function fresh(el) { const n = el.cloneNode(false); el.replaceWith(n); return n; }
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-export const inr = v => '₹' + Math.round(v).toLocaleString('en-IN');
+// Rupees, plus the traveller's second currency when one is chosen (see fx.js).
+export const inr = v => money(v);
 
 // Dates are handled as local YYYY-MM-DD strings to avoid UTC shifts.
+export const slug = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x';
 export const pad = n => String(n).padStart(2, '0');
 export const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -44,10 +47,10 @@ export function whyChip(reasons, label = 'Why') {
   return `<button class="why" type="button" data-why="${esc(JSON.stringify(list))}">${esc(label)}</button>`;
 }
 
-let popFor = null, shownAt = 0;
+let popFor = null, shownAt = 0, shownY = 0;
 function showPop(btn) {
   const pop = $('#pop');
-  shownAt = Date.now();
+  shownAt = Date.now(); shownY = scrollY;
   const list = JSON.parse(btn.dataset.why || '[]');
   pop.innerHTML = '<b>Why this choice</b>' + (list.length > 1 ? '<ul>' + list.map(r => `<li>${esc(r)}</li>`).join('') + '</ul>' : `<span>${esc(list[0] || '')}</span>`);
   pop.style.display = 'block';
@@ -69,7 +72,8 @@ export function initWhy() {
   document.addEventListener('mouseout', e => { const b = e.target.closest('button.why'); if (b && matchMedia('(hover:hover)').matches) hidePop(); });
   document.addEventListener('focusin', e => { const b = e.target.closest('button.why'); if (b) showPop(b); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePop(); });
-  addEventListener('scroll', hidePop, { passive: true });
+  // Close on a real scroll, not on the small shifts that late images or scroll anchoring cause.
+  addEventListener('scroll', () => { if (popFor && Math.abs(scrollY - shownY) > 60) hidePop(); }, { passive: true });
 }
 
 export function download(name, text, type = 'text/plain') {
@@ -98,4 +102,50 @@ export async function loadJSON(path) {
   const r = await fetch(path);
   if (!r.ok) throw new Error('Could not load ' + path);
   return (packCache[path] = await r.json());
+}
+
+// Short dropdowns become rows of tap targets. The select stays in the page, hidden, as the source of truth:
+// a tap sets its value and fires 'change', so every existing handler keeps working.
+const VALUE = typeof HTMLSelectElement === 'undefined' ? null : Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+export function chipify(root = document) {
+  if (!VALUE) return;
+  root.querySelectorAll('select:not([data-keep]):not([multiple]):not(.chipped)').forEach(sel => {
+    const opts = [...sel.options];
+    if (opts.length < 2 || opts.length > 7 || opts.some(o => o.text.length > 24)) return;
+    sel.classList.add('chipped');
+    const box = document.createElement('span');
+    box.className = 'seg';
+    box.setAttribute('role', 'group');
+    const lab = sel.closest('label');
+    const name = (lab ? [...lab.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ') : sel.getAttribute('aria-label') || '').trim();
+    if (name) box.setAttribute('aria-label', name);
+    const sync = () => box.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.v === VALUE.get.call(sel);
+      b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on);
+      b.disabled = sel.disabled || b.dataset.off === '1';
+    });
+    const build = () => {
+      box.innerHTML = '';
+      [...sel.options].forEach(o => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'seg-b'; b.textContent = o.text; b.dataset.v = o.value;
+        if (o.disabled) b.dataset.off = '1';
+        b.addEventListener('click', e => {
+          e.preventDefault(); e.stopPropagation();
+          if (VALUE.get.call(sel) === o.value) return;
+          VALUE.set.call(sel, o.value); sync();
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        box.append(b);
+      });
+      sync();
+    };
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return VALUE.get.call(this); }, set(v) { VALUE.set.call(this, v); sync(); } });
+    new MutationObserver(build).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'] });
+    sel.addEventListener('change', sync);
+    sel.hidden = true; sel.tabIndex = -1;
+    sel.after(box);
+    build();
+  });
 }

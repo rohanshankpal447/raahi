@@ -2,6 +2,11 @@
 // how the answer is cleaned, and the spend guards. No network here, so tests can run it directly.
 
 export const MODEL_DEFAULT = 'claude-haiku-5-5';
+
+// Site-wide lock. Claude answers only when the owner sets RAAHI_CLAUDE=on in Netlify.
+// Netlify's AI Gateway can inject an Anthropic key on its own and bill answers to Netlify credits,
+// so a key being present is never enough to switch Claude on.
+export const siteSwitchOn = get => /^(on|yes|true|1)$/i.test(String(get('RAAHI_CLAUDE') || '').trim());
 // US dollars per million tokens, Anthropic list prices (Dec 2026). Used only to show what an answer cost.
 export const PRICES = {
   'claude-haiku-5-5': [0.10, 0.50],

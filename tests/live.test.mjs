@@ -167,3 +167,12 @@ test('plans: no sights before sunrise except sunrise spots, one food pick a day'
     assert.ok(d.items.filter(x => x.kind === 'meal' && x.place).length <= 1, 'two dinners in one day');
   }
 });
+
+test('new connectors build working links', () => {
+  const by = (cat, id) => C.PROVIDERS[cat].find(p => p.id === id);
+  assert.equal(by('flights', 'kayak').url({ from: 'BOM', to: 'JAI', dep: '2027-02-19', ret: '2027-02-24', adults: 2 }), 'https://www.kayak.co.in/flights/BOM-JAI/2027-02-19/2027-02-24/2adults?sort=bestflight_a');
+  assert.ok(by('stays', 'expedia').url({ city: 'Bundi', inD: '2027-02-21', outD: '2027-02-23', adults: 2, rooms: 1 }).includes('destination=Bundi&startDate=2027-02-21&endDate=2027-02-23'));
+  assert.ok(by('cabs', 'uber').url({ lat: 25.4419, lng: 75.6378, name: 'Taragarh Fort' }).includes('dropoff[latitude]=25.441900'));
+  assert.ok(by('weather', 'windy').url({ lat: 25.44, lng: 75.64, name: 'Bundi' }).endsWith('?25.440,75.640,10'));
+  assert.ok(C.CAT_LABEL.cabs && C.CAT_LABEL.weather);
+});

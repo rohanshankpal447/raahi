@@ -1,5 +1,7 @@
 import * as S from '../store.js';
 import { esc, $, $$, toast, download, whyChip } from '../ui.js';
+import { DIET_LABEL } from '../crave.js';
+import { travelStats } from '../stats.js';
 
 const Q_INTERESTS = { heritage: 'Forts, palaces, ruins', nature: 'Lakes, hills, waterfalls', wildlife: 'Safaris and birds', food: 'Local food', spiritual: 'Temples and rituals', adventure: 'Climbs and treks', shopping: 'Markets and crafts', photography: 'Sunrises and views', art: 'Murals, museums, craft villages' };
 
@@ -13,7 +15,7 @@ function quiz(el, p) {
     <div><h3>3. Famous icons or places locals love?</h3><div class="grid g3">${opt('gems', 'icons', 'Icons first', '', !p.gems)}${opt('gems', 'mix', 'A mix', '', false)}${opt('gems', 'gems', 'Hidden gems', '', p.gems)}</div></div>
     <div><h3>4. Pick up to four things you love</h3><div class="grid g3">${Object.entries(Q_INTERESTS).map(([k, l]) => `<label class="card row" style="cursor:pointer"><input type="checkbox" name="int" value="${k}" ${p.weights[k] >= 0.7 ? 'checked' : ''} style="width:auto;min-height:auto"> ${l}</label>`).join('')}</div><p class="small mute" id="qz-n"></p></div>
     <div><h3>5. Where do you like to sleep?</h3><div class="grid g3">${opt('budget', 'budget', 'Simple and clean', 'Guesthouses, homestays', p.budget === 'budget')}${opt('budget', 'mid', 'Comfortable', 'Good hotels, heritage havelis', p.budget === 'mid')}${opt('budget', 'premium', 'Special', 'Palaces, top resorts', p.budget === 'premium')}</div></div>
-    <div><h3>6. Food</h3><div class="grid g4">${['any', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => opt('diet', x, x[0].toUpperCase() + x.slice(1), '', p.diet === x)).join('')}</div></div>
+    <div><h3>6. Food</h3><div class="grid g4">${['any', 'nonveg', 'halal', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => opt('diet', x, DIET_LABEL[x], '', p.diet === x)).join('')}</div></div>
     <div><h3>7. Places you have already been (optional)</h3><textarea id="qz-vis" placeholder="Jaipur&#10;Udaipur">${esc((p.visited || []).join('\n'))}</textarea><p class="small mute">Raahi skips these when it plans.</p></div>
     <div class="row"><button class="btn" type="submit">Save my style</button><a class="ghost" href="#/profile">Edit in detail instead</a></div>
   </div></form>`;
@@ -45,6 +47,9 @@ export async function render(el, r = { query: {} }) {
     <p><a class="ghost" href="#/profile?quiz=1">Take the 7-question quiz</a></p>
     <p class="mute">Raahi uses this to decide pace, what to include and where to stay. Tapping "Loved it" or "Not for me" on a plan nudges these numbers, so the next plan fits better.</p>
   </div></section>
+  ${(st => st.trips ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card footprint"><h3>Your travel footprint</h3>
+    <div class="fp-n">${[[st.trips, 'trips'], [st.days, 'days on the road'], [st.towns.length, 'towns'], [st.states.length, 'states'], [st.countries.length, st.countries.length === 1 ? 'country' : 'countries'], [st.km.toLocaleString('en-IN'), 'km between towns']].map(([n, l]) => `<span><b>${esc(n)}</b>${esc(l)}</span>`).join('')}</div>
+    ${st.states.length ? `<p class="small mute">States: ${esc(st.states.join(', '))}</p>` : ''}${st.towns.length ? `<p class="small mute">Towns: ${esc(st.towns.slice(0, 30).join(', '))}</p>` : ''}</div></div></section>` : '')(travelStats(S.trips()))}
   <section class="band"><div class="wrap grid g2">
     <form class="card grid" id="pf">
       <div class="grid g2"><label class="f">Name<input id="p-name" value="${esc(p.name)}"></label><label class="f">Home city<input id="p-home" value="${esc(p.home)}"></label>
@@ -52,7 +57,7 @@ export async function render(el, r = { query: {} }) {
       <label class="f">UPI ID for settling up<input id="p-upi" value="${esc(p.upi || '')}" placeholder="name@okhdfcbank"></label>
       <label class="f">Pace<select id="p-pace">${['light', 'medium', 'intense'].map(x => `<option ${x === p.pace ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="f">Stay budget<select id="p-budget">${['budget', 'mid', 'premium'].map(x => `<option ${x === p.budget ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label class="f">Food<select id="p-diet">${['any', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => `<option ${x === p.diet ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+      <label class="f">Food<select id="p-diet">${['any', 'nonveg', 'halal', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => `<option value="${x}" ${x === p.diet ? 'selected' : ''}>${DIET_LABEL[x]}</option>`).join('')}</select></label></div>
       <label class="row"><input type="checkbox" id="p-early" style="width:auto;min-height:auto" ${p.earlyRiser ? 'checked' : ''}> Happy to start before 7 AM (sunrise spots, morning safaris)</label>
       <label class="row"><input type="checkbox" id="p-gems" style="width:auto;min-height:auto" ${p.gems ? 'checked' : ''}> Prefer hidden gems over crowded icons</label>
       <h3>Interests ${whyChip(['Each stop scores higher when its categories match your interests. Must-sees still make the cut.'])}</h3>

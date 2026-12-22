@@ -25,8 +25,11 @@ export async function serverStatus() {
 // A request that the site answers with "not switched on" is remembered for this browser session.
 const NO = 'raahi.noClaude';
 const said = () => { try { return sessionStorage.getItem(NO) === '1'; } catch { return false; } };
+// The device switch in Connectors. Off until this person turns it on, so no Claude tokens are used by default.
+export const aiWanted = () => S.settings().ai === true;
+export function setAiWanted(on) { const s = S.settings(); s.ai = !!on; S.saveSettings(s); st = null; }
 export const aiOn = async () => {
-  if (S.settings().ai === false) return false;
+  if (!aiWanted()) return false;
   if (cfg().keys.claude) return true;
   const x = await serverStatus();
   // A clear answer from the site decides; when the check itself failed, let a request try.
@@ -43,6 +46,7 @@ function tally(usage) {
 }
 
 export async function claude(task, input) {
+  if (!aiWanted()) throw new Error('Claude is off on this device: turn it on in Connectors');
   const r = await fetch('/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task, input }) });
   let j;
   try { j = await r.json(); } catch { throw new Error('Claude is not available right now'); }
@@ -61,6 +65,7 @@ export const profileFor = prof => ({
 const hoursOf = p => p.sessions ? p.sessions.map(s => s.join('-')).join(', ') : p.open ? `${p.open}-${p.close}` : '';
 
 export async function refine(dest, places, prof) {
+  if (!aiWanted()) throw new Error('Claude is off on this device: turn it on in Connectors');
   const list = places.slice(0, 40).map(p => ({ id: p.id, name: p.name, cat: p.cat, hours: hoursOf(p) }));
   const ss = await serverStatus();
   if (ss.enabled || (ss.unknown && !cfg().keys.claude && !said())) return (await claude('refine', { dest, places: list, profile: profileFor(prof) })).result;
