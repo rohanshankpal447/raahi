@@ -126,7 +126,7 @@ function draw(el, trip, M, towns, first, last) {
 
 async function where(trip, towns, countries, first, last) {
   const box = document.getElementById('kit-where'); if (!box) return;
-  if (!countries.length && towns.length && towns.every(t => !t.country)) { box.innerHTML = `<h3>${icon('compass')} Where you are going</h3><p class="small mute">The country lookup did not answer in time. <a href="#/kit/${esc(trip.id)}">Try again</a></p>`; return; }
+  if (!countries.length && towns.length && towns.every(t => !t.country)) { box.innerHTML = `<h3>${icon('compass')} Where you are going</h3><p class="small mute">The country lookup did not answer in time. <a href="#/kit/${esc(trip.id)}?r=${Date.now()}">Try again</a></p>`; return; }
   const parts = await Promise.all((countries.length ? countries : ['India']).map(async c => {
     if (c === 'India') {
       const h = await loadJSON('data/holidays-2027.json').catch(() => null);
