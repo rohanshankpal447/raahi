@@ -27,6 +27,12 @@ const json = (status, obj) => new Response(JSON.stringify(obj), { status, header
 const isYmd = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
 async function callOne(p, input, signal) {
+  for (const model of [p.model, ...(p.alt || [])]) {
+    try { return { ...(await callModel({ ...p, model }, input, signal)), model }; }
+    catch (e) { if (e.status !== 404 || model === (p.alt || []).at(-1) || !(p.alt || []).length) throw e; console.error(`chat ${p.id}: ${model} not found, trying the next model`); }
+  }
+}
+async function callModel(p, input, signal) {
   const r = request(p, input);
   const res = await fetch(r.url, { method: 'POST', headers: r.headers, body: JSON.stringify(r.body), signal });
   if (!res.ok) {
@@ -73,11 +79,11 @@ export default async (req, context) => {
         try {
           const ans = await callOne(p, input, ac.signal);
           if (!p.free) await gatewayBudget().spend(gatewayUsd(ans.usage)).catch(() => null);
-          out = { ...ans, provider: p.id, model: p.model, free: p.free };
+          out = { ...ans, provider: p.id, free: p.free };
           break;
         } catch (e) {
           console.error(`chat ${p.id}:`, e.status ?? '', e.message, e.detail || '');
-          tried.push(`${p.id}: ${e.status || e.name || 'error'}`);
+          tried.push(`${p.id}: ${e.status || e.name || 'error'} ${String(e.detail || '').replace(/\s+/g, ' ').slice(0, 160)}`.trim());
         } finally { clearTimeout(timer); }
       }
       clearInterval(beat);

@@ -11,6 +11,8 @@
 // RAAHI_AI=off switches the whole chat AI off; the site then reads trips with its own rules.
 
 export const DEFAULTS = { groq: 'openai/gpt-oss-120b', gemini: 'gemini-flash-lite-latest', pollen: 'openai', gateway: 'gemini-flash-lite-latest' };
+// Model names change; when one is not found (404), the next is tried.
+export const FALLBACK_MODELS = { gemini: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'], gateway: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'] };
 // Rough US dollars per million tokens, used only for the gateway's daily cap.
 export const GATEWAY_PRICE = { in: 0.1, out: 0.4 };
 
@@ -21,10 +23,10 @@ export function providers(get) {
   const list = [];
   if (get('GROQ_API_KEY')) list.push({ id: 'groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', key: get('GROQ_API_KEY'), model: get('GROQ_MODEL') || DEFAULTS.groq, free: true });
   const ownGemini = get('RAAHI_GEMINI_KEY') || (get('GEMINI_API_KEY') && !get('GOOGLE_GEMINI_BASE_URL') ? get('GEMINI_API_KEY') : '');
-  if (ownGemini) list.push({ id: 'gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com', key: ownGemini, model: get('RAAHI_GEMINI_MODEL') || DEFAULTS.gemini, free: true });
+  if (ownGemini) list.push({ id: 'gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com', key: ownGemini, model: get('RAAHI_GEMINI_MODEL') || DEFAULTS.gemini, alt: get('RAAHI_GEMINI_MODEL') ? [] : FALLBACK_MODELS.gemini, free: true });
   if (get('POLLINATIONS_KEY')) list.push({ id: 'pollen', kind: 'openai', base: 'https://gen.pollinations.ai/v1', key: get('POLLINATIONS_KEY'), model: get('POLLINATIONS_MODEL') || DEFAULTS.pollen, free: true });
   if (get('GEMINI_API_KEY') && get('GOOGLE_GEMINI_BASE_URL') && !off(get('RAAHI_AI_GATEWAY'))) {
-    list.push({ id: 'gateway', kind: 'gemini', base: get('GOOGLE_GEMINI_BASE_URL').replace(/\/+$/, ''), key: get('GEMINI_API_KEY'), model: get('RAAHI_GATEWAY_MODEL') || DEFAULTS.gateway, free: false });
+    list.push({ id: 'gateway', kind: 'gemini', base: get('GOOGLE_GEMINI_BASE_URL').replace(/\/+$/, ''), key: get('GEMINI_API_KEY'), model: get('RAAHI_GATEWAY_MODEL') || DEFAULTS.gateway, alt: get('RAAHI_GATEWAY_MODEL') ? [] : FALLBACK_MODELS.gateway, free: false });
   }
   return list;
 }
