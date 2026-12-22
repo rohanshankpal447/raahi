@@ -256,6 +256,13 @@ export function bindAgent(root, prof, startWith = '') {
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#ask', root).requestSubmit(); } });
   input.addEventListener('voice-done', () => $('#ask', root).requestSubmit());
   bindMics(root);
+  // A friendly opening line, like a travel agent looking up from the desk.
+  if (!startWith) {
+    const hi = prof.name && prof.name !== 'Me' ? `Hi ${prof.name}! ` : 'Hi! ';
+    const d = document.createElement('div'); d.className = 'msg bot hello';
+    d.innerHTML = esc(`${hi}Where are you dreaming of going? Tell me like you would tell a friend: where from, where to, when, who is coming, and anything you must see or do. Spelling does not matter.`);
+    chat.append(d);
+  }
   if (startWith) { input.value = startWith; setTimeout(() => $('#ask', root).requestSubmit(), 50); }
 
   root.addEventListener('click', async e => {
