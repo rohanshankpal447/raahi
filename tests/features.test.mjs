@@ -626,3 +626,34 @@ test('nights follow fixed plans: sleep near the park before a morning safari', a
   const n2 = E.suggestRoute(pack, t2, prof).nights;
   assert.deepEqual(n2, ['swm', 'cor', 'bundi']);
 });
+
+test('AI tasks: inputs checked, answers cleaned, grounding only on request', async () => {
+  const T = await import('../netlify/lib/ai-tasks.mjs');
+  assert.throws(() => T.TASKS.places.build({}), /Missing town/);
+  const b = T.TASKS.places.build({ town: 'Jageshwar', region: 'Uttarakhand, India', lat: 29.637, lng: 79.855, have: ['Jageshwar Temple'] });
+  assert.match(b.text, /Jageshwar, Uttarakhand/); assert.match(b.key, /^jageshwar\|29\.64,79\.86$/);
+  const c = T.TASKS.places.clean({ sights: [{ name: 'Dandeshwar Temple', kind: 'Temple', lat: 29.63, lng: 79.84, hours: '6:00-19:00', dur: 1, best: 'morning', why: 'Older \u2014 and quieter' }, { name: 'No coords', lat: 0, lng: 0 }, { kind: 'temple' }], eat: [{ name: 'Dhaba', veg: true, price: 'cheap' }], stay: [{ name: 'KMVN Tourist Rest House', kind: 'government rest house', price: 'low' }], tips: ['Carry cash'] });
+  assert.equal(c.sights.length, 2); assert.equal(c.sights[0].kind, 'temple'); assert.equal(c.sights[0].hours, '6:00-19:00');
+  assert.equal(c.sights[0].why, 'Older, and quieter'); assert.equal(c.sights[1].lat, null);
+  assert.equal(c.eat[0].price, 'mid'); assert.equal(c.stay[0].name, 'KMVN Tourist Rest House');
+  const r = T.TASKS.resolve.clean({ places: [{ name: 'Jageshwar Dham', lat: 29.637, lng: 79.855, region: 'Uttarakhand' }, { name: 'Bad' }] });
+  assert.deepEqual(r.places.map(p => p.name), ['Jageshwar Dham']);
+  assert.throws(() => T.TASKS.brief.build({ trip: {} }), /destinations/);
+  const br = T.TASKS.brief.build({ trip: { dests: [{ name: 'Bangkok', region: 'Thailand' }], diet: 'vegetarian', travellers: 1, solo: true, budget: 'low' } });
+  assert.match(br.text, /Diet: vegetarian/); assert.match(br.text, /solo/);
+  const p = { kind: 'gemini', base: 'https://g', key: 'k', model: 'm' };
+  const g = T.taskRequest(p, 'places', 'x', { ground: true });
+  assert.deepEqual(g.body.tools, [{ google_search: {} }]); assert.equal(g.body.generationConfig.responseMimeType, undefined);
+  const n = T.taskRequest(p, 'places', 'x');
+  assert.equal(n.body.tools, undefined); assert.equal(n.body.generationConfig.responseMimeType, 'application/json');
+});
+
+test('static map fits every pin and numbers them', async () => {
+  const { staticMap } = await import('../js/staticmap.js');
+  const html = staticMap([{ lat: 25.44, lng: 75.64, n: 1 }, { lat: 25.45, lng: 75.66, n: 2 }, { lat: 25.43, lng: 75.62, n: 3 }], { w: 240, h: 160 });
+  assert.match(html, /basemaps\.cartocdn\.com\/rastertiles\/voyager\/1[2-5]\//);
+  const pins = [...html.matchAll(/<circle cx="(\d+)" cy="(\d+)"/g)].map(m => [+m[1], +m[2]]);
+  assert.equal(pins.length, 3);
+  assert.ok(pins.every(([x, y]) => x >= 10 && x <= 230 && y >= 10 && y <= 150), 'pins inside the box');
+  assert.equal(staticMap([]), '');
+});

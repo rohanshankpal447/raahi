@@ -306,13 +306,18 @@ async function fillPicks(el, trip, pack, plan, prof) {
     const before = plan.days.slice(0, i).filter(x => x.to === d.to).length;
     const night = i < (trip.nights || []).length;
     const [food, stays] = await Promise.all([
-      mealPicks({ town, diet, budget, lookFor, guide, skip: before * 3 }).catch(() => []),
+      mealPicks({ town, diet, budget, lookFor, guide, skip: before * 6, n: 6 }).catch(() => []),
       night && !before ? stayPicks({ town, budget, travellers: trip.travellers || 2, kids: trip.kids, chains, guide }).catch(() => []) : Promise.resolve([])
     ]);
     const nightsHere = (() => { let k = i; while (k + 1 < trip.nights.length && trip.nights[k + 1] === d.to) k++; return k - i + 1; })();
     const links = night && !before ? stayLinks({ town, inD: d.date, outD: addDays(d.date, nightsHere), travellers: trip.travellers || 2 }) : [];
     const why = [diet !== 'any' ? `Your diet: ${diet}` : '', `Budget: ${budget}`, lookFor.length ? `Trip brief says look for ${lookFor.join(', ')}` : '', 'Names come from OpenStreetMap, Google with a key, and the AI local guide for remote places; check hours before going'].filter(Boolean);
-    box.innerHTML = `${food.length ? `<p class="dp"><span class="dp-k">${icon('food')}Eat near ${esc(town.name)}</span>${food.map(chip).join('')} ${whyChip([...why, ...food.flatMap(f => f.why.slice(0, 1).map(w => `${f.name}: ${w}`))])}</p>` : `<p class="dp small mute">${icon('food')}No restaurants on the map near ${esc(town.name)}: ask locally, or see the food plan above.</p>`}
+    // Lunch ideas sit under the lunch slot; dinner ideas and tonight's stay close the day.
+    const lunchBox = box.closest('.day')?.querySelector('[data-meal]');
+    const whyFood = list => whyChip([...why, ...list.flatMap(f => f.why.slice(0, 1).map(w => `${f.name}: ${w}`))]);
+    const lunch = lunchBox ? food.slice(0, 3) : [], dinner = lunchBox ? food.slice(3, 6) : food.slice(0, 3);
+    if (lunchBox && lunch.length) lunchBox.innerHTML = `<p class="dp"><span class="dp-k">Try</span>${lunch.map(chip).join('')} ${whyFood(lunch)}</p>`;
+    box.innerHTML = `${dinner.length ? `<p class="dp"><span class="dp-k">${icon('food')}${lunchBox ? 'Dinner' : 'Eat'} near ${esc(town.name)}</span>${dinner.map(chip).join('')} ${whyFood(dinner)}</p>` : food.length ? '' : `<p class="dp small mute">${icon('food')}No restaurants on the map near ${esc(town.name)}: ask locally, or see the food plan above.</p>`}
       ${night && !before ? `<p class="dp"><span class="dp-k">${icon('bed')}${nightsHere > 1 ? `${nightsHere} nights` : 'Tonight'} in ${esc(town.name)}</span>${stays.map(chip).join('')}${links.map(l => `<a class="pk book" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')} ${whyChip([`Fitted to a ${budget} budget for ${trip.travellers || 2}${trip.kids ? ' with kids' : ''}`, chains.length ? `Trip brief suggests ${chains.map(c => c.name).join(', ')}` : '', ...stays.flatMap(x => x.why.slice(0, 1).map(w => `${x.name}: ${w}`)), 'Booking sites open with your dates and guests filled in'].filter(Boolean))}</p>` : ''}`;
   }
 }
@@ -455,6 +460,7 @@ function item(it, prof, date) {
     ${p?.rating ? `<span class="small mute"> ${esc(p.rating)} on Google (${esc(p.reviews.toLocaleString('en-IN'))})</span>` : ''}
     ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
+    ${it.kind === 'meal' && !p ? '<div class="mealpicks noprint" data-meal></div>' : ''}
     ${it.kind === 'travel' && it.fromName && it.toName ? `<p class="small transit noprint">${icon('bus')}<a href="${esc(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`)}" target="_blank" rel="noopener">Bus or train on Google Maps</a> · <a href="${esc(C.list('trains', 'link').find(x => x.id === 'redbus')?.url({ from: it.fromName, to: it.toName }) || '')}" target="_blank" rel="noopener">redBus</a> · <a href="${esc(`https://www.rome2rio.com/map/${encodeURIComponent(it.fromName)}/${encodeURIComponent(it.toName)}`)}" target="_blank" rel="noopener">Every way there</a></p>` : ''}
     ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${p.lat && !p.approx ? C.list('cabs', 'link').slice(0, 2).map(c => `<a href="${esc(c.url({ lat: p.lat, lng: p.lng, name: p.name }))}" target="_blank" rel="noopener">${esc(c.name)} here</a>`).join('') : ''}${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
   </div></div></li>`;
