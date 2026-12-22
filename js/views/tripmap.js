@@ -199,6 +199,7 @@ function draw(el, trip, M, r) {
   });
   if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else if (pts.length) map.setView(pts[0], 14);
   else { const t = trip.custom?.days.find(d => d.lat != null); map.setView(t ? [t.lat, t.lng] : [22.5, 79], t ? 12 : 4); }
+  touched = false; setTimeout(() => map?.once('dragstart zoomstart', () => { touched = true; }), 400);
 
   if (cur) { drawCheck(cur, null); dayWeather(cur, M); } else tripHolidays(M);
   if (cur && M.add) map.on('click', e => {
@@ -574,6 +575,7 @@ async function dayWeather(cur, M) {
 
 
 // Replace each leg's straight line with the real road route, one routing call per day.
+let touched = false;
 async function traceRoads(days, M, labels) {
   const myMap = map, stat = document.getElementById('rstat');
   const say = m => { if (stat && map === myMap) stat.textContent = m; };
@@ -602,11 +604,15 @@ async function traceRoads(days, M, labels) {
         const info = legInfo(day.stops[l.from], day.stops[l.to], { india: M.india, roadKm: seg.km });
         if (info.short !== 'Long') Object.assign(l, { mode: info.mode, short: info.short, min: info.min, cost: info.cost, why: info.why });
         l.km = seg.km; l.road = true;
-        drawRoad(l, labels);
+        drawRoad(l, labels, day.stops[l.from], day.stops[l.to]);
         const row = labels && document.querySelector(`.tmleg[data-leg="${l.k}"] .lgtxt`);
         if (row) { row.innerHTML = legText(l); const ic = row.parentElement.querySelector('.lgic'); if (ic) ic.innerHTML = icon(legIcon(l)); }
       });
     }
+  }
+  if (ok && !touched) {
+    const all = days.flatMap(d => d.legs.flatMap(l => l.road ? l.line : [])).concat(days.flatMap(d => d.stops.filter(x => x.lat != null).map(x => [x.lat, x.lng])));
+    if (all.length > 1) map.flyToBounds(all, { padding: [36, 36], maxZoom: 15, duration: reduce() ? 0 : 0.8 });
   }
   const st = labels && document.querySelector('.tmstat');
   if (st && days[0]) { const t = days[0].legs.reduce((a, l) => ({ min: a.min + (+l.min || 0), cost: a.cost + (+l.cost || 0) }), { min: 0, cost: 0 }); st.textContent = `${days[0].stops.length} stops · ${Math.round(t.min)} min moving${t.cost ? ` · ${inr(t.cost)}` : ''}`; }
@@ -615,7 +621,7 @@ async function traceRoads(days, M, labels) {
 }
 
 // A road leg: soft halo, solid line, a flow of dots in the direction of travel, and arrows along it.
-function drawRoad(l, labels) {
+function drawRoad(l, labels, a, b) {
   const line = l.line, col = labels ? costColour(l.cost) : l.col, w = labels ? legWeight(l.min) : 3.5;
   l.col = col;
   l.layers = [
@@ -623,6 +629,10 @@ function drawRoad(l, labels) {
     L.polyline(line, { color: col, weight: w, opacity: 0.95, interactive: false, lineJoin: 'round', className: 'leg-road' }).addTo(layer),
     L.polyline(line, { color: '#ffffff', weight: Math.max(2, w - 2.5), opacity: 0.9, dashArray: '1 14', lineCap: 'round', interactive: false, className: reduce() ? '' : 'leg-flow' }).addTo(layer)
   ];
+  // A place off the road network (a hilltop fort, a lake shore): a short dotted link from the road to the pin.
+  [[a, line[0]], [b, line[line.length - 1]]].forEach(([s, end]) => {
+    if (s?.lat != null && kmBetween(s, { lat: end[0], lng: end[1] }) > 0.04) l.layers.push(L.polyline([[s.lat, s.lng], end], { color: col, weight: 2, opacity: 0.7, dashArray: '2 6', interactive: false }).addTo(layer));
+  });
   const n = line.length;
   [0.33, 0.66].forEach(f => {
     const i = Math.max(1, Math.min(n - 1, Math.floor(n * f)));
