@@ -276,6 +276,7 @@ function itinerary(el, trip, pack, r) {
       { href: `#/eat?trip=${id}&day=0`, label: 'Food near each day', sub: 'Restaurants by your diet and budget', icon: icon('food') },
       { href: `#/stays?trip=${id}`, label: 'Stays', sub: 'Where to sleep each night', icon: icon('bed') },
       { href: `#/travel?trip=${id}`, label: 'Flights, trains, buses', sub: 'Getting there and back', icon: icon('train') },
+      { value: 'changed', label: 'Plans changed?', sub: 'Late arrival, rest day, slower pace', icon: icon('spark') },
       { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Bookings, SIM, money, checklist', icon: icon('ticket') },
       { href: `#/explore?trip=${id}`, label: 'Explore the area', sub: 'Tours and things to do', icon: icon('compass') },
       { href: `#/split?trip=${id}`, label: 'Split costs', sub: 'Who paid what, settle by UPI', icon: icon('wallet') },
@@ -283,6 +284,32 @@ function itinerary(el, trip, pack, r) {
       { value: 'share', label: 'Copy share link', sub: 'Anyone with it sees this plan', icon: icon('send') },
       { value: 'del', label: 'Delete trip', danger: true, icon: icon('close') }
     ] });
+    if (v === 'changed') {
+      const PACE_NEXT = { light: 'medium', medium: 'intense', intense: 'intense' }, PACE_PREV = { intense: 'medium', medium: 'light', light: 'light' };
+      const c = await sheet({ title: 'What changed?', cols: 2, items: [
+        { value: 'late', label: 'We arrive later', sub: `Now ${trip.start.time} on ${fmtDay(trip.start.date)}`, icon: icon('clock') },
+        { value: 'rest', label: 'Make a day a rest day', sub: 'Only fixed things stay', icon: icon('bed') },
+        { value: 'slower', label: 'Slower pace', sub: 'Fewer stops each day', icon: icon('leaf') },
+        { value: 'faster', label: 'See more each day', sub: 'More stops, earlier starts', icon: icon('route') },
+        { value: 'ask', label: 'Something else', sub: 'Tell the AI in your words', icon: icon('mic') }
+      ] });
+      if (c === 'late') {
+        const add = await sheet({ title: 'How much later?', cols: 2, items: [['60', '1 hour'], ['120', '2 hours'], ['240', '4 hours'], ['evening', 'In the evening']].map(([value, label]) => ({ value, label })) });
+        if (!add) return;
+        const [h, m] = trip.start.time.split(':').map(Number);
+        trip.start = { ...trip.start, time: add === 'evening' ? '18:00' : toHM(Math.min(22 * 60, h * 60 + m + +add)) };
+        rerender(`Day 1 now starts at ${trip.start.time}: the day was planned again`);
+      } else if (c === 'rest') {
+        const d = await sheet({ title: 'Which day?', cols: 2, items: plan.days.map((x, i) => ({ value: x.date, label: `Day ${i + 1}, ${fmtDay(x.date)}`, sub: townName(pack, x.to), on: (trip.rest || []).includes(x.date) })) });
+        if (d) { const set = new Set(trip.rest || []); set.has(d) ? set.delete(d) : set.add(d); trip.rest = [...set]; rerender(set.has(d) ? 'Rest day: the plan moved around it' : 'Day planned again'); }
+      } else if (c === 'slower' || c === 'faster') {
+        trip.pace = (c === 'slower' ? PACE_PREV : PACE_NEXT)[trip.pace || prof.pace || 'medium']; rerender(`Pace is now ${trip.pace}: every day was planned again`);
+      } else if (c === 'ask') {
+        const box = document.getElementById('ask');
+        if (box && !box.hidden) { box.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); } else toast('Turn on the AI in Connectors to ask in your own words');
+      }
+      return;
+    }
     if (v === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
     else if (v === 'share') { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); }
     else if (v === 'del' && confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); }
