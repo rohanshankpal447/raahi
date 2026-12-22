@@ -5,7 +5,8 @@
 import * as S from '../store.js';
 import { esc, $, fmtDay, addDays, today, toast, slug, toMin, toHM } from '../ui.js';
 import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET } from '../agent.js';
-import { searchPlaces, km } from '../live/geo.js';
+import { searchPlaces, km, findPlace } from '../live/geo.js';
+import { aiTask } from '../live/aitask.js';
 import { regionPicks } from '../live/wikivoyage.js';
 import { whereIs } from '../live/where.js';
 import { chatWanted, chatStatus, chatTurn } from '../live/chat.js';
@@ -77,7 +78,7 @@ export function bindAgent(root, prof, startWith = '') {
     if (p.travellers) delete s.assumed.who;
     if (p.places?.length) {
       s.places = p.places.map(x => typeof x === 'string' ? x : x.name);
-      p.places.forEach(x => { if (typeof x !== 'string' && (x.search || x.note)) s.info[x.name] = { search: x.search || '', note: x.note || '' }; });
+      p.places.forEach(x => { if (typeof x !== 'string' && (x.search || x.note || x.lat != null)) s.info[x.name] = { search: x.search || '', note: x.note || '', lat: x.lat ?? null, lng: x.lng ?? null }; });
     }
     if (p.events?.length) s.events = p.events;
     if (p.notes?.length) s.notes = p.notes;
@@ -299,10 +300,14 @@ export function bindAgent(root, prof, startWith = '') {
     if (busy) return; busy = true; btn.disabled = true;
     const t = typing();
     try {
-      const near = name => s.dest && s.dest !== name && !name.includes(',') ? `${name}, ${s.dest}` : name;
+      // Typos, local spellings and remote places: map search, then Wikipedia, then the AI, checked against the map.
       const find = async name => {
-        const hint = s.info[name]?.search;
-        return (hint && (await searchPlaces(hint, 1).catch(() => []))[0]) || (await searchPlaces(near(name), 1).catch(() => []))[0] || (await searchPlaces(name, 1).catch(() => []))[0];
+        const x = s.info[name] || {};
+        const hint = x.lat != null ? { name: x.search?.split(',')[0] || name, lat: x.lat, lng: x.lng, region: x.search?.split(',').slice(1).join(',').trim() } : null;
+        const near = hint ? { lat: hint.lat, lng: hint.lng } : null;
+        const a = x.search ? await findPlace(x.search, { near }).catch(() => null) : null;
+        if (a && (!near || km(a, near) < 150)) return a;
+        return findPlace(name, { near, region: s.dest && s.dest !== name ? s.dest : '', ai: aiTask, hint }).catch(() => null);
       };
       const found = await Promise.all(s.places.map(find));
       // Two names for one spot (Sawai Madhopur and Ranthambore) become one stop.
@@ -315,7 +320,7 @@ export function bindAgent(root, prof, startWith = '') {
       });
       if (!dests.length) { t.remove(); bubble('I could not find those places on the map. Check the spelling, or type them again.'); busy = false; btn.disabled = false; return; }
       // Home is never searched near the destination ("Mumbai, Rajasthan" finds a highway). Prefer a town or city.
-      const findHome = async name => { const r = await searchPlaces(name, 5).catch(() => []); return r.find(x => /city|town|village|locality|district|county|municipality|administrative/i.test(x.type || '')) || r[0]; };
+      const findHome = async name => { const r = await searchPlaces(name, 5).catch(() => []); return r.find(x => /city|town|village|locality|district|county|municipality|administrative/i.test(x.type || '')) || r[0] || findPlace(name, { ai: aiTask }).catch(() => null); };
       const home = s.homeGeo || (s.home ? await findHome(s.home) : null);
       const days = Math.max(1, s.days || 3), start = s.start || addDays(today(), 30), end = s.end || addDays(start, days - 1);
       const far = home ? km(home, dests[0]) : 0;

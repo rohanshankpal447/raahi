@@ -107,6 +107,7 @@ export const PROVIDERS = {
     { id: 'googleplaces', name: 'Google ratings, hours and photos', kind: 'live', needs: 'google' },
     { id: 'osm', name: 'OpenStreetMap places', kind: 'live' },
     { id: 'wikivoyage', name: 'Wikivoyage and Wikipedia', kind: 'live' },
+    { id: 'aiguide', name: 'AI local guide for places the maps know little about (Gemini)', kind: 'live' },
     { id: 'routing', name: 'Road and footpath routes (OSRM)', kind: 'live' },
     { id: 'countries', name: 'Country facts (REST Countries)', kind: 'live' },
     { id: 'holidays', name: 'Public holidays abroad (Nager.Date)', kind: 'live' },

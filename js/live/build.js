@@ -7,7 +7,8 @@ import * as wiki from './wiki.js';
 import * as wd from './wikidata.js';
 import * as gp from './google.js';
 import { parseOsm, parseText } from './hours.js';
-import { sunTable, km as dist } from './geo.js';
+import { sunTable, km as dist, searchPlaces } from './geo.js';
+import { aiTask } from './aitask.js';
 import { googleKey, isOn } from '../connectors.js';
 import { today, slug } from '../ui.js';
 
@@ -113,6 +114,7 @@ function scoreCand(c) {
   if (c.wpLength) s += Math.min(2, c.wpLength / 9000); // a long article marks a landmark
   else if (c.links) s += Math.min(1.2, c.links / 12);
   if (c.wv) s += c.wvType === 'see' ? 1.6 : 1.2;
+  if (c.ai) s += 1.3 - Math.min(0.9, (c.aiRank || 0) * 0.08);
   if (c.tags?.tourism === 'attraction') s += 0.4;
   if (/castle|fort|palace/.test(c.tags?.historic || '')) s += 0.4;
   if (c.reviews) s += Math.min(3, Math.log10(c.reviews + 1) - 1) + (c.rating >= 4.5 ? 0.4 : 0) - (c.rating && c.rating < 3.8 ? 1 : 0);
@@ -129,7 +131,7 @@ const isJunk = name => !name || JUNK.test(name) || COUNTRY.test(name.trim());
 
 // One town: candidates from every source, merged by name and distance.
 export async function buildTown(town, onStep = () => {}) {
-  const key = `town:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() && isOn('maps', 'googleplaces') ? 'g' : ''}`;
+  const key = `town:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() && isOn('maps', 'googleplaces') ? 'g' : ''}:${isOn('maps', 'aiguide') ? 'a' : ''}`;
   const hit = cacheGet(key);
   if (hit) return hit;
   const radius = /city|county|district|state_district|region|administrative|national_park|protected_area/.test(town.type) ? 25000 : /village|hamlet/.test(town.type) ? 12000 : 18000;
@@ -197,8 +199,36 @@ export async function buildTown(town, onStep = () => {}) {
     });
   });
 
-  // Wikipedia photos and blurbs for the strongest candidates.
+  // Remote or little-mapped places: ask the AI local guide, then check its spots on the map.
   for (let i = cands.length - 1; i >= 0; i--) if (isJunk(cands[i].name) && !cands[i].tags?.historic) cands.splice(i, 1);
+  const strong = cands.filter(c => scoreCand(c) >= 1).length;
+  let guide = null, guideTried = false;
+  if (strong < 10 && isOn('maps', 'aiguide')) {
+    guideTried = true;
+    onStep(`Asking the AI local guide about ${town.name}`);
+    const have = cands.slice().sort((a, b) => scoreCand(b) - scoreCand(a)).slice(0, 20).map(c => c.name);
+    guide = await budget(aiTask('places', { town: town.name, region: town.region || '', lat: +town.lat.toFixed(3), lng: +town.lng.toFixed(3), have }), 55000).catch(() => null);
+  }
+  if (guide?.sights?.length) {
+    const fresh = [];
+    guide.sights.forEach((x, rank) => {
+      const ok = x.lat != null && dist(x, town) < 70;
+      const lat = ok ? x.lat : null, lng = ok ? x.lng : null;
+      const m = findMatch(x.name, lat, lng);
+      const add = { ai: true, aiRank: rank, aiKind: x.kind, aiTip: x.tip, aiDur: x.dur, aiBest: x.best };
+      if (m) { Object.assign(m, add); m.blurb ||= x.why; m.hoursText ||= x.hours; m.price ||= x.fee; m.src.push('AI guide'); return; }
+      const c = { name: x.name, lat, lng, approx: true, tags: {}, desc: x.kind, blurb: x.why, hoursText: x.hours, price: x.fee, ...add, src: ['AI guide'] };
+      cands.push(c); fresh.push(c);
+    });
+    // The AI's coordinates are estimates: a map search near the town confirms or corrects each one.
+    await Promise.all(fresh.slice(0, 12).map(async c => {
+      const r = await searchPlaces(`${c.name}, ${town.name}`, 3).catch(() => []);
+      const hit = r.find(y => dist(y, town) < 60 && norm(y.name).split(' ').some(w => w.length > 3 && norm(c.name).includes(w)));
+      if (hit) { c.lat = hit.lat; c.lng = hit.lng; c.approx = false; c.src.push('OpenStreetMap'); }
+    }));
+  }
+
+  // Wikipedia photos and blurbs for the strongest candidates.
   cands.forEach(c => c.s0 = scoreCand(c));
   cands.sort((a, b) => b.s0 - a.s0);
   const top = cands.slice(0, 40);
@@ -225,10 +255,12 @@ export async function buildTown(town, onStep = () => {}) {
     const k = classify(c.name, c.tags, c.gtypes || [], c.desc || '', c.blurb || '');
     const h = c.gHours || parseOsm(c.ohText) || parseText(c.hoursText);
     const def = DEFAULT_HOURS[k.cat[0]] || ['09:00', '18:00'];
+    if (c.ai && c.aiDur && !k.slots) k.dur = Math.max(0.5, Math.min(8, c.aiDur));
+    if (c.ai && c.aiBest && c.aiBest !== 'any' && !k.best) k.best = c.aiBest;
     const p = {
       id: `${tid}-${slug(c.name)}`, town: tid, name: c.name, cat: k.cat, dur: k.dur, best: k.best || undefined,
       lat: c.lat ?? town.lat, lng: c.lng ?? town.lng, approx: c.lat == null || undefined,
-      q: `${c.name}, ${town.name}`, tip: c.price ? `Entry: ${c.price}` : (c.fee === 'yes' ? 'Ticketed entry' : ''),
+      q: `${c.name}, ${town.name}`, tip: [c.price ? `Entry: ${c.price}` : (c.fee === 'yes' ? 'Ticketed entry' : ''), c.aiTip].filter(Boolean).join('. '),
       blurb: (c.blurb || c.desc || '').slice(0, 280), photo: c.gPhoto || c.photo || '', wiki: c.wiki || '', web: c.web || '',
       rating: c.rating || null, reviews: c.reviews || 0, gUrl: c.gUrl || '', src: [...new Set(c.src)], score: Math.round((c.s0 || scoreCand(c)) * 10) / 10
     };
@@ -245,10 +277,12 @@ export async function buildTown(town, onStep = () => {}) {
     if (!h && !k.slots) { p.open = def[0]; p.close = def[1]; p.hoursGuess = true; }
     const whys = [];
     if (c.wv) whys.push('Recommended by Wikivoyage travellers');
+    if (c.ai) whys.push(`Suggested by the AI local guide${c.approx ? '; its map spot is approximate, so check it on Google Maps' : ''}`);
     if (c.wpLength > 6000) whys.push('Well documented on Wikipedia');
     if (c.reviews) whys.push(`${c.rating} on Google from ${c.reviews.toLocaleString('en-IN')} reviews`);
     if (k.why) whys.push(k.why);
     if (p.hoursGuess) whys.push(`Opening hours are not published online: assumed ${def[0]} to ${def[1]}, check before going`);
+    else if (c.ai && c.hoursText && !c.gHours && !c.ohText) whys.push('Hours from the AI local guide: check locally');
     p.why = whys.join('. ');
     return p;
   });
@@ -271,10 +305,11 @@ export async function buildTown(town, onStep = () => {}) {
   const out = {
     town: { id: tid, name: town.name, full: town.label || town.name, lat: town.lat, lng: town.lng, region: town.region || '', q: `${town.name}, ${town.region || ''}`.replace(/, $/, ''),
       airports: hub.status === 'fulfilled' ? hub.value.airports : [], stations: hub.status === 'fulfilled' ? hub.value.stations : [] },
-    places: [...places, ...meals], wv: wvUrl, notes, built: today()
+    places: [...places, ...meals], wv: wvUrl, notes, built: today(),
+    guide: guide ? { eat: guide.eat || [], stay: guide.stay || [], tips: guide.tips || [] } : null
   };
   // A partial result is kept for a day only, so a later visit tries the missing source again.
-  if (places.length && !notes.length) cachePut(key, out, osmOk && art.status === 'fulfilled' ? TTL : 864e5);
+  if (places.length && !notes.length) cachePut(key, out, osmOk && art.status === 'fulfilled' && (!guideTried || guide) ? TTL : 864e5);
   return out;
 }
 
@@ -286,7 +321,7 @@ export async function buildDest(towns, onStep) {
   const india = first.lat > 6 && first.lat < 37.5 && first.lng > 68 && first.lng < 97.5;
   const bookings = [];
   parts.forEach(p => p.places.filter(x => x.permit).forEach(x => bookings.push({ what: `${x.name} safari or entry permits`, for: x.id, alwaysOpen: true, url: `https://www.google.com/search?q=${encodeURIComponent(x.name + ' safari booking official site')}`, rule: 'Parks sell drives through an official forest department site; book as soon as dates are fixed in peak season' })));
-  const tips = [`Sunrise is about ${sun.rise[new Date().getMonth()]} and sunset about ${sun.set[new Date().getMonth()]} this month.`];
+  const tips = [`Sunrise is about ${sun.rise[new Date().getMonth()]} and sunset about ${sun.set[new Date().getMonth()]} this month.`, ...parts.flatMap(p => (p.guide?.tips || []).map(t => `${p.town.name}: ${t}`))];
   const guessed = parts.filter(p => p.places.some(x => x.hoursGuess)).map(p => p.town.name);
   if (guessed.length) tips.push(`Some opening hours in ${guessed.join(', ')} are not published online: the Why chip says which ones were assumed.`);
   return {
@@ -294,10 +329,11 @@ export async function buildDest(towns, onStep) {
     name: parts.map(p => p.town.name).join(', '), region: first.region, center: [first.lat, first.lng],
     loop: parts.map(p => p.town.id), towns: parts.map(p => p.town), legs: [], places: parts.flatMap(p => p.places),
     sun, bookings, tips, notes: parts.flatMap(p => p.notes),
+    guide: Object.fromEntries(parts.filter(p => p.guide).map(p => [p.town.id, p.guide])),
     bands: india ? { budget: [1200, 3000], mid: [3000, 6500], upper: [6500, 13000], luxury: [13000, 35000] } : null,
     costs: india ? { cabDay: 3200, suvDay: 4400, foodDay: 1100, entriesDay: 300 } : null,
     updated: parts.map(p => p.built).sort()[0],
-    sources: ['OpenStreetMap contributors (ODbL)', 'Wikivoyage and Wikipedia (CC BY-SA)', ...(parts.some(p => p.places.some(x => x.src?.includes('Google'))) ? ['Google Places'] : [])],
+    sources: ['OpenStreetMap contributors (ODbL)', 'Wikivoyage and Wikipedia (CC BY-SA)', ...(parts.some(p => p.places.some(x => x.src?.includes('Google'))) ? ['Google Places'] : []), ...(parts.some(p => p.guide) ? ['AI local guide (Google Gemini), approximate'] : [])],
     links: parts.filter(p => p.wv).map(p => ({ label: `Wikivoyage: ${p.town.name}`, url: p.wv }))
   };
 }

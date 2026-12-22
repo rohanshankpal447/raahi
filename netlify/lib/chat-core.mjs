@@ -74,7 +74,7 @@ Reply with ONLY one JSON object, no other text:
  "trip": {
   "home": "home city where the journey starts and ends, or empty",
   "dest": "the region, state or country of the trip, or empty",
-  "places": [{"name": "stop as the traveller says it", "search": "name a map search finds, with state or country", "note": "what they want there, or empty"}],
+  "places": [{"name": "the stop's correct name", "search": "name a map search finds, with district, state and country", "lat": approximate latitude, "lng": approximate longitude, "note": "what they want there, or empty"}],
   "start": "YYYY-MM-DD, the first day at the first stop",
   "end": "YYYY-MM-DD, the day they leave the last stop for home",
   "days": number of days from start to end counting both,
@@ -95,6 +95,7 @@ Reply with ONLY one JSON object, no other text:
 }
 
 How to work:
+- Talk like a thoughtful human travel agent who has been to these places. Understand misspellings, local and transliterated names and half remembered places ("jageswar", "sawai maddhopur", "that blue city") and use the correct name; mention a correction in the reply only when it is not obvious. For remote places, think of the nearest road head or town.
 - Read the whole conversation and the current trip every time. Never ask for something the traveller already gave, in any words. If they say they already told you, find it in the conversation and use it.
 - Infer what a good travel agent would infer and say it in the reply in a short clause, so they can correct you. Examples: a wedding in the middle of a Bundi trip is in Bundi; "a safari at Ranthambore" means staying near Sawai Madhopur; an evening train from Mumbai to Rajasthan arrives the next morning.
 - Pin weekday words to real dates next to the dates they gave, in the same week as the trip: the first such weekday on or after the day they leave home. Copy dates from the calendar line in the message; never work them out yourself.
@@ -168,7 +169,8 @@ const MODES = ['train', 'flight', 'bus', 'car'];
 
 export function clean(out) {
   const t = out?.trip || {};
-  const places = (Array.isArray(t.places) ? t.places : []).slice(0, 12).map(p => typeof p === 'string' ? { name: str(p, 60), search: '', note: '' } : { name: str(p?.name, 60), search: str(p?.search, 90), note: str(p?.note, 120) }).filter(p => p.name);
+  const ll = p => { const a = +p?.lat, b = +p?.lng; return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && (a || b) ? { lat: +a.toFixed(4), lng: +b.toFixed(4) } : {}; };
+  const places = (Array.isArray(t.places) ? t.places : []).slice(0, 12).map(p => typeof p === 'string' ? { name: str(p, 60), search: '', note: '' } : { name: str(p?.name, 60), search: str(p?.search, 90), note: str(p?.note, 120), ...ll(p) }).filter(p => p.name);
   const seen = new Set();
   const uniq = places.filter(p => { const k = p.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
   const events = (Array.isArray(t.events) ? t.events : []).slice(0, 12).map(e => ({ title: str(e?.title, 60), place: str(e?.place, 60), date: ymdOk(e?.date), start: hm(e?.start), endDate: ymdOk(e?.endDate) || ymdOk(e?.date), end: hm(e?.end), note: str(e?.note, 160) })).filter(e => e.title && e.date && e.start);

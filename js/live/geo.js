@@ -104,3 +104,47 @@ export function fromParam(s) {
   const [name, lat, lng, region, type] = s.split('|');
   return isFinite(+lat) && isFinite(+lng) && name ? { name, lat: +lat, lng: +lng, region: region || '', type: type || '', label: [name, region].filter(Boolean).join(', ') } : null;
 }
+
+// Wikipedia's own search forgives spelling and knows small temples and villages: the first articles
+// with coordinates, after its "did you mean" suggestion if the words as typed find nothing.
+export async function wikiFind(text) {
+  const go = async q => {
+    const r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6&prop=coordinates|description&coprimary=all&list=search&srsearch=${encodeURIComponent(q)}&srlimit=1&srinfo=suggestion`, { signal: timeout(7000) });
+    if (!r.ok) throw new Error('wikipedia');
+    return r.json();
+  };
+  let j = await go(text);
+  const sugg = j.query?.searchinfo?.suggestion;
+  let pages = Object.values(j.query?.pages || {});
+  if (!pages.some(p => p.coordinates) && sugg) { j = await go(sugg); pages = Object.values(j.query?.pages || {}); }
+  return pages.filter(p => p.coordinates?.length).sort((a, b) => a.index - b.index).map(p => ({
+    name: p.title.replace(/\s*\(.*\)$/, ''), label: [p.title, p.description].filter(Boolean).join(', '), lat: p.coordinates[0].lat, lng: p.coordinates[0].lon,
+    region: '', country: '', type: /village|town|city|district/i.test(p.description || '') ? 'town' : 'other', via: 'Wikipedia', desc: p.description || ''
+  }));
+}
+
+// Find the place a traveller means, typos and all: map search, then Wikipedia, then the AI (which also
+// knows local spellings), whose answer is checked against the map. near: { lat, lng } to prefer close matches.
+export async function findPlace(name, { near = null, region = '', ai = null, hint = null } = {}) {
+  const close = (list, km0) => near ? list.filter(p => km(p, near) < km0).sort((a, b) => km(a, near) - km(b, near)) : list;
+  const q = region && !name.includes(',') ? `${name}, ${region}` : name;
+  const first = await searchPlaces(q, 5).catch(() => []);
+  if (first.length) { const c = close(first, 400); if (c.length || !near) return c[0] || first[0]; }
+  const plain = q !== name ? await searchPlaces(name, 5).catch(() => []) : [];
+  if (plain.length) { const c = close(plain, 400); if (c.length) return c[0]; }
+  const wp = await wikiFind(q).catch(() => []);
+  if (wp.length) { const c = close(wp, 400); if (c.length || !near) return { ...(c[0] || wp[0]), fixed: (c[0] || wp[0]).name }; }
+  // The chat AI already guessed coordinates for this stop: check them against the map once.
+  const tryAi = async p => {
+    const check = await searchPlaces(`${p.name}${p.region ? ', ' + p.region : ''}`, 5).catch(() => []);
+    const ok = check.find(x => km(x, p) < 30);
+    return ok ? { ...ok, fixed: p.name } : { name: p.name, label: [p.name, p.region].filter(Boolean).join(', '), lat: p.lat, lng: p.lng, region: p.region || '', country: '', type: p.kind || 'other', approx: true, fixed: p.name, via: 'AI' };
+  };
+  if (hint?.lat != null) return tryAi({ name: hint.name || name, region: hint.region || region, lat: hint.lat, lng: hint.lng });
+  if (ai) {
+    const r = await ai('resolve', { name, context: region }).catch(() => null);
+    const p = r?.places?.[0];
+    if (p) return tryAi(p);
+  }
+  return first[0] || plain[0] || null;
+}

@@ -993,3 +993,20 @@ button.who:hover{background:rgba(255,255,255,.2)}
 .who-av,.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold1),var(--gold2));color:#1c1405;font-weight:800;font-size:14px;flex:none}
 .who-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st .av{width:34px;height:34px}
+/* Food and stay picks under each day */
+.dpicks{margin:0 16px 14px;padding:10px 12px;border-radius:14px;background:var(--zone);display:grid;gap:6px}
+.dpicks p{margin:0}
+.dp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dp-k{display:inline-flex;align-items:center;gap:6px;font-weight:650;font-size:13.5px;margin-right:4px;color:#5a4410}
+.dp-k .ic,.dpicks .small .ic{width:16px;height:16px;margin:0}
+.pk{display:inline-flex;align-items:baseline;gap:6px;padding:5px 11px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:600;text-decoration:none}
+.pk small{font-weight:500;color:var(--mute);font-size:11.5px}
+.pk:hover{border-color:#d8c08a}
+.pk.book{background:none;border-style:dashed;color:#1b3a8f}
+/* Trip brief and transit cards */
+.brief .bf h3,.transitc h3{display:flex;align-items:center;gap:8px}
+.brief .bf h3 .ic,.transitc h3 .ic{width:20px;height:20px;margin:0;color:#8a6a1f}
+.bf.alert{border-color:#f0d9a8;background:#fffaf0}
+.chip.sm{font-size:12px;padding:3px 9px}
+.tmap{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin:6px 0 10px;background:#fff}
+.tmap img{display:block;width:100%;max-height:320px;object-fit:contain}

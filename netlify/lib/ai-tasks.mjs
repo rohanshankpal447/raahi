@@ -1,0 +1,97 @@
+// One-shot AI tasks behind /api/chat ({ task, input }), next to the trip chat.
+//   resolve: a misspelt or little-known place name to real places with coordinates
+//   places:  a local guide's list of sights, food and stays for a town the open data knows little about
+//   brief:   advice fitted to one trip: food plan, stay types and local chains, SIM, money, getting around, alerts
+// Pure functions only: prompts, input checks and answer cleaning. chat.mjs makes the calls.
+
+const str = (v, n = 120) => String(v ?? '').replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, n);
+const num = (v, lo, hi) => { const n = +v; return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+const arr = (v, n) => (Array.isArray(v) ? v : []).slice(0, n);
+const latlng = o => { const lat = num(o?.lat, -90, 90), lng = num(o?.lng, -180, 180); return lat != null && lng != null && !(lat === 0 && lng === 0) ? { lat: +lat.toFixed(5), lng: +lng.toFixed(5) } : { lat: null, lng: null }; };
+const oneOf = (v, list, d = '') => list.includes(String(v || '').toLowerCase()) ? String(v).toLowerCase() : d;
+export class BadTask extends Error {}
+const need = (v, what, n = 120) => { const s = str(v, n); if (!s) throw new BadTask(`Missing ${what}`); return s; };
+
+const RULES = `Reply with ONLY one JSON object, no other text. Plain words, no emoji, never the characters \u2013 or \u2014. If you are not sure something exists or is open, leave it out rather than guess. Coordinates are decimal degrees; give your best estimate and never 0,0.`;
+
+export const TASKS = {
+  resolve: {
+    maxTokens: 500, ground: true,
+    system: `You find real places on Earth from names that may be misspelt, partial, local or transliterated (Hindi, Marathi, regional names), like a well travelled local would. ${RULES}
+{"places":[{"name":"official name in English","also":"other common spellings","kind":"town|village|temple|park|peak|lake|fort|beach|island|region|state|country|other","region":"state or province, country","lat":0,"lng":0,"why":"why this is the one meant, under 15 words"}]}
+Give 1 to 3 places, best match first. Use the trip context to choose between places with the same name.`,
+    build(i) { return { text: `Name as typed: ${need(i.name, 'name', 90)}\nTrip context: ${str(i.context, 200) || 'none'}`, key: `${str(i.name, 90).toLowerCase()}|${str(i.context, 200).toLowerCase()}` }; },
+    clean(o) {
+      return { places: arr(o?.places, 3).map(p => ({ name: str(p?.name, 80), also: str(p?.also, 120), kind: str(p?.kind, 20), region: str(p?.region, 90), ...latlng(p), why: str(p?.why, 120) })).filter(p => p.name && p.lat != null) };
+    }
+  },
+
+  places: {
+    maxTokens: 3200, ground: true,
+    system: `You are a local guide who knows every town, village, temple and trail, including remote ones in the Himalaya, the North East, Africa or the Andes. List what a visitor should actually see, eat and stay at in and around one place. ${RULES}
+{"sights":[{"name":"","kind":"temple|fort|palace|museum|viewpoint|lake|waterfall|trek|park|wildlife|village|market|heritage|beach|cave|garden|other","lat":0,"lng":0,"km":distance from the centre,"hours":"HH:MM-HH:MM or empty","dur":hours on site,"best":"sunrise|morning|afternoon|sunset|evening|any","fee":"short, or empty","why":"why go, under 20 words","tip":"one practical tip, under 20 words"}],
+ "eat":[{"name":"","kind":"restaurant|dhaba|cafe|street food|sweet shop|bakery","veg":true or false,"price":"low|mid|high","lat":0,"lng":0,"known_for":"under 12 words"}],
+ "stay":[{"name":"","kind":"hotel|homestay|hostel|guest house|government rest house|resort|camp|dharamshala|ashram","price":"low|mid|high","per_night":"rough range in local currency","lat":0,"lng":0,"why":"under 15 words"}],
+ "tips":["up to 5 short local tips: best season, permits, network, ATMs, road conditions, dress code"]}
+Up to 14 sights within about 40 km, best first; up to 6 places to eat; up to 6 stays across budgets. Include well loved local places, not only famous ones.`,
+    build(i) {
+      const town = need(i.town, 'town', 80);
+      const have = arr(i.have, 30).map(x => str(x, 60)).filter(Boolean);
+      return { text: `Place: ${town}, ${str(i.region, 90)}\nCentre: ${num(i.lat, -90, 90) ?? '?'}, ${num(i.lng, -180, 180) ?? '?'}\nAlready found from maps (add better ones, keep the best of these): ${have.join('; ') || 'nothing'}`, key: `${town.toLowerCase()}|${(+i.lat || 0).toFixed(2)},${(+i.lng || 0).toFixed(2)}` };
+    },
+    clean(o) {
+      const KINDS = ['temple', 'fort', 'palace', 'museum', 'viewpoint', 'lake', 'waterfall', 'trek', 'park', 'wildlife', 'village', 'market', 'heritage', 'beach', 'cave', 'garden', 'other'];
+      return {
+        sights: arr(o?.sights, 14).map(p => ({ name: str(p?.name, 80), kind: oneOf(p?.kind, KINDS, 'other'), ...latlng(p), km: num(p?.km, 0, 200), hours: /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(str(p?.hours, 11)) ? str(p.hours, 11) : '', dur: num(p?.dur, 0.25, 12) || 1.5, best: oneOf(p?.best, ['sunrise', 'morning', 'afternoon', 'sunset', 'evening', 'any'], 'any'), fee: str(p?.fee, 40), why: str(p?.why, 160), tip: str(p?.tip, 160) })).filter(p => p.name),
+        eat: arr(o?.eat, 6).map(p => ({ name: str(p?.name, 70), kind: str(p?.kind, 20), veg: p?.veg === true, price: oneOf(p?.price, ['low', 'mid', 'high'], 'mid'), ...latlng(p), known_for: str(p?.known_for, 100) })).filter(p => p.name),
+        stay: arr(o?.stay, 6).map(p => ({ name: str(p?.name, 70), kind: str(p?.kind, 30), price: oneOf(p?.price, ['low', 'mid', 'high'], 'mid'), per_night: str(p?.per_night, 40), ...latlng(p), why: str(p?.why, 120) })).filter(p => p.name),
+        tips: arr(o?.tips, 5).map(x => str(x, 200)).filter(Boolean)
+      };
+    }
+  },
+
+  brief: {
+    maxTokens: 3000, ground: true,
+    system: `You are an experienced travel agent preparing a short brief for one specific traveller and trip. Fit every line to their diet, budget, group, home country and destinations: a vegetarian Indian in Thailand needs Indian or vegetarian restaurants, words to say, and ready to eat packets with quantities; a solo budget traveller in India gets Zostel or goStops style hostels, elsewhere the hostel chains of that region; a family gets family rooms; luxury gets the right hotels. Skip what does not apply. ${RULES}
+{"food":{"plan":"2 to 3 sentences","look_for":["short search words for restaurants, like Indian, pure veg, Jain, halal"],"carry":[{"item":"","qty":"for the whole trip and group","why":"under 12 words"}],"say":[{"phrase":"in the local language, Latin letters","means":""}]},
+ "stay":{"plan":"1 to 2 sentences","types":["what to search for"],"chains":[{"name":"","where":"which towns or countries","price":"per night, local currency"}],"areas":[{"town":"","area":"neighbourhood","why":"under 12 words"}]},
+ "sim":{"needed":true or false,"plan":"1 sentence","options":[{"name":"","cost":"","where":"where to buy","note":"eSIM, ID needed, coverage"}]},
+ "money":{"plan":"cash, cards, UPI, ATMs, tipping, in 1 to 2 sentences"},
+ "transit":[{"city":"","has":true or false,"system":"official name of the metro, tram or bus network, or empty","hours":"","fares":"typical fares in local currency","card":"travel card or app to buy, or empty","tips":"under 25 words"}],
+ "alerts":[{"title":"","text":"under 30 words"}]}
+transit: one entry per destination city where public transport is useful to a visitor; has false for towns where autos, cabs or walking are the way. alerts: altitude, permits (Inner Line, protected areas), closures, scams, network dead zones, festival crowds, weather risks for the dates. Up to 6 carry items, 5 chains, 5 phrases, 5 alerts.`,
+    build(i) {
+      const t = i.trip || {};
+      const dests = arr(t.dests, 8).map(d => `${str(d?.name, 60)} (${str(d?.region, 60)})`).filter(x => x.length > 4);
+      if (!dests.length) throw new BadTask('Missing destinations');
+      const line = [`Destinations in order: ${dests.join(', ')}`, `Dates: ${str(t.start, 10)} to ${str(t.end, 10)}`, `Home: ${str(t.home, 60) || 'unknown'}, ${str(t.homeCountry, 40) || 'India'}`,
+        `Travellers: ${num(t.travellers, 1, 40) || 2}${t.kids ? ' with kids' : ''}${t.solo ? ', solo' : ''}`, `Budget: ${str(t.budget, 20) || 'mid'}`, `Diet: ${str(t.diet, 30) || 'any'}${arr(t.cuisines, 6).length ? `, likes ${arr(t.cuisines, 6).map(x => str(x, 20)).join(', ')}` : ''}`,
+        `Interests: ${arr(t.interests, 8).map(x => str(x, 20)).join(', ') || 'general'}`, `Pace: ${str(t.pace, 12) || 'medium'}`].join('\n');
+      return { text: line, key: line.toLowerCase() };
+    },
+    clean(o) {
+      const f = o?.food || {}, s = o?.stay || {}, m = o?.sim || {};
+      return {
+        food: { plan: str(f.plan, 500), look_for: arr(f.look_for, 6).map(x => str(x, 30)).filter(Boolean), carry: arr(f.carry, 6).map(c => ({ item: str(c?.item, 60), qty: str(c?.qty, 60), why: str(c?.why, 100) })).filter(c => c.item), say: arr(f.say, 5).map(c => ({ phrase: str(c?.phrase, 60), means: str(c?.means, 60) })).filter(c => c.phrase) },
+        stay: { plan: str(s.plan, 400), types: arr(s.types, 5).map(x => str(x, 30)).filter(Boolean), chains: arr(s.chains, 5).map(c => ({ name: str(c?.name, 50), where: str(c?.where, 80), price: str(c?.price, 40) })).filter(c => c.name), areas: arr(s.areas, 8).map(a => ({ town: str(a?.town, 50), area: str(a?.area, 60), why: str(a?.why, 100) })).filter(a => a.area) },
+        sim: { needed: m.needed === true, plan: str(m.plan, 300), options: arr(m.options, 4).map(x => ({ name: str(x?.name, 50), cost: str(x?.cost, 50), where: str(x?.where, 80), note: str(x?.note, 100) })).filter(x => x.name) },
+        money: { plan: str(o?.money?.plan, 400) },
+        transit: arr(o?.transit, 8).map(x => ({ city: str(x?.city, 50), has: x?.has === true, system: str(x?.system, 70), hours: str(x?.hours, 50), fares: str(x?.fares, 80), card: str(x?.card, 80), tips: str(x?.tips, 200) })).filter(x => x.city),
+        alerts: arr(o?.alerts, 5).map(a => ({ title: str(a?.title, 60), text: str(a?.text, 240) })).filter(a => a.title)
+      };
+    }
+  }
+};
+
+// Provider request for a one-shot task. Grounding (Google Search) only with the owner's own Gemini key:
+// on the Netlify gateway it would be billed per request.
+export function taskRequest(p, task, text, { ground = false } = {}) {
+  const t = TASKS[task];
+  if (p.kind === 'gemini') {
+    const body = { systemInstruction: { parts: [{ text: t.system }] }, contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.3, maxOutputTokens: t.maxTokens } };
+    if (ground && t.ground) body.tools = [{ google_search: {} }];
+    else body.generationConfig.responseMimeType = 'application/json';
+    return { url: `${p.base}/v1beta/models/${encodeURIComponent(p.model)}:generateContent`, headers: { 'content-type': 'application/json', 'x-goog-api-key': p.key }, body };
+  }
+  return { url: `${p.base}/chat/completions`, headers: { 'content-type': 'application/json', authorization: `Bearer ${p.key}` }, body: { model: p.model, messages: [{ role: 'system', content: t.system }, { role: 'user', content: text }], response_format: { type: 'json_object' }, temperature: 0.3, max_tokens: t.maxTokens } };
+}

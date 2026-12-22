@@ -11,6 +11,10 @@ import { whereIs } from '../live/where.js';
 import { trainWindows } from '../links.js';
 import * as C from '../connectors.js';
 import { icon } from '../icons.js';
+import { chatWanted } from '../live/chat.js';
+import { briefCached, getBrief, briefHtml } from '../live/brief.js';
+import { fillTransit } from '../live/transit.js';
+import { travellerProfile } from './trip.js';
 
 const within = (p, ms, fb = null) => Promise.race([p.catch(() => fb), new Promise(r => setTimeout(() => r(fb), ms))]);
 
@@ -100,6 +104,14 @@ function draw(el, trip, M, towns, first, last) {
     </div>
 
     <div class="card" id="kit-where"><h3>${icon('compass')} Where you are going</h3><p class="small mute">Loading country facts and holidays.</p></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <h2>Your food, stay, SIM and money plan</h2>
+    <div id="kit-brief"><p class="small mute">${chatWanted() ? 'The AI travel agent is writing a plan for this trip.' : 'Turn on the AI in Connectors for a plan fitted to your diet, budget and group.'}</p></div>
+    <h2 style="margin-top:22px">Getting around</h2>
+    <div id="kit-transit"><p class="small mute">Public transport maps, hours and fares, for cities where it is worth using.</p></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap kit-grid">
 
     <div class="card"><h3>${icon('calendar')} What is on while you are there</h3>
       ${towns.map(t => `<p><b>${esc(t.name)}</b> ${C.list('events', 'link').map(p => `<a class="ghost sm" href="${esc(p.url({ town: t.name, country: t.country }))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(' ')}</p>`).join('') || '<p class="small mute">Add places to the trip first.</p>'}
@@ -122,6 +134,20 @@ function draw(el, trip, M, towns, first, last) {
     save(`${x.kind === 'note' ? 'Booking' : x.kind[0].toUpperCase() + x.kind.slice(1)} added${x.pnr ? `, PNR ${x.pnr}` : x.ref ? `, ref ${x.ref}` : ''}`);
   });
   where(trip, towns, countries, first, last);
+  kitBrief(el, trip, towns);
+}
+
+// The AI brief in full, and transit maps. Uses the same input as the trip page, so it is fetched once.
+async function kitBrief(el, trip, towns) {
+  const box = el.querySelector('#kit-brief'), tr = el.querySelector('#kit-transit');
+  const prof = travellerProfile(trip);
+  const pack = { towns: trip.dests?.length ? trip.dests.map(d => ({ name: d.name, region: d.region || '', lat: d.lat, lng: d.lng })) : towns.map(t => ({ name: t.name, region: [t.state, t.country].filter(Boolean).join(', '), lat: t.stop?.lat, lng: t.stop?.lng })) };
+  if (!pack.towns.length || !box) return;
+  const b = briefCached(trip, pack, prof) || await getBrief(trip, pack, prof).catch(() => null);
+  if (!box.isConnected) return;
+  if (!b) { box.innerHTML = `<p class="small mute">${chatWanted() ? 'The AI travel agent is busy right now. Open this page again in a minute.' : 'Turn on the AI in Connectors for this plan.'}</p>`; tr.innerHTML = ''; return; }
+  box.innerHTML = briefHtml(b);
+  fillTransit(tr, b, pack.towns.filter(t => t.lat != null));
 }
 
 async function where(trip, towns, countries, first, last) {

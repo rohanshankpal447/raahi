@@ -12,6 +12,10 @@ import { go } from '../app.js';
 import { applyEats, kmBetween } from '../tripgeo.js';
 import { icon } from '../icons.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
+import { chatWanted } from '../live/chat.js';
+import { mealPicks, stayPicks, stayLinks } from '../live/picks.js';
+import { briefCached, getBrief, briefHtml, briefLine, tripBudget } from '../live/brief.js';
+import { fillTransit } from '../live/transit.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
 import { currencyOf } from '../fx.js';
 
@@ -218,6 +222,7 @@ function itinerary(el, trip, pack, r) {
   <section class="band" style="padding-bottom:0"><div class="wrap folds">
     ${(() => { const b = bookCard(trip, pack, plan, alarms); return b ? `<details class="fold"><summary><b>What to book, and when</b><span class="small mute">${bookingPlan(plan, today()).ahead.length} to book ahead, trains open 60 days before</span></summary>${b}</details>` : ''; })()}
     <details class="fold"><summary><b>Weather</b><span class="small mute" id="wx-sum">For your towns and dates</span></summary><div class="card" id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></details>
+    <details class="fold" id="bf-fold"><summary><b>Food, stays and SIM for you</b><span class="small mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Connectors for a plan fitted to you'}</span></summary><div id="bf-body"><p class="small mute">Fitted to your diet, budget, group and where you are going.</p></div><h3 style="margin-top:16px">Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div><p><a class="ghost sm" href="#/kit/${esc(trip.id)}">Full trip kit</a></p></details>
     <details class="fold"><summary><b>Budget</b><span class="small mute">${(() => { const c = costLines(trip, pack, plan, prof); return c ? `About ${esc(inr(c.total))} each` : 'Estimate and currency converter'; })()}</span></summary>${costCard(trip, pack, plan, prof)}</details>
   </div></section>
 
@@ -284,6 +289,47 @@ function itinerary(el, trip, pack, r) {
   setupClaude(trip, pack, prof, plan, rerender);
   bindFx(el, () => rerender(''));
   loadWeather(trip, pack, plan);
+  fillPicks(el, trip, pack, plan, prof);
+  loadBrief(el, trip, pack, plan, prof);
+}
+
+// Food and stay picks under each day, fitted to diet, budget and the trip brief when it is ready.
+async function fillPicks(el, trip, pack, plan, prof) {
+  const b = briefCached(trip, pack, prof);
+  const diet = prof.diet || 'any', budget = tripBudget(trip, prof);
+  const lookFor = b?.food?.look_for || [], chains = b?.stay?.chains || [];
+  const chip = x => `<a class="pk" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}${x.tag ? `<small>${esc(x.tag)}</small>` : ''}</a>`;
+  for (const [i, d] of plan.days.entries()) {
+    const box = el.querySelector(`[data-dp="${i}"]`); if (!box || !box.isConnected) return;
+    const town = pack.towns.find(t => t.id === d.to); if (!town) continue;
+    const guide = pack.guide?.[town.id];
+    const before = plan.days.slice(0, i).filter(x => x.to === d.to).length;
+    const night = i < (trip.nights || []).length;
+    const [food, stays] = await Promise.all([
+      mealPicks({ town, diet, budget, lookFor, guide, skip: before * 3 }).catch(() => []),
+      night && !before ? stayPicks({ town, budget, travellers: trip.travellers || 2, kids: trip.kids, chains, guide }).catch(() => []) : Promise.resolve([])
+    ]);
+    const nightsHere = (() => { let k = i; while (k + 1 < trip.nights.length && trip.nights[k + 1] === d.to) k++; return k - i + 1; })();
+    const links = night && !before ? stayLinks({ town, inD: d.date, outD: addDays(d.date, nightsHere), travellers: trip.travellers || 2 }) : [];
+    const why = [diet !== 'any' ? `Your diet: ${diet}` : '', `Budget: ${budget}`, lookFor.length ? `Trip brief says look for ${lookFor.join(', ')}` : '', 'Names come from OpenStreetMap, Google with a key, and the AI local guide for remote places; check hours before going'].filter(Boolean);
+    box.innerHTML = `${food.length ? `<p class="dp"><span class="dp-k">${icon('food')}Eat near ${esc(town.name)}</span>${food.map(chip).join('')} ${whyChip([...why, ...food.flatMap(f => f.why.slice(0, 1).map(w => `${f.name}: ${w}`))])}</p>` : `<p class="dp small mute">${icon('food')}No restaurants on the map near ${esc(town.name)}: ask locally, or see the food plan above.</p>`}
+      ${night && !before ? `<p class="dp"><span class="dp-k">${icon('bed')}${nightsHere > 1 ? `${nightsHere} nights` : 'Tonight'} in ${esc(town.name)}</span>${stays.map(chip).join('')}${links.map(l => `<a class="pk book" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')} ${whyChip([`Fitted to a ${budget} budget for ${trip.travellers || 2}${trip.kids ? ' with kids' : ''}`, chains.length ? `Trip brief suggests ${chains.map(c => c.name).join(', ')}` : '', ...stays.flatMap(x => x.why.slice(0, 1).map(w => `${x.name}: ${w}`)), 'Booking sites open with your dates and guests filled in'].filter(Boolean))}</p>` : ''}`;
+  }
+}
+
+// The AI brief: fold summary and body, then getting around; picks re-rank once it arrives.
+async function loadBrief(el, trip, pack, plan, prof) {
+  const sum = el.querySelector('#bf-sum'), body = el.querySelector('#bf-body'), tr = el.querySelector('#transit');
+  if (!sum) return;
+  const had = briefCached(trip, pack, prof);
+  let b = had;
+  if (!b) { try { b = await getBrief(trip, pack, prof); } catch { b = null; } }
+  if (!sum.isConnected) return;
+  if (!b) { sum.textContent = chatWanted() ? 'The AI travel agent is busy: try again later' : 'Turn on the AI in Connectors for a plan fitted to you'; tr.innerHTML = ''; return; }
+  sum.textContent = briefLine(b) || 'Ready';
+  body.innerHTML = briefHtml(b, { compact: true });
+  fillTransit(tr, b, pack.towns);
+  if (!had) fillPicks(el, trip, pack, plan, prof);
 }
 
 async function loadWeather(trip, pack, plan) {
@@ -386,6 +432,7 @@ function dayCard(d, i, pack, prof, trip) {
   return `<article class="day ${d.event ? 'ev' : ''}" id="day${i}">
     <div class="dh"><h3>Day ${i + 1} · ${esc(fmtDay(d.date))}</h3><span>${esc(title)}</span><span class="sp"></span><a class="noprint" href="#/map/${esc(trip.id)}?day=${i}">Map</a> <a class="noprint" href="#/eat?trip=${esc(trip.id)}&day=${i}">Food nearby</a> ${route ? `<a href="${esc(route)}" target="_blank" rel="noopener">Day route in Maps</a>` : ''}<button class="ghost sm noprint" data-rest="${esc(d.date)}" type="button">${d.rest ? 'Plan this day again' : 'Make it a rest day'}</button></div>
     <ol class="tl">${d.items.map(it => item(it, prof, d.date)).join('')}</ol>
+    <div class="dpicks noprint" data-dp="${i}"><p class="small mute">${icon('food')}Finding places to eat${i < (trip.nights || []).length ? ' and stay' : ''} near ${esc(townName(pack, d.to))}</p></div>
     ${d.gapIdeas?.length ? `<div class="card" style="margin:0 16px 14px"><b>${d.rest && !d.event ? 'If you feel like a short outing:' : `If ${esc(d.event?.title || 'the event')} leaves a gap:`}</b> ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a> (${p.dur * 60} min)`).join(', ')} ${whyChip(['Short stops in the event town, closest to your interests, that do not need planning.'])}</div>` : ''}
   </article>`;
 }
