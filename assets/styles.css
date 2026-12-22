@@ -1010,3 +1010,15 @@ button.who:hover{background:rgba(255,255,255,.2)}
 .chip.sm{font-size:12px;padding:3px 9px}
 .tmap{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin:6px 0 10px;background:#fff}
 .tmap img{display:block;width:100%;max-height:320px;object-fit:contain}
+/* Small printed maps */
+.smap{position:relative;overflow:hidden;margin:0;border-radius:10px;border:1px solid #d9d4c7;background:#eef0f3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.smap img{position:absolute;width:256px;height:256px;max-width:none}
+.smap{max-width:100%}
+.smap svg{position:absolute}
+.smap figcaption{position:absolute;right:4px;bottom:2px;font-size:8px;color:#555;background:rgba(255,255,255,.75);padding:0 3px;border-radius:3px}
+.d-dmap{float:right;margin:0 0 8px 14px}
+.d-omap{margin:10px 0 4px}
+.d-omap .smap{width:100% !important;max-width:680px}
+.d-n{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#c79b3b;color:#1c1405;font-size:10px;margin-right:6px;vertical-align:1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media(max-width:600px){.d-dmap{float:none;margin:0 0 8px}.d-dmap .smap{width:100% !important}}
+@media print{.d-dmap{float:right}.d-day h2,.d-daymeta{max-width:calc(100% - 250px)}}

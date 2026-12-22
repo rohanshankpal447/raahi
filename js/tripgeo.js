@@ -45,6 +45,13 @@ export function dayStops(day, pack) {
       if (p) out.push(p);
       continue;
     }
+    // Fixed events (a safari, a wedding) show on the day at their town, so the map and PDF keep them.
+    if (it.kind === 'event' && it.town && !/^(Rest and get ready|Get to the start point)$/.test(it.title)) {
+      const t = town(it.town);
+      const p = pt(t, { id: `ev:${it.town}:${it.s}`, name: it.title, kind: 'event', time: it.s, end: it.e, place: { name: it.title, tip: (it.why || []).filter(w => w !== 'Fixed by you').join('. ') } });
+      if (p) out.push(p);
+      continue;
+    }
     const p = pt(it.place, { id: it.place?.id, name: it.place?.name, kind: it.kind, time: it.s, end: it.e, place: it.place, pinned: !!it.pinned, eat: !!it.place?.eat });
     if (p) out.push(p);
   }

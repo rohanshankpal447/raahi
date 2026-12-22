@@ -66,7 +66,7 @@ function planModel(trip, pack) {
     rebuild: () => planModel(trip, pack),
     town: di => pack.towns.find(t => t.id === plan.days[di].to)?.name || pack.name,
     days: plan.days.map((d, i) => { const stops = dayStops(d, pack).map(s => ({ ...s, at: s.time })); return { i, date: d.date, stops, legs: dayLegs(stops, pack, legBetween) }; }),
-    canMove: s => s.place && !s.eat && s.kind !== 'travel' && s.kind !== 'stay',
+    canMove: s => s.place && !s.eat && s.kind !== 'travel' && s.kind !== 'stay' && s.kind !== 'event',
     remove(di, s) { if (s.eat) trip.eats = (trip.eats || []).filter(x => !(x.id === s.id && x.date === plan.days[di].date)); else { trip.skip = [...new Set([...(trip.skip || []), s.id])]; if (trip.pins) delete trip.pins[s.id]; } },
     move(di, s, to) { trip.pins = { ...(trip.pins || {}), [s.id]: plan.days[to].date }; trip.skip = (trip.skip || []).filter(x => x !== s.id); },
     addEat(di, f, meal) {

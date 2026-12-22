@@ -1,6 +1,7 @@
 // The whole trip as one clean document, ready to save as a PDF. Every place, ride, booking and
 // search is a live link in the PDF. Works for trips Raahi planned and for itineraries you pasted.
 import * as S from '../store.js';
+import { staticMap } from '../staticmap.js';
 import { esc, fmtDay, fmtLong, toHM, addDays, diffDays, inr, today, enc } from '../ui.js';
 import { loadModel } from './tripmap.js';
 import { legInfo, legLinks } from '../tripgeo.js';
@@ -69,13 +70,17 @@ export async function render(el, r) {
 function homeLine(trip, M, dir) {
   const h = trip.home; if (!h?.name || h.lat == null) return '';
   const d = dir === 'out' ? M.days[0] : M.days[M.days.length - 1];
-  const p = d && (dir === 'out' ? d.stops.find(s => s.lat != null) : [...d.stops].reverse().find(s => s.lat != null));
+  // The base the traveller starts from or leaves from, not whatever stop the day ends at.
+  const base = !M.custom && M.pack ? M.pack.towns.find(t => t.id === (dir === 'out' ? trip.start?.town : trip.end?.town)) : null;
+  const p = base || (d && (dir === 'out' ? d.stops.find(s => s.lat != null) : [...d.stops].reverse().find(s => s.lat != null)));
   if (!p || kmBetween(h, p) < 15) return '';
   const road = Math.round(kmBetween(h, p) * 1.25);
-  const how = road < 250 ? 'by road' : road < 700 ? 'by train or bus' : 'by flight or overnight train';
+  const said = dir === 'out' ? trip.outMode : trip.retMode;
+  const when = dir === 'out' ? (trip.outDate ? ` Leave ${fmtDay(trip.outDate)}${trip.outTime ? ` at ${trip.outTime}` : ''}${trip.start?.time ? `, arrive by ${trip.start.time}` : ''}.` : '') : (trip.end?.date ? ` Leave ${fmtDay(trip.end.date)}${trip.end.time ? ` at ${trip.end.time}` : ''}.` : '');
+  const how = said ? `by ${{ train: 'train', flight: 'air', bus: 'bus', car: 'road' }[said] || said}, as planned` : road < 250 ? 'best by road' : road < 700 ? 'best by train or bus' : 'best by flight or overnight train';
   const [a, b] = dir === 'out' ? [h, p] : [p, h];
   const ll = x => `${(+x.lat).toFixed(5)},${(+x.lng).toFixed(5)}`;
-  return `<p class="d-home"><b>${dir === 'out' ? 'Getting there' : 'Back home'}:</b> ${esc(a.name)} to ${esc(dir === 'out' ? (M.town(0) || b.name) : b.name)}, about ${road} km, best ${how}. <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=transit&hl=en">Bus or train</a> · <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=driving&hl=en">Drive</a> · <a href="https://www.rome2rio.com/map/${encodeURIComponent(a.name)}/${encodeURIComponent(dir === 'out' ? (M.town(0) || b.name) : b.name)}">Every way there</a></p>`;
+  return `<p class="d-home"><b>${dir === 'out' ? 'Getting there' : 'Back home'}:</b> ${esc(a.name)} to ${esc(dir === 'out' ? (M.town(0) || b.name) : b.name)}, about ${road} km, ${how}.${esc(when)} <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=transit&hl=en">Bus or train</a> · <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=driving&hl=en">Drive</a> · <a href="https://www.rome2rio.com/map/${encodeURIComponent(a.name)}/${encodeURIComponent(dir === 'out' ? (M.town(0) || b.name) : b.name)}">Every way there</a></p>`;
 }
 
 const splitRegion = reg => { const p = reg.split(',').map(x => x.trim()); return { state: p.length > 1 ? p[p.length - 2] : '', country: p[p.length - 1] || '' }; };
@@ -95,7 +100,7 @@ function page(trip, M, places, r) {
   const tours = C.list('activities', 'link');
 
   const glance = days.map((d, i) => {
-    const sights = d.stops.filter(s => s.kind !== 'stay' && s.kind !== 'travel' && !s.eat).map(s => s.name);
+    const sights = d.stops.filter(s => s.kind !== 'stay' && s.kind !== 'travel' && !s.eat).map(s => s.kind === 'event' ? s.name.replace(/ begins$/, '') : s.name);
     return `<tr><td>Day ${i + 1}</td><td>${esc(d.date ? fmtDay(d.date) : '')}</td><td>${esc(M.town(i) || '')}</td><td>${esc(sights.slice(0, 4).join(', ') || 'Rest and travel')}${sights.length > 4 ? ` and ${sights.length - 4} more` : ''}</td></tr>`;
   }).join('');
 
@@ -103,6 +108,10 @@ function page(trip, M, places, r) {
     const pts = d.stops.filter(s => s.lat != null);
     const route = pts.length > 1 ? `https://www.google.com/maps/dir/?api=1&origin=${ll(pts[0])}&destination=${ll(pts[pts.length - 1])}${pts.length > 2 ? `&waypoints=${pts.slice(1, -1).slice(0, 9).map(ll).join('%7C')}` : ''}&travelmode=driving&hl=en` : '';
     const moving = d.legs.reduce((a, l) => ({ min: a.min + (+l.min || 0), cost: a.cost + (+l.cost || 0) }), { min: 0, cost: 0 });
+    // Numbers on the day map match the numbers in the list.
+    let num = 0;
+    const numOf = new Map(d.stops.map(s => [s, s.lat != null && s.kind !== 'travel' ? ++num : null]));
+    const dayMap = staticMap(d.stops.filter(s => numOf.get(s)).map(s => ({ lat: s.lat, lng: s.lng, n: numOf.get(s), home: false })), { w: 230, h: 150, title: `Day ${i + 1} map` });
     const rows = d.stops.map((s, k) => {
       const leg = d.legs[k - 1];
       const legRow = leg && d.stops[k - 1].lat != null && s.lat != null ? (() => {
@@ -124,9 +133,9 @@ function page(trip, M, places, r) {
       const sub = [p.tip, p.fee ? `Entry: ${p.fee}` : '', p.blurb && !p.tip ? p.blurb : ''].filter(Boolean).join(' ');
       const mine = notes[noteKey(s)];
       return `${legRow}<tr class="d-stop"><td class="d-t">${t != null ? esc(toHM(t)) : ''}${s.end && s.end !== t && s.end < 1440 ? `<br><span>to ${esc(toHM(s.end))}</span>` : ''}</td>
-        <td><a class="d-name" href="${esc(link)}">${esc(s.kind === 'stay' ? s.name : s.kind === 'travel' ? `Arrive in ${s.name}` : s.name)}</a>${bits ? `<div class="d-bits">${bits}</div>` : ''}${sub ? `<div class="d-sub">${esc(sub.slice(0, 240))}</div>` : ''}${mine ? `<div class="d-note">My note: ${esc(mine)}</div>` : ''}</td></tr>`;
+        <td>${numOf.get(s) ? `<b class="d-n">${numOf.get(s)}</b>` : ''}<a class="d-name" href="${esc(link)}">${esc(s.kind === 'stay' ? s.name : s.kind === 'travel' ? `Arrive in ${s.name}` : s.name)}</a>${bits ? `<div class="d-bits">${bits}</div>` : ''}${sub ? `<div class="d-sub">${esc(sub.slice(0, 240))}</div>` : ''}${mine ? `<div class="d-note">My note: ${esc(mine)}</div>` : ''}</td></tr>`;
     }).join('');
-    return `<section class="d-day" id="d${i}"><h2><span>Day ${i + 1}</span> ${esc(d.date ? fmtLong(d.date) : '')}${M.town(i) ? ` · ${esc(M.town(i))}` : ''}</h2>
+    return `<section class="d-day" id="d${i}">${dayMap ? `<div class="d-dmap">${dayMap}</div>` : ''}<h2><span>Day ${i + 1}</span> ${esc(d.date ? fmtLong(d.date) : '')}${M.town(i) ? ` · ${esc(M.town(i))}` : ''}</h2>
       <p class="d-daymeta">${d.stops.filter(s => s.kind !== 'stay').length} stops · ${Math.round(moving.min)} min moving${moving.cost ? ` · rides about ${esc(inr(moving.cost))}` : ''}${route ? ` · <a href="${esc(route)}">Day route in Google Maps</a>` : ''}</p>
       <table class="d-tl"><tbody>${rows}</tbody></table></section>`;
   }).join('');
@@ -175,10 +184,10 @@ function page(trip, M, places, r) {
       <p class="d-meta">${first ? `${esc(fmtLong(first))}${last && last !== first ? ` to ${esc(fmtLong(last))}` : ''} · ` : ''}${days.length} day${days.length > 1 ? 's' : ''} · ${n} traveller${n > 1 ? 's' : ''}${trip.pace ? ` · ${esc(trip.pace)} pace` : ''}</p>
       ${towns.length ? `<p class="d-route">${[...(trip.home?.name ? [trip.home.name] : []), ...towns, ...(trip.home?.name ? [trip.home.name] : [])].map(esc).join(' <span>›</span> ')}</p>` : ''}
       ${trip.start?.label || trip.end?.label ? `<p class="d-small">${trip.start?.label ? `Arrive: ${esc(trip.start.label)}${trip.start.time ? ` at ${esc(trip.start.time)}` : ''}. ` : ''}${trip.end?.label ? `Leave: ${esc(trip.end.label)}${trip.end.time ? ` at ${esc(trip.end.time)}` : ''}.` : ''}</p>` : ''}
-      ${(trip.events || []).length ? `<p class="d-small">${trip.events.map(e => `${esc(e.title)}: ${esc(fmtDay(e.startDate))} ${esc(e.startTime)} to ${esc(fmtDay(e.endDate))} ${esc(e.endTime)}`).join('. ')}</p>` : ''}
       <p class="d-links"><a href="${esc(share)}">Open this trip in Raahi</a></p>
     </header>
     <div class="d-nums">${[[days.length, days.length === 1 ? 'day' : 'days'], [towns.length, towns.length === 1 ? 'base' : 'bases'], [days.reduce((a, d) => a + d.stops.filter(x => x.kind !== 'stay' && x.kind !== 'travel').length, 0), 'stops'], [ahead.length, 'to book ahead'], ...(cl ? [[inr(cl.total), 'about, each']] : rides ? [[inr(rides), 'local rides']] : [])].map(([v, l]) => `<span><b>${esc(v)}</b>${esc(l)}</span>`).join('')}</div>
+    ${(() => { const bases = (M.pack?.towns || []).filter(t => t.lat != null); const pts = bases.length ? bases.map((t, k) => ({ lat: t.lat, lng: t.lng, n: k + 1 })) : days.map((d, k) => { const c = d.stops.find(x => x.lat != null); return c ? { lat: c.lat, lng: c.lng, n: k + 1 } : null; }).filter(Boolean); return pts.length ? `<div class="d-omap">${staticMap(pts, { w: 640, h: 150, maxZoom: 11, title: 'Trip overview map' })}<p class="d-small">${bases.length ? bases.map((t, k) => `${k + 1} ${esc(t.name)}`).join(' · ') : 'Numbers are days.'}${trip.home?.name ? ` · starts and ends in ${esc(trip.home.name)}` : ''}</p></div>` : ''; })()}
     ${homeLine(trip, M, 'out')}
     <section class="d-sec"><h2>Day by day</h2><table class="d-tab"><thead><tr><th>Day</th><th>Date</th><th>Base</th><th>Highlights</th></tr></thead><tbody>${glance}</tbody></table></section>
     ${homeLine(trip, M, 'back')}

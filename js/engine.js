@@ -250,7 +250,7 @@ export function buildPlan(pack, trip, prof) {
       const e = date === ev.endDate ? t(ev.endTime) : 24 * 60;
       ctx.busy.push({ s, e, id: 'event' });
       if (date === ev.startDate) ctx.items.push({ s, e: t(ev.startTime), kind: 'event', title: (ev.prepHrs ?? 2) < 1 ? 'Get to the start point' : 'Rest and get ready', why: [`${Math.round((ev.prepHrs ?? 2) * 60)} min buffer before ${ev.title}`] });
-      ctx.items.push({ s: date === ev.startDate ? t(ev.startTime) : Math.max(s, t('08:00')), e, kind: 'event', title: date === ev.startDate ? (ev.startDate === ev.endDate ? `${ev.title}, ${ev.startTime} to ${ev.endTime}` : `${ev.title} begins`) : date === ev.endDate ? `${ev.title} until ${ev.endTime}` : `${ev.title} (all day)`, why: ['Fixed by you', ev.note].filter(Boolean) });
+      ctx.items.push({ s: date === ev.startDate ? t(ev.startTime) : Math.max(s, t('08:00')), e, kind: 'event', title: date === ev.startDate ? (ev.startDate === ev.endDate ? `${ev.title}, ${ev.startTime} to ${ev.endTime}` : `${ev.title} begins`) : date === ev.endDate ? `${ev.title} until ${ev.endTime}` : `${ev.title} (all day)`, why: ['Fixed by you', ev.note].filter(Boolean), town: ev.town });
       ctx.event = ev;
     });
 
