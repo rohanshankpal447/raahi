@@ -84,6 +84,7 @@ Reply with ONLY one JSON object, no other text:
   "month": month number if only a month is known, else 0,
   "budget": "low|mid|high or empty", "amount": total budget in rupees or 0,
   "travellers": number or 0, "kids": true or false, "pace": "light|medium|intense or empty",
+  "diet": "vegetarian|vegan|jain|eggetarian|halal|nonveg or empty, only if they said so",
   "interests": ["short words"],
   "events": [{"title": "short", "place": "a stop name from places", "date": "YYYY-MM-DD", "start": "HH:MM", "endDate": "YYYY-MM-DD", "end": "HH:MM", "note": "say 'Time assumed' and why when you guessed the time"}],
   "notes": ["only wishes not already in places, events or dates; usually none"]
@@ -182,6 +183,7 @@ export function clean(out) {
     retFrom: str(t.retFrom, 60), retDate: ymdOk(t.retDate), retTime: hm(t.retTime), retMode: oneOf(t.retMode, MODES),
     month: intIn(t.month, 0, 12), budget: oneOf(t.budget, ['low', 'mid', 'high']), amount: intIn(t.amount, 0, 1e8),
     travellers: intIn(t.travellers, 0, 40), kids: t.kids === true, pace: oneOf(t.pace, ['light', 'medium', 'intense']),
+    diet: oneOf(t.diet, ['vegetarian', 'vegan', 'jain', 'eggetarian', 'halal', 'nonveg']),
     interests: (Array.isArray(t.interests) ? t.interests : []).slice(0, 8).map(x => str(x, 24)).filter(Boolean),
     events, notes: (Array.isArray(t.notes) ? t.notes : []).slice(0, 6).map(x => str(x, 140)).filter(Boolean)
   };

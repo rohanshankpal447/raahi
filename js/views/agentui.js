@@ -22,7 +22,8 @@ const EXAMPLES = [
 ];
 const WEEKEND_FROM = ['Goa', 'Rajasthan', 'Kerala', 'Himachal Pradesh', 'Japan', 'Bali'];
 const MODE = { train: 'train', flight: 'flight', bus: 'bus', car: 'road' };
-const SCALARS = ['home', 'dest', 'start', 'end', 'budget', 'pace', 'outDate', 'outTime', 'outMode', 'arriveTime', 'retFrom', 'retDate', 'retTime', 'retMode'];
+const SCALARS = ['home', 'dest', 'start', 'end', 'budget', 'pace', 'outDate', 'outTime', 'outMode', 'arriveTime', 'retFrom', 'retDate', 'retTime', 'retMode', 'diet'];
+const DIET_WORD = { vegetarian: 'Vegetarian', vegan: 'Vegan', jain: 'Jain', eggetarian: 'Veg, eggs fine', halal: 'Halal', nonveg: 'Non-veg' };
 const NUMBERS = ['days', 'month', 'amount', 'travellers'];
 
 export function agentHero(prof) {
@@ -40,7 +41,7 @@ export function agentHero(prof) {
 
 export function bindAgent(root, prof, startWith = '') {
   const chat = $('#chat', root), input = $('#ask-in', root);
-  const s = { home: '', dest: '', places: [], info: {}, days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outTime: '', outMode: '', arriveTime: '', retFrom: '', retDate: '', retTime: '', retMode: '', events: [], notes: [], assumed: {}, region: null, homeGeo: null, step: '' };
+  const s = { diet: '', home: '', dest: '', places: [], info: {}, days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outTime: '', outMode: '', arriveTime: '', retFrom: '', retDate: '', retTime: '', retMode: '', events: [], notes: [], assumed: {}, region: null, homeGeo: null, step: '' };
   const hist = [];                 // the conversation, for the chat AI
   let busy = false, aiFails = 0, toldLocal = false, lastAsk = '', lastSnap = '';
 
@@ -64,7 +65,7 @@ export function bindAgent(root, prof, startWith = '') {
     home: s.home, dest: s.dest, places: s.places.map(n => ({ name: n, search: s.info[n]?.search || '', note: s.info[n]?.note || '' })),
     start: s.start, end: s.end, days: s.days, month: s.month, outDate: s.outDate, outTime: s.outTime, outMode: s.outMode, arriveTime: s.arriveTime,
     retFrom: s.retFrom, retDate: s.retDate, retTime: s.retTime, retMode: s.retMode, budget: s.budget, amount: s.amount,
-    travellers: s.travellers, kids: s.kids, pace: s.pace, events: s.events, notes: s.notes
+    travellers: s.travellers, kids: s.kids, pace: s.pace, diet: s.diet, events: s.events, notes: s.notes
   });
 
   // Fold what was understood (from the chat AI or Raahi's reader) into the trip.
@@ -93,7 +94,8 @@ export function bindAgent(root, prof, startWith = '') {
       ['dest', icon('compass'), s.places.length ? s.places.join(', ') : s.dest],
       ['when', icon('calendar'), s.start ? `${fmtDay(s.start)} to ${fmtDay(endDay())}${s.days ? ` (${s.days} days)` : ''}` : s.days ? `${s.days} days${s.month ? ` in ${new Date(2026, s.month - 1, 1).toLocaleString('en-IN', { month: 'long' })}` : ''}` : ''],
       ['budget', '₹', s.budget ? `${BUDGET_LABEL[s.budget]}${s.assumed.budget ? ' (assumed)' : ''}` : ''],
-      ['who', icon('user'), s.travellers ? `${s.travellers === 1 ? 'Solo' : `${s.travellers} travellers`}${s.kids ? ', with kids' : ''}${s.assumed.who ? ' (assumed)' : ''}` : '']
+      ['who', icon('user'), s.travellers ? `${s.travellers === 1 ? 'Solo' : `${s.travellers} travellers`}${s.kids ? ', with kids' : ''}${s.assumed.who ? ' (assumed)' : ''}` : ''],
+      ['diet', icon('food'), DIET_WORD[s.diet] || '']
     ].filter(r => r[2]);
     return rows.length ? `<div class="understood">${rows.map(([k, ic, t]) => `<button type="button" class="u-chip" data-change="${k}" title="Change">${ic}<span>${esc(t)}</span></button>`).join('')}</div>` : '';
   };
@@ -257,7 +259,7 @@ export function bindAgent(root, prof, startWith = '') {
     const ch = e.target.closest('[data-change]');
     if (ch) {
       const k = ch.dataset.change;
-      if (k === 'when') { s.start = ''; s.end = ''; s.outDate = ''; s.retDate = ''; } else if (k === 'dest') { s.dest = ''; s.places = []; s.region = null; } else if (k === 'who') { s.travellers = 0; s.kids = false; } else if (k === 'home') { s.home = ''; s.homeGeo = null; } else if (k === 'budget') { s.budget = ''; s.amount = 0; }
+      if (k === 'when') { s.start = ''; s.end = ''; s.outDate = ''; s.retDate = ''; } else if (k === 'dest') { s.dest = ''; s.places = []; s.region = null; } else if (k === 'who') { s.travellers = 0; s.kids = false; } else if (k === 'home') { s.home = ''; s.homeGeo = null; } else if (k === 'budget') { s.budget = ''; s.amount = 0; } else if (k === 'diet') { s.diet = ''; toast('Diet removed: tell me another, like "vegetarian"'); lastAsk = ''; return ask(missing(s)[0] || 'review'); }
       lastAsk = '';
       return ask(k === 'when' ? (s.days ? 'start' : 'when') : k);
     }
@@ -362,7 +364,7 @@ export function bindAgent(root, prof, startWith = '') {
         // Far from home: arrive early after an overnight train or a morning flight; near: arrive mid-morning by road.
         start: { date: start, time: s.arriveTime || (far > 450 ? '09:00' : '11:00'), town: ids[0], label: '' },
         end: { date: end, time: s.retTime || (far > 450 ? '17:00' : '16:00'), town: ids.includes(endTown) ? endTown : ids[ids.length - 1], label: '' },
-        towns: ids, nights: [], events, nightAt, nightWhy, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid',
+        towns: ids, nights: [], events, nightAt, nightWhy, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid', diet: s.diet || '',
         profileIds: [p.id], quick: true,
         outDate: s.outDate || (far > 450 ? addDays(start, -1) : start), outTime: s.outTime, outMode: s.outMode,
         retDate: s.retDate || end, retMode: s.retMode, notes: s.notes, stopNotes

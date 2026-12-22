@@ -41,7 +41,7 @@ const NOT_PLACE = new RegExp(`^(?:${[...WDS, 'morning', 'afternoon', 'evening', 
 export function parseTripPrompt(raw, now = today()) {
   const text = ` ${String(raw || '').replace(/[\u2013\u2014]/g, '-').replace(/\.{2,}/g, '. ').replace(/\s+/g, ' ').trim()} `;
   const t = text.toLowerCase();
-  const out = { text: raw, home: '', dest: '', places: [], days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outMode: '', retDate: '', retTime: '', retMode: '', retFrom: '', events: [] };
+  const out = { text: raw, home: '', dest: '', places: [], days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outMode: '', retDate: '', retTime: '', retMode: '', retFrom: '', events: [], diet: '' };
   // Drop "want to", "planning to" and the must-see clause, so "must visit Tokyo" is not read as the destination.
   const mustRe = /\b(?:must[\s-]?(?:see|visit|do|haves?)|must include|shortlist(?:ed)?(?: places)?|want to see|wish ?list|covering|cover|including|places?:)\s*(?:are|is|:)?\s*([^.;!?]+)/i;
   const mm = text.match(mustRe);
@@ -58,7 +58,7 @@ export function parseTripPrompt(raw, now = today()) {
   // "rajasthan trip - feb 19 ... to sawai madhopur": the region leads, the "to" place is the first stop.
   const leadLow = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/i);
   let firstStop = '';
-  if (leadLow && !/^(i|we|my|our|a|the|weekend|family|solo|honeymoon|long|plan|trip|this|next|one|day|short|quick|road)$/i.test(leadLow[1].split(' ')[0])) {
+  if (leadLow && !/^(i|we|my|our|a|the|weekend|family|solo|honeymoon|long|plan|trip|this|next|one|day|short|quick|road|vegetarian|veg|vegan|jain|budget|cheap|luxury|backpacking|girls|boys|friends|office|college|work|business|anniversary|birthday)$/i.test(leadLow[1].split(' ')[0])) {
     const region = cap(leadLow[1]);
     if (out.dest && out.dest.toLowerCase() !== region.toLowerCase()) firstStop = out.dest;
     out.dest = region;
@@ -67,6 +67,22 @@ export function parseTripPrompt(raw, now = today()) {
   if (!out.dest) {
     const lead = clean.match(/^\s*([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|\d)/) || clean.match(/\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/);
     if (lead && !/^(I|We|My|Our|A|The|Weekend|Family|Solo|Honeymoon|Long|Plan|Trip)$/.test(lead[1])) out.dest = cap(lead[1]);
+  }
+  // "4 days in munnar", "a week in Ladakh".
+  if (!out.dest) {
+    const din = clean.match(new RegExp(`\\b(?:days?|nights?|week|weekend|time)\\s+in\\s+${PLACE}${STOP}`, 'i'));
+    if (din && !NOT_PLACE.test(din[1].split(' ')[0]) && !MON[din[1].toLowerCase().slice(0, 3)]) out.dest = cap(din[1]);
+  }
+  // Typed in lower case on a phone: "jageswar dham 3 days from delhi", "kasol for a week".
+  if (!out.dest) {
+    const low = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2}?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|from|with|\d)\b/i);
+    const w = low?.[1].toLowerCase().split(' ')[0];
+    if (low && !NOT_PLACE.test(w) && !/^(i|we|my|our|plan|planning|want|wanna|need|going|go|visit|weekend|family|solo|honeymoon|long|trip|this|next|one|two|three|a|an|the|me|us|budget|cheap|luxury)$/.test(w) && !MON[w.slice(0, 3)] && !/^\d/.test(w)) out.dest = cap(low[1]);
+  }
+  // "to Bangkok and Chiang Mai": both are stops.
+  if (out.dest && !out.places.length) {
+    const and = clean.match(new RegExp(`\\b(?:to|visit|visiting)\\s+${out.dest.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(?:and|&)\\s+${PLACE}${STOP}`, 'i'));
+    if (and && !NOT_PLACE.test(and[1].split(' ')[0])) out.places = [out.dest, cap(and[1])];
   }
 
   // Must-see places: "must see A, B and C", "shortlisted: A, B", "covering A and B".
@@ -190,6 +206,8 @@ export function parseTripPrompt(raw, now = today()) {
 
   if (/\b(relaxed|slow|chill|easy|laid back|leisurely|no rush)\b/.test(t)) out.pace = 'light';
   else if (/\b(packed|intense|cover a lot|maximum|as much as|fast)\b/.test(t)) out.pace = 'intense';
+  // Diet, so food picks and the trip brief fit from the first message.
+  out.diet = /\bjain\b/.test(t) ? 'jain' : /\bvegan\b/.test(t) ? 'vegan' : /\b(eggetarian|veg but eggs|eggs? (?:is|are) fine)\b/.test(t) ? 'eggetarian' : /\bhalal\b/.test(t) ? 'halal' : /\b(non[- ]?veg(?:etarian)?|meat lover|seafood)\b/.test(t) ? 'nonveg' : /\b(vegetarian|pure veg|veggie|veg)\b/.test(t) ? 'vegetarian' : '';
   out.interests = ['wildlife', 'forts', 'palaces', 'beaches', 'trek', 'hiking', 'food', 'temples', 'nightlife', 'shopping', 'museums', 'photography', 'nature', 'adventure'].filter(w => t.includes(w));
   return out;
 }
