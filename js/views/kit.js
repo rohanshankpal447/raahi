@@ -141,5 +141,5 @@ async function where(trip, towns, countries, first, last) {
       <p class="lv-links">${C.list('prep', 'link').map(p => `<a class="ghost sm" href="${esc(p.url({ country: c, from: 'inr', to: f?.currencies?.[0]?.code || 'usd' }))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join('')}</p>`;
   }));
   if (!document.getElementById('kit-where')) return;
-  box.innerHTML = `<h3>${icon('compass')} Where you are going</h3>${parts.join('')}<p class="small mute">Country facts from REST Countries, holidays abroad from Nager.Date, India's from the central government list.</p>`;
+  box.innerHTML = `<h3>${icon('compass')} Where you are going</h3>${parts.join('')}<p class="small mute">Country facts from REST Countries or Wikidata, holidays abroad from Nager.Date, India's from the central government list.</p>`;
 }
