@@ -39,7 +39,7 @@ export async function render(el, r) {
   const q = r.query, prof = S.active();
   const trip = q.trip ? S.getTrip(q.trip) : null;
   let to = fromParam(q.to) || (trip?.dests?.[0] ? { ...trip.dests[0] } : null);
-  let from = fromParam(q.from);
+  let from = fromParam(q.from) || (trip?.home?.lat != null ? { ...trip.home } : null);
   if (!from && prof.home) { try { from = prof.homeGeo?.name === prof.home ? prof.homeGeo : (await searchPlaces(prof.home, 1))[0]; if (from) { prof.homeGeo = from; S.upsertProfile(prof); } } catch {} }
   const tab = TABS.some(t => t[0] === q.tab) ? q.tab : 'flights';
   const dep = q.dep || trip?.outDate || trip?.start?.date || addDays(today(), 30);

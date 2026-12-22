@@ -526,3 +526,36 @@ test('every connector builds an https link', async () => {
   for (const list of Object.values(C.PROVIDERS)) for (const p of list) if (p.url) { assert.match(p.url(arg), /^https:\/\/[^\s]+$/, p.id); n++; }
   assert.ok(n >= 45, `${n} link connectors`);
 });
+
+test('the travel agent reads a whole trip from one sentence and asks only for what is missing', async () => {
+  const A = await import('../js/agent.js');
+  const p = A.parseTripPrompt('From Mumbai to Rajasthan for 5 days in February, mid budget, 2 of us, must see Ranthambore, Bundi and Chittorgarh', '2026-12-23');
+  assert.equal(p.home, 'Mumbai'); assert.equal(p.dest, 'Rajasthan'); assert.deepEqual(p.places, ['Ranthambore', 'Bundi', 'Chittorgarh']);
+  assert.equal(p.days, 5); assert.equal(p.month, 2); assert.equal(A.budgetBand(p), 'mid'); assert.equal(p.travellers, 2);
+  assert.deepEqual(A.missing({ ...p, budget: A.budgetBand(p) }), ['start']);
+  const g = A.parseTripPrompt('I live in Pune and want to go to Goa this weekend with friends, cheap', '2026-12-23');
+  assert.equal(g.home, 'Pune'); assert.equal(g.dest, 'Goa'); assert.equal(g.start, '2026-12-25'); assert.equal(g.end, '2026-12-26'); assert.equal(g.budget, 'low');
+  const j = A.parseTripPrompt('Japan 8 days in April, budget 2 lakh for 2, must visit Tokyo, Kyoto, Osaka', '2026-12-23');
+  assert.equal(j.dest, 'Japan'); assert.equal(j.amount, 200000); assert.equal(j.travellers, 2); assert.equal(A.budgetBand(j), 'high');
+  const u = A.parseTripPrompt('Udaipur 20 to 24 Feb, honeymoon, high budget', '2026-12-23');
+  assert.equal(u.dest, 'Udaipur'); assert.equal(u.start, '2027-02-20'); assert.equal(u.end, '2027-02-24'); assert.equal(u.days, 5);
+  const l = A.parseTripPrompt('Want to see Ladakh in June for 10 days from Chandigarh', '2026-12-23');
+  assert.deepEqual(l.places, ['Ladakh']); assert.equal(l.home, 'Chandigarh'); assert.equal(l.month, 6);
+  assert.equal(A.startInMonth(2, '2026-12-23'), '2027-02-05');
+});
+
+test('travel reels give up their links and place names', async () => {
+  const R = await import('../js/reels.js');
+  const cap = 'Sunset 📍 Sajjangarh Monsoon Palace, Udaipur\nBest cafe in Bundi!\n#udaipurdiaries #rajasthantourism #travel #reelsinstagram https://www.instagram.com/reel/C9xYz12AbcD/?igsh=abc';
+  assert.deepEqual(R.reelLinks(cap), ['https://www.instagram.com/reel/C9xYz12AbcD/']);
+  const names = R.placeCandidates(cap).map(x => x.name);
+  assert.deepEqual(names, ['Sajjangarh Monsoon Palace, Udaipur', 'Bundi', 'Udaipur', 'Rajasthan']);
+  assert.ok(R.sameName('Udaipur', 'Udaipur City')); assert.ok(!R.sameName('Travel', 'Udaipur'));
+});
+
+test('every ride gets a public transport link except a walk', async () => {
+  const G = await import('../js/tripgeo.js');
+  const a = { lat: 25.44, lng: 75.64, name: 'Fort' }, b = { lat: 25.45, lng: 75.66, name: 'Lake' };
+  assert.match(G.legLinks(a, b, { short: 'Auto' }).transit, /travelmode=transit/);
+  assert.equal(G.legLinks(a, b, { short: 'Walk' }).transit, undefined);
+});

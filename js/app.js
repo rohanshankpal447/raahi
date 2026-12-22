@@ -21,6 +21,7 @@ const routes = {
   doc: () => import('./views/doc.js'),
   kit: () => import('./views/kit.js'),
   saved: () => import('./views/saved.js'),
+  reels: () => import('./views/reels.js'),
   live: () => import('./views/live.js')
 };
 
@@ -64,6 +65,12 @@ async function render(keep = false) {
 }
 
 function init() {
+  // Shared to Raahi from another app (Android share sheet): open Reels with what was shared.
+  {
+    const q = new URLSearchParams(location.search);
+    const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n');
+    if (shared) { try { sessionStorage.setItem('raahi.share', shared); } catch { /* private mode */ } history.replaceState(null, '', location.pathname + '#/reels'); }
+  }
   S.profiles();
   setShown(S.settings().show || 'INR');
   // Rates arrived after the page was drawn: draw it again with the converted amounts, unless the traveller is typing.

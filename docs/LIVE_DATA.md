@@ -18,6 +18,8 @@ Raahi keeps no destination data in the repo. When someone searches a place, `js/
 | ExchangeRate-API open access, then Frankfurter (European Central Bank rates) | Currency rates for the second currency and the converter; cached 12 hours | None | `js/fx.js` |
 | Nominatim reverse, then BigDataCloud client lookup | State and country of a point, for phrases, money and emergency numbers in live mode and the PDF | None | `js/live/where.js` |
 | Open-Meteo current | Weather now and sunset in live travel mode | None | `js/views/live.js` |
+| Instagram link previews (`/api/reel`) | The public title and caption of a reel, when Instagram shows one to link previews; otherwise the traveller pastes the caption | None | `netlify/functions/reel.mjs`, `js/views/reels.js` |
+| Wikivoyage region pages | Towns and other destinations of a state or country, offered by the travel agent | None | `js/live/wikivoyage.js` |
 | REST Countries | Capital, currency, languages, calling code, driving side and time zones for trips abroad (Trip kit) | None | `js/live/country.js` |
 | Nager.Date | Public holidays on your dates for trips abroad (Trip kit) | None | `js/live/country.js` |
 | OSRM on OpenStreetMap (FOSSGIS server, then the OSRM demo server) | Road routes drawn on the trip map, with real road distance for ride time and fare; cached 30 days on the device; straight lines if both fail | None | `js/live/route.js` |

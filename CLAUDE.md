@@ -7,7 +7,8 @@ Owner: Rohan. Static PWA hosted on Netlify from this repo's `main` branch.
 - Never use en dashes or em dashes anywhere (code, comments, UI text, docs). Use "to", commas or colons.
 - Escape every value that comes from data or the user with `esc()` before it goes into HTML.
 - Dates are local `YYYY-MM-DD` strings; use helpers in `js/ui.js`, never `toISOString()` for dates.
-- Every planner decision must carry a reason string so the UI can show a Why chip.
+- Every planner decision must carry a reason string so the UI can show a Why chip (a small i).
+- Keep screens calm: one main action per screen, secondary actions in a More menu, low-priority detail folded or in small type.
 - Keep the app light. `SHELL` in `sw.js` holds only what the home page needs; every other file is cached the first time it is used. Bump `CACHE` on every change. Load big libraries (Leaflet, QR) through `js/lazy.js` on the pages that use them, never in `index.html`.
 
 ## Live data
@@ -18,6 +19,6 @@ Owner: Rohan. Static PWA hosted on Netlify from this repo's `main` branch.
 - Tests mock every network call: `node --test tests/engine.test.mjs tests/live.test.mjs tests/features.test.mjs`.
 
 ## Before committing
-1. `python3 -m http.server 8000` and open each route: `#/` (every search tab), a trip, `#/explore`, `#/travel`, `#/stays`, `#/settings`, `#/split`, `#/weekends`, `#/profile`, `#/about`.
+1. `python3 -m http.server 8000` and open each route: `#/` (the travel agent), `#/?tab=form` and the other search tabs, a trip, `#/kit/<id>`, `#/doc/<id>`, `#/live`, `#/reels`, `#/explore`, `#/travel`, `#/stays`, `#/settings`, `#/split`, `#/weekends`, `#/profile`, `#/about`.
 2. No console errors; no horizontal scroll at 390 px wide.
 3. Prefer committing to `dev` and opening a pull request; merge to `main` in batches (Netlify free plan counts production deploys).

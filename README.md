@@ -5,6 +5,10 @@
 A free, installable travel superapp: search any place, plan around your own style, and open flights, stays and tours on the sites you choose.
 
 - **Live, not preloaded**: type any town, city or park on earth. Places, opening hours, photos and traveller picks are fetched live from OpenStreetMap, Wikivoyage and Wikipedia, plus Google ratings and reviews when you add a key.
+- **Travel agent start**: type or say the whole trip in one sentence (home city, where to, how long, budget, who, must-see places). Raahi says what it understood, asks only for what is missing one step at a time, offers a region's towns from Wikivoyage, then builds the plan.
+- **Home and back**: the plan, map, PDF and live mode show the journey from your home to the first town and back, with trains, flights, buses and public transport links.
+- **Reels**: paste the Instagram travel reels you saved (link and caption) or share them to Raahi from your phone; Raahi finds the places, groups them by area and plans a trip around them.
+- **Voice**: a mic on the trip box and the food boxes, using the browser's own speech recognition.
 - **Planner**: one form on the Plan tab (places in order, dates and times, travellers, pace, trains, a fixed event) builds a day-by-day itinerary from that live data and your profile. Every choice has a **Why** chip that explains it.
 - **Export PDF**: the whole trip as one A4 document with live links for every place, ride, booking, stay search and phrase.
 - **Live travel mode**: a header switch that turns Raahi into an on-trip companion: next stop with directions and cab links, running late, ticking stops off, food that fits your mood near you, sights nearby, phrases in the language of each leg (tap to show in large letters), money converter, weather, sunset and emergency numbers.

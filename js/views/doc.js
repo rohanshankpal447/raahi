@@ -65,6 +65,19 @@ export async function render(el, r) {
   if (r.query.print === '1') setTimeout(() => print(), 700);
 }
 
+// One line for the journey from home to the first base, or from the last base home.
+function homeLine(trip, M, dir) {
+  const h = trip.home; if (!h?.name || h.lat == null) return '';
+  const d = dir === 'out' ? M.days[0] : M.days[M.days.length - 1];
+  const p = d && (dir === 'out' ? d.stops.find(s => s.lat != null) : [...d.stops].reverse().find(s => s.lat != null));
+  if (!p || kmBetween(h, p) < 15) return '';
+  const road = Math.round(kmBetween(h, p) * 1.25);
+  const how = road < 250 ? 'by road' : road < 700 ? 'by train or bus' : 'by flight or overnight train';
+  const [a, b] = dir === 'out' ? [h, p] : [p, h];
+  const ll = x => `${(+x.lat).toFixed(5)},${(+x.lng).toFixed(5)}`;
+  return `<p class="d-home"><b>${dir === 'out' ? 'Getting there' : 'Back home'}:</b> ${esc(a.name)} to ${esc(dir === 'out' ? (M.town(0) || b.name) : b.name)}, about ${road} km, best ${how}. <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=transit&hl=en">Bus or train</a> · <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=driving&hl=en">Drive</a> · <a href="https://www.rome2rio.com/map/${encodeURIComponent(a.name)}/${encodeURIComponent(dir === 'out' ? (M.town(0) || b.name) : b.name)}">Every way there</a></p>`;
+}
+
 const splitRegion = reg => { const p = reg.split(',').map(x => x.trim()); return { state: p.length > 1 ? p[p.length - 2] : '', country: p[p.length - 1] || '' }; };
 
 function page(trip, M, places, r) {
@@ -94,7 +107,7 @@ function page(trip, M, places, r) {
       const leg = d.legs[k - 1];
       const legRow = leg && d.stops[k - 1].lat != null && s.lat != null ? (() => {
         const L = legLinks(d.stops[k - 1], s, leg, { india: M.india });
-        return `<tr class="d-leg"><td></td><td colspan="2">${esc(leg.short)} ${esc(leg.min)} min · ${esc(leg.km)} km${leg.road ? (leg.short === 'Walk' ? ' on foot' : ' by road') : ''}${leg.cost ? ` · about ${esc(inr(leg.cost))}` : leg.cost === 0 ? ' · free' : ''} · <a href="${esc(L.directions)}">Directions</a>${L.uber ? ` · <a href="${esc(L.uber)}">Uber</a>` : ''}${L.ola ? ` · <a href="${esc(L.ola)}">Ola</a>` : ''}</td></tr>`;
+        return `<tr class="d-leg"><td></td><td colspan="2">${esc(leg.short)} ${esc(leg.min)} min · ${esc(leg.km)} km${leg.road ? (leg.short === 'Walk' ? ' on foot' : ' by road') : ''}${leg.cost ? ` · about ${esc(inr(leg.cost))}` : leg.cost === 0 ? ' · free' : ''} · <a href="${esc(L.directions)}">Directions</a>${L.transit ? ` · <a href="${esc(L.transit)}">Bus or metro</a>` : ''}${L.uber ? ` · <a href="${esc(L.uber)}">Uber</a>` : ''}${L.ola ? ` · <a href="${esc(L.ola)}">Ola</a>` : ''}</td></tr>`;
       })() : '';
       const p = s.place || {};
       const t = s.at ?? s.time;
@@ -135,7 +148,7 @@ function page(trip, M, places, r) {
 
   // Book ahead.
   const ahead = bp.ahead;
-  const bookHtml = ahead.length ? `<section class="d-sec"><h2>Book these ahead</h2><table class="d-tab"><thead><tr><th>What</th><th>When you go</th><th>Book by</th><th>Where</th></tr></thead><tbody>${ahead.map(x => `<tr><td>${esc(x.place.name)}</td><td>${esc(x.dates.map(fmtDay).join(', '))}</td><td>${x.by ? esc(fmtDay(x.by)) : ''}${x.opensLater ? ' (sales open)' : ''}</td><td>${x.url ? `<a href="${esc(x.url)}">${esc(x.site || 'Official site')}</a>` : tours[0] ? `<a href="${esc(tours[0].url({ query: x.place.name }))}">${esc(tours[0].name)}</a>` : ''}</td></tr>`).join('')}</tbody></table>
+  const bookHtml = ahead.length ? `<section class="d-sec"><h2>What to book, and where</h2><table class="d-tab"><thead><tr><th>What</th><th>When you go</th><th>Book by</th><th>Where</th></tr></thead><tbody>${ahead.map(x => `<tr><td>${esc(x.place.name)}</td><td>${esc(x.dates.map(fmtDay).join(', '))}</td><td>${x.by ? esc(fmtDay(x.by)) : ''}${x.opensLater ? ' (sales open)' : ''}</td><td>${x.url ? `<a href="${esc(x.url)}">${esc(x.site || 'Official site')}</a>` : tours[0] ? `<a href="${esc(tours[0].url({ query: x.place.name }))}">${esc(tours[0].name)}</a>` : ''}</td></tr>`).join('')}</tbody></table>
       <p class="d-small">Everything else on the plan is bought at the gate or needs no ticket.</p></section>` : '';
 
   // Phrases for each language the trip passes through.
@@ -160,12 +173,18 @@ function page(trip, M, places, r) {
       <p class="d-brand">Raahi · Trip plan</p>
       <h1>${esc(trip.title)}</h1>
       <p class="d-meta">${first ? `${esc(fmtLong(first))}${last && last !== first ? ` to ${esc(fmtLong(last))}` : ''} · ` : ''}${days.length} day${days.length > 1 ? 's' : ''} · ${n} traveller${n > 1 ? 's' : ''}${trip.pace ? ` · ${esc(trip.pace)} pace` : ''}</p>
-      ${towns.length ? `<p class="d-route">${towns.map(esc).join(' <span>›</span> ')}</p>` : ''}
+      ${towns.length ? `<p class="d-route">${[...(trip.home?.name ? [trip.home.name] : []), ...towns, ...(trip.home?.name ? [trip.home.name] : [])].map(esc).join(' <span>›</span> ')}</p>` : ''}
       ${trip.start?.label || trip.end?.label ? `<p class="d-small">${trip.start?.label ? `Arrive: ${esc(trip.start.label)}${trip.start.time ? ` at ${esc(trip.start.time)}` : ''}. ` : ''}${trip.end?.label ? `Leave: ${esc(trip.end.label)}${trip.end.time ? ` at ${esc(trip.end.time)}` : ''}.` : ''}</p>` : ''}
       ${(trip.events || []).length ? `<p class="d-small">${trip.events.map(e => `${esc(e.title)}: ${esc(fmtDay(e.startDate))} ${esc(e.startTime)} to ${esc(fmtDay(e.endDate))} ${esc(e.endTime)}`).join('. ')}</p>` : ''}
       <p class="d-links"><a href="${esc(share)}">Open this trip in Raahi</a></p>
     </header>
-    <section class="d-sec"><h2>At a glance</h2><table class="d-tab"><thead><tr><th>Day</th><th>Date</th><th>Base</th><th>Highlights</th></tr></thead><tbody>${glance}</tbody></table></section>
+    <div class="d-nums">${[[days.length, days.length === 1 ? 'day' : 'days'], [towns.length, towns.length === 1 ? 'base' : 'bases'], [days.reduce((a, d) => a + d.stops.filter(x => x.kind !== 'stay' && x.kind !== 'travel').length, 0), 'stops'], [ahead.length, 'to book ahead'], ...(cl ? [[inr(cl.total), 'about, each']] : rides ? [[inr(rides), 'local rides']] : [])].map(([v, l]) => `<span><b>${esc(v)}</b>${esc(l)}</span>`).join('')}</div>
+    ${homeLine(trip, M, 'out')}
+    <section class="d-sec"><h2>Day by day</h2><table class="d-tab"><thead><tr><th>Day</th><th>Date</th><th>Base</th><th>Highlights</th></tr></thead><tbody>${glance}</tbody></table></section>
+    ${homeLine(trip, M, 'back')}
+    ${ahead.length ? `<section class="d-sec"><h2>Book these ahead</h2><p>${ahead.slice(0, 6).map(x => `<b>${esc(x.place.name)}</b>${x.by ? ` by ${esc(fmtDay(x.by))}` : ''}${x.url ? ` (<a href="${esc(x.url)}">${esc(x.site || 'official site')}</a>)` : ''}`).join(' · ')}${ahead.length > 6 ? ` and ${ahead.length - 6} more` : ''}</p></section>` : ''}
+    <p class="d-small d-next">The detailed plan starts on the next page: every stop with times, rides and links.</p>
+    <h2 class="d-detail">Detailed itinerary</h2>
     ${bookHtml}
     ${dayHtml}
     ${staysHtml}

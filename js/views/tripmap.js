@@ -352,10 +352,24 @@ const noteKey = s => String(s.name || '').trim().toLowerCase().slice(0, 80);
 const myNote = (trip, s) => (trip.mynotes && trip.mynotes[noteKey(s)]) || '';
 const withNotes = (trip, days) => days.map(d => ({ ...d, stops: d.stops.map(s => ({ ...s, mine: myNote(trip, s) })) }));
 
+// Where the journey starts and ends: the traveller's home, on the first and last day.
+function homeRow(trip, M, cur, dir) {
+  const h = trip.home; if (!h?.name || h.lat == null) return '';
+  const last = M.days[M.days.length - 1];
+  if ((dir === 'out' && cur.i !== 0) || (dir === 'back' && cur !== last)) return '';
+  const end = dir === 'out' ? cur.stops.find(s => s.lat != null) : [...cur.stops].reverse().find(s => s.lat != null);
+  if (!end || kmBetween(h, end) < 15) return '';
+  const [a, b] = dir === 'out' ? [h, end] : [end, h];
+  const ll = p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}`;
+  const road = Math.round(kmBetween(h, end) * 1.25);
+  return `<div class="tmhome ${dir}">${icon('home')}<span><b>${dir === 'out' ? `From home: ${esc(h.name)}` : `Back home to ${esc(h.name)}`}</b><span class="small mute">About ${road} km by road · <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=transit&hl=en" target="_blank" rel="noopener">Bus or train</a> · <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=driving&hl=en" target="_blank" rel="noopener">Drive</a>${trip.custom ? '' : ` · <a href="#/travel?trip=${esc(trip.id)}">Trains and flights</a>`}</span></span></div>`;
+}
+
 function sideList(cur, M, trip) {
   const days = M.days;
   return `<h3>Day ${cur.i + 1}${cur.date ? ` · ${esc(fmtDay(cur.date))}` : ''}${cur.title ? ` · ${esc(cur.title)}` : ''}</h3>
   ${cur.missing ? `<p class="small" style="color:var(--bad)">${cur.missing} place${cur.missing > 1 ? 's' : ''} could not be found and ${cur.missing > 1 ? 'are' : 'is'} not on the map.</p>` : ''}
+  ${homeRow(trip, M, cur, 'out')}
   <ol class="tmlist${M.canShift ? ' can-drag' : ''}">${cur.stops.map((s, k) => {
     const leg = cur.legs[k - 1];
     const id = esc(String(s.id));
@@ -363,7 +377,7 @@ function sideList(cur, M, trip) {
     const t = s.at ?? s.time;
     const L2 = leg ? legLinks(cur.stops[k - 1], s, leg, { india: M.india }) : null;
     const modeIc = leg ? legIcon(leg) : '';
-    const legRow = leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lgic">${icon(modeIc)}</span><span class="lgtxt">${legText(leg)}</span> ${whyChip(leg.why)}<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${L2.ola ? ` <a href="${esc(L2.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}</span></li>` : '';
+    const legRow = leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lgic">${icon(modeIc)}</span><span class="lgtxt">${legText(leg)}</span> ${whyChip(leg.why)}<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.transit ? ` <a href="${esc(L2.transit)}" target="_blank" rel="noopener">Bus or metro</a>` : ''}${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${L2.ola ? ` <a href="${esc(L2.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}</span></li>` : '';
     const timeUi = M.setTime
       ? `<span class="tchip" role="group" aria-label="Time for ${esc(s.name)}"><button type="button" class="tstep" data-tstep="-15" data-id="${id}" aria-label="15 minutes earlier">${icon('minus')}</button><b>${t != null ? esc(toHM(t)) : 'Any time'}</b><button type="button" class="tstep" data-tstep="15" data-id="${id}" aria-label="15 minutes later">${icon('plus')}</button></span>${s.est ? '<span class="small mute">estimated</span>' : ''}`
       : t != null ? `<span class="tchip ro"><b>${esc(toHM(t))}</b>${s.end && s.end !== s.time ? `<span class="small mute">to ${esc(toHM(s.end))}</span>` : ''}</span>` : '';
@@ -386,6 +400,7 @@ function sideList(cur, M, trip) {
       </div>
     </li>`;
   }).join('')}</ol>
+  ${homeRow(trip, M, cur, 'back')}
   ${M.add ? `<form class="addstop" onsubmit="return false"><span class="addic">${icon('plus')}</span><label class="sr" for="find-name">Add a place to this day</label><input id="find-name" placeholder="Add a place, for example Sajjangarh" autocomplete="off"><button class="btn sm" id="find-add" type="button">Add</button></form>` : ''}
   ${M.custom ? '' : `<p class="small mute">Changes rebuild the day around what you keep. <a href="${esc(M.back)}">Back to the full plan</a></p>`}`;
 }

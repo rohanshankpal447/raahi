@@ -44,7 +44,8 @@ export function toast(msg, action = null) {
 export function whyChip(reasons, label = 'Why') {
   const list = (Array.isArray(reasons) ? reasons : [reasons]).filter(Boolean);
   if (!list.length) return '';
-  return `<button class="why" type="button" data-why="${esc(JSON.stringify(list))}">${esc(label)}</button>`;
+  // A small "i": tap or hover for the reasons. The label is for screen readers.
+  return `<button class="why" type="button" data-why="${esc(JSON.stringify(list))}" aria-label="${esc(label)}" title="${esc(label)}"><span aria-hidden="true">i</span></button>`;
 }
 
 let popFor = null, shownAt = 0, shownY = 0;

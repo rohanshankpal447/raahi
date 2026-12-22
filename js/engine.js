@@ -268,7 +268,7 @@ export function buildPlan(pack, trip, prof) {
       let cur = dep;
       const legWhy = [arrWhy, lastEnd ? `Leave after the morning plans in ${nameOf(pack, from)}` : `Early start to make the most of ${nameOf(pack, to)}`];
       if (leg.estimated) legWhy.push('Drive time estimated from distance; check Google Maps');
-      ctx.items.push({ s: cur, e: cur + leg.hrs * 60 + stopMins, kind: 'travel', title: `Drive ${nameOf(pack, from)} to ${nameOf(pack, to)} (${leg.km} km, about ${leg.hrs} h${stops.length ? ' plus stops' : ''})`, why: legWhy, from, to });
+      ctx.items.push({ s: cur, e: cur + leg.hrs * 60 + stopMins, kind: 'travel', fromName: nameOf(pack, from), toName: nameOf(pack, to), title: `Drive ${nameOf(pack, from)} to ${nameOf(pack, to)} (${leg.km} km, about ${leg.hrs} h${stops.length ? ' plus stops' : ''})`, why: legWhy, from, to });
       const drive = leg.hrs * 60 / (stops.length + 1);
       stops.forEach(p => {
         cur += drive;

@@ -14,6 +14,7 @@ import { findFood, filterFood } from '../live/food.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
 import { mapsSearch, googleKey, list as clist } from '../connectors.js';
 import { THEMES, parseCrave, craveQuery } from '../crave.js';
+import { micButton, bindMics } from '../voice.js';
 
 const PRICE = ['', '₹', '₹₹', '₹₹₹', '₹₹₹₹'];
 export const DIETS = [['any', 'Anything'], ['nonveg', 'Non-veg first'], ['halal', 'Halal'], ['vegetarian', 'Vegetarian'], ['eggetarian', 'Veg, eggs fine'], ['jain', 'Jain'], ['vegan', 'Vegan']];
@@ -65,7 +66,7 @@ export async function render(el, r) {
     <p class="mute">Restaurants, cafes and street food near where you will be each day, from live map data${googleKey() ? ' and Google ratings' : ''}. Pick one and it becomes that day's lunch or dinner.</p>
     <div class="card grid" style="margin-top:12px">
       <label class="f craving">What are you in the mood for? ${whyChip(['Type it the way you would say it: "spicy laal maas with a lake view", "cheap rooftop beer and momos", "quiet cafe with good coffee to work".', 'Raahi reads the diet, dishes, cuisine, kind of place and mood from it, ranks the live list by fit, and builds the live searches from it.', 'Saved to your travel style; live travel mode uses it too.'])}
-        <input id="crave" maxlength="160" placeholder="Spicy laal maas with a lake view" value="${esc(prof.crave || '')}" autocomplete="off"></label>
+        <span class="withmic"><input id="crave" maxlength="160" placeholder="Spicy laal maas with a lake view" value="${esc(prof.crave || '')}" autocomplete="off">${micButton('crave', 'Say what you feel like eating')}</span></label>
       <div class="readas small" id="readas" aria-live="polite"></div>
       <div class="row" style="align-items:flex-end">
         <label class="f">Your diet<select id="diet">${DIETS.map(([v, l]) => `<option value="${v}" ${v === (prof.diet || 'any') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
@@ -93,6 +94,7 @@ export async function render(el, r) {
     if (current) { current.f.want = w; if (w.diet && w.diet !== current.f.diet) { current.f.diet = w.diet; current.f.veg = vegFor(w.diet); } current.paint(); }
   };
   readAs();
+  bindMics(el);
   $('#diet', el).addEventListener('change', () => { saveDiet(); if (ctx) results($('#eat-body', el), ctx, S.active(), q); readAs(); toast('Diet saved to your travel style'); });
   $('#avoid', el).addEventListener('change', saveDiet);
   let ct = 0;
