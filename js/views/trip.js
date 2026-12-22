@@ -24,7 +24,7 @@ const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
 export const travellerProfile = trip => {
   const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
   const base = S.blend(list.length ? list : [S.active()]);
-  return Object.assign({}, base, { pace: trip.pace || base.pace }, trip.budget ? { budget: { low: 'budget', mid: 'mid', high: 'premium' }[trip.budget] || base.budget } : {}, trip.diet ? { diet: trip.diet } : {});
+  return Object.assign({}, base, { pace: trip.pace || base.pace }, trip.budget ? { budget: { low: 'budget', mid: 'mid', high: 'premium' }[trip.budget] || base.budget } : {}, trip.diet ? { diet: trip.diet } : {}, trip.gems ? { gems: true } : {});
 };
 
 export async function render(el, r) {

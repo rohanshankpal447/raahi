@@ -139,7 +139,8 @@ export function bindAgent(root, prof, startWith = '') {
     else if (step === 'review') {
       bubble(`Here is your trip. Tap anything to change it, or just tell me.${summary()}${details()}
         <p class="small mute">${s.home ? `It starts and ends in ${esc(s.home)}. ` : ''}${s.places.length > 1 ? `${s.places.length} places in this order; I will split the nights between them.` : ''}</p>
-        <div class="quick"><button type="button" class="btn build" data-q="__build">${icon('route')}Build my plan</button></div>`);
+        <div class="quick"><button type="button" class="btn build" data-q="__build">${icon('route')}Build my plan</button></div>
+        <div class="quick tweaks"><span class="small mute">Or tweak:</span>${sayChips(['Relaxed pace', 'Packed days', 'Add a day', s.diet ? '' : 'I am vegetarian', s.kids ? '' : 'With kids', 'Hidden gems please'].filter(Boolean))}</div>`);
     }
     input.placeholder = { dest: 'Type a place, or tap one', picks: 'Or type the places, separated by commas', home: 'Type your city', when: 'Or type: 4 days, or 20 to 24 Feb', start: 'Or type a date: 14 Feb', budget: 'Or type: under 40k', who: 'Or type: 3 of us', clarify: 'Type your answer', review: 'Anything to change? Like: make it 6 days' }[step] || input.placeholder;
   };
@@ -180,6 +181,11 @@ export function bindAgent(root, prof, startWith = '') {
     for (const k of NUMBERS) if (!s[k] && all[k]) s[k] = all[k];
     if (!s.places.length && all.places.length) s.places = all.places;
     if (!s.events.length && all.events.length) s.events = all.events;
+    // Tweaks: one day more or less, hidden gems.
+    const tl = text.toLowerCase();
+    if (/\b(add|one more|extra|another) (a )?day\b/.test(tl) && s.start) { s.end = addDays(endDay(), 1); s.days = 0; if (s.retDate) s.retDate = s.end; }
+    else if (/\b(one|a) day (less|fewer|shorter)\b|\bremove a day\b/.test(tl) && s.start && (s.days || 2) > 1) { s.end = addDays(endDay(), -1); s.days = 0; if (s.retDate) s.retDate = s.end; }
+    if (/hidden gems?/.test(tl)) s.gems = true;
     // Short answers to the question on screen: "Pune", "4", "luxury".
     if (snap() === before || fromChip) {
       // A first message of just a place ("kerala", "Spiti valley"): that is where they want to go.
@@ -365,7 +371,7 @@ export function bindAgent(root, prof, startWith = '') {
         // Far from home: arrive early after an overnight train or a morning flight; near: arrive mid-morning by road.
         start: { date: start, time: s.arriveTime || (far > 450 ? '09:00' : '11:00'), town: ids[0], label: '' },
         end: { date: end, time: s.retTime || (far > 450 ? '17:00' : '16:00'), town: ids.includes(endTown) ? endTown : ids[ids.length - 1], label: '' },
-        towns: ids, nights: [], events, nightAt, nightWhy, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid', diet: s.diet || '',
+        towns: ids, nights: [], events, nightAt, nightWhy, gems: !!s.gems, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid', diet: s.diet || '',
         profileIds: [p.id], quick: true,
         outDate: s.outDate || (far > 450 ? addDays(start, -1) : start), outTime: s.outTime, outMode: s.outMode,
         retDate: s.retDate || end, retMode: s.retMode, notes: s.notes, stopNotes

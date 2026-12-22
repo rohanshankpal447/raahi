@@ -1033,3 +1033,5 @@ button.who:hover{background:rgba(255,255,255,.2)}
 .fbi p{margin:4px 0}
 .mealpicks{margin-top:6px}
 .mealpicks .dp-k{font-size:12.5px;color:var(--mute)}
+.tweaks{margin-top:8px;align-items:center}
+.tweaks .quick{display:contents}
