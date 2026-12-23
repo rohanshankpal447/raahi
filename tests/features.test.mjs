@@ -733,3 +733,19 @@ test('a transit network far from its town is dropped (an AI gave Bundi the Delhi
   assert.ok(!box.innerHTML.includes('Delhi Metro'), 'Delhi Metro dropped for Bundi');
   assert.ok(box.innerHTML.includes('Jaipur Metro'), 'Jaipur Metro kept');
 });
+
+test('a leading list of places is several stops, typed any way', async () => {
+  const A = await import('../js/agent.js');
+  const cases = [
+    ['Bundi and Chittorgarh from Mumbai, 20 to 24 Feb, 2 people', ['Bundi', 'Chittorgarh'], 'Mumbai'],
+    ['bundi, chittorgarh and udaipur for 6 days', ['Bundi', 'Chittorgarh', 'Udaipur'], ''],
+    ['mount abu and kumbhalgarh 3 days', ['Mount Abu', 'Kumbhalgarh'], ''],
+  ];
+  for (const [q, places, home] of cases) {
+    const r = A.parseTripPrompt(q, '2026-12-23');
+    assert.deepEqual(r.places, places, q);
+    assert.equal(r.home, home, q);
+  }
+  assert.deepEqual(A.parseTripPrompt('me and my wife to Goa for 4 days', '2026-12-23').places, []);
+  assert.equal(A.parseTripPrompt('family and friends trip to Coorg', '2026-12-23').dest, 'Coorg');
+});

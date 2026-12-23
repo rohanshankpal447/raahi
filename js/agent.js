@@ -73,6 +73,13 @@ export function parseTripPrompt(raw, now = today()) {
     const din = clean.match(new RegExp(`\\b(?:days?|nights?|week|weekend|time)\\s+in\\s+${PLACE}${STOP}`, 'i'));
     if (din && !NOT_PLACE.test(din[1].split(' ')[0]) && !MON[din[1].toLowerCase().slice(0, 3)]) out.dest = cap(din[1]);
   }
+  // A list leads the sentence: "bundi, chittorgarh and udaipur for 6 days".
+  if (!out.dest) {
+    const W = "(?!(?:and|for|in|on|from|with|this|next|trip|to|by|over|during)\\b)[a-z][a-z.'-]+", X = `${W}(?: ${W}){0,2}`;
+    const list = clean.match(new RegExp(`^\\s*(${X}(?:\\s*,\\s*${X})*\\s*(?:,\\s*)?(?:,|\\band\\b|&)\\s*${X})\\s+(?:trip|getaway|holiday|tour|for|in|on|this|next|from|with|\\d)\\b`, 'i'));
+    const parts = list ? list[1].split(/\s*(?:,|\band\b|&)\s*/i).map(x => x.trim()).filter(Boolean) : [];
+    if (parts.length > 1 && parts.every(x => !NOT_PLACE.test(x.split(' ')[0]) && !/^(i|we|my|our|me|us|you|plan|planning|trip|days?|weekend|family|friends|kids|parents)$/i.test(x.split(' ')[0]))) { out.places = parts.map(cap); out.dest = out.places[0]; }
+  }
   // Typed in lower case on a phone: "jageswar dham 3 days from delhi", "kasol for a week".
   if (!out.dest) {
     const low = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2}?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|from|with|\d)\b/i);
@@ -83,6 +90,11 @@ export function parseTripPrompt(raw, now = today()) {
   if (out.dest && !out.places.length) {
     const and = clean.match(new RegExp(`\\b(?:to|visit|visiting)\\s+${out.dest.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(?:and|&)\\s+${PLACE}${STOP}`, 'i'));
     if (and && !NOT_PLACE.test(and[1].split(' ')[0])) out.places = [out.dest, cap(and[1])];
+  }
+  // "Bundi and Chittorgarh from Mumbai": a leading list is several stops, not one place called "Bundi And Chittorgarh".
+  if (out.dest && !out.places.length && /\s(?:and|&)\s|,/i.test(out.dest)) {
+    const parts = out.dest.split(/\s*(?:,|\band\b|&)\s*/i).map(x => x.trim()).filter(x => x.length > 1 && !NOT_PLACE.test(x.split(' ')[0])).map(cap);
+    if (parts.length > 1) { out.places = parts; out.dest = parts[0]; }
   }
 
   // Must-see places: "must see A, B and C", "shortlisted: A, B", "covering A and B".
