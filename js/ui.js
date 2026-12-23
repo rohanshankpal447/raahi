@@ -153,15 +153,18 @@ export function chipify(root = document) {
 
 // A sheet of big tappable tiles that rises from the bottom, used instead of dropdown menus.
 // items: [{ value, label, sub, icon (html), href, danger, on }]. Resolves with the chosen value, or null.
-export function sheet({ title = '', items = [], note = '', cols = 0 } = {}) {
+// A bottom sheet (Apple's sheet, the Vaul drawer on the web): a choice list, or rich content via html.
+// Drag the handle or the top of the sheet down to close it; Escape and the backdrop close it too.
+export function sheet({ title = '', items = [], note = '', cols = 0, html = '', sub = '', onOpen = null } = {}) {
   document.querySelector('.sheet-bg')?.remove();
   return new Promise(resolve => {
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
-    bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title || 'Choose')}">
+    bg.innerHTML = `<div class="sheet${html ? ' rich' : ''}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(title || 'Choose')}">
       <div class="sheet-grab" aria-hidden="true"></div>
-      ${title ? `<p class="sheet-t">${esc(title)}</p>` : ''}
-      <div class="sheet-grid${cols ? ` c${cols}` : ''}">${items.map((it, i) => {
+      ${title ? `<p class="sheet-t">${esc(title)}</p>` : ''}${sub ? `<p class="sheet-sub">${esc(sub)}</p>` : ''}
+      ${html ? `<div class="sheet-body">${html}</div>` : ''}
+      ${items.length ? `<div class="sheet-grid${cols ? ` c${cols}` : ''}">` : '<div hidden>'}${items.map((it, i) => {
         const inner = `${it.icon ? `<span class="st-ic">${it.icon}</span>` : ''}<span class="st-l">${esc(it.label)}</span>${it.sub ? `<span class="st-s">${esc(it.sub)}</span>` : ''}`;
         const cls = `st${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}`;
         return it.href ? `<a class="${cls}" href="${esc(it.href)}" data-i="${i}"${/^https?:/.test(it.href) ? ' target="_blank" rel="noopener"' : ''}>${inner}</a>` : `<button type="button" class="${cls}" data-i="${i}">${inner}</button>`;
@@ -169,7 +172,8 @@ export function sheet({ title = '', items = [], note = '', cols = 0 } = {}) {
       ${note ? `<p class="sheet-n">${esc(note)}</p>` : ''}
       <button type="button" class="sheet-x" data-close>Close</button>
     </div>`;
-    const done = v => { document.removeEventListener('keydown', key); bg.classList.add('out'); setTimeout(() => bg.remove(), 160); resolve(v); };
+    let mv = null, end = null;
+    const done = v => { document.removeEventListener('keydown', key); if (mv) { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); } bg.classList.add('out'); setTimeout(() => bg.remove(), 160); resolve(v); };
     const key = e => { if (e.key === 'Escape') done(null); };
     bg.addEventListener('click', e => {
       if (e.target === bg || e.target.closest('[data-close]')) return done(null);
@@ -180,6 +184,19 @@ export function sheet({ title = '', items = [], note = '', cols = 0 } = {}) {
     });
     document.addEventListener('keydown', key);
     document.body.append(bg);
-    requestAnimationFrame(() => bg.querySelector('[data-i]')?.focus({ preventScroll: true }));
+    // Drag down to dismiss, from the handle or anywhere while the sheet is scrolled to the top.
+    const sh = bg.querySelector('.sheet');
+    let y0 = null, dy = 0, t0 = 0;
+    sh.addEventListener('pointerdown', e => {
+      if (e.button || (sh.scrollTop > 0 && !e.target.closest('.sheet-grab')) || e.target.closest('a,button,input,textarea,select,[data-no-drag]')) return;
+      y0 = e.clientY; dy = 0; t0 = Date.now(); sh.style.transition = 'none';
+    });
+    mv = e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; };
+    window.addEventListener('pointermove', mv, { passive: true });
+    end = () => { if (y0 == null) return; y0 = null; sh.style.transition = ''; const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+      if (dy > 110 || (fast && dy > 30)) { sh.style.transform = 'translateY(100%)'; done(null); } else sh.style.transform = ''; };
+    window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    if (onOpen) onOpen(sh, done);
+    requestAnimationFrame(() => (bg.querySelector('[data-i]') || sh).focus?.({ preventScroll: true }));
   });
 }

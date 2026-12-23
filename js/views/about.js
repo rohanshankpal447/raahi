@@ -42,7 +42,7 @@ export async function render(el) {
       </ul>
       <h2>Limits worth knowing</h2>
       <ul>
-        <li>Opening hours are often missing for smaller places. When Raahi assumes hours, the Why chip says so.</li>
+        <li>Opening hours are often missing for smaller places. When Raahi assumes hours, the stop says so when you tap it.</li>
         <li>Fare and cost comparisons without keys are rough estimates from distance.</li>
         <li>UPI buttons open your UPI app on a phone; some apps restrict person-to-person payments started from a link, so a QR code is shown too.</li>
       </ul>

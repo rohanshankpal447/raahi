@@ -10,7 +10,7 @@ import { suggestRoute, buildPlan, legBetween, PACES } from '../engine.js';
 import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
 import { go } from '../app.js';
 import { applyEats, kmBetween } from '../tripgeo.js';
-import { icon } from '../icons.js';
+import { icon, catIcon } from '../icons.js';
 import { aiOn, claude, profileFor, aiLabel, aiKind, freeIsFree } from '../live/ai.js';
 import { chatWanted } from '../live/chat.js';
 import { mealPicks, stayPicks, stayLinks } from '../live/picks.js';
@@ -20,6 +20,8 @@ import { aiTask, aiCached, aiReady, aiWhyNot } from '../live/aitask.js';
 import { hilly } from '../live/geo.js';
 import { micButton, bindMics } from '../voice.js';
 import { wearAdvice } from '../wear.js';
+import { needLeaflet } from '../lazy.js';
+import { addBase } from '../mapbase.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
 import { currencyOf } from '../fx.js';
 
@@ -206,56 +208,97 @@ function itinerary(el, trip, pack, r) {
   const alarms = bookingAlarms(trip, pack, plan);
   // One list of what to book, so the step, the fold and the card always show the same number.
   const bk = bookCard(trip, pack, plan, alarms);
-  const dayLinks = plan.days.map((d, i) => `<button type="button" data-day="${i}"><b>Day ${i + 1}</b><span class="small mute">${esc(fmtDay(d.date))} · ${esc(townName(pack, d.to))}</span></button>`).join('');
+  const left = Math.max(0, bk.n - (bk.done || 0));
+  const dayLinks = plan.days.map((d, i) => `<button type="button" data-day="${i}"><b>${i + 1}</b><span>${esc(fmtDay(d.date).split(' ')[0])}</span></button>`).join('');
+  const range = (() => { const a = fmtDay(trip.start.date), b = fmtDay(trip.end.date); const [, d1, m1] = a.split(' '), [, d2, m2] = b.split(' '); return m1 === m2 ? `${a.split(' ')[0]} ${d1} to ${b.split(' ')[0]} ${d2} ${m2}` : `${a} to ${b}`; })();
+  const tab = ['plan', 'book', 'more'].includes(r.query?.tab) ? r.query.tab : 'plan';
+  const sel = t => (t === tab ? ' aria-selected="true"' : ' aria-selected="false"');
 
   el.innerHTML = `
-  <section class="band zone"><div class="wrap">
-    <p class="small mute"><a href="#/">Plan</a> / ${esc(pack.name)}</p>
+  <section class="trip-hero"><div class="wrap">
     <h1>${esc(trip.title)}</h1>
-    <p>${esc(fmtLong(trip.start.date))} to ${esc(fmtLong(trip.end.date))} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''} · ${esc(prof.pace)} pace${prof.name && !/^(me|you|guest)$/i.test(prof.name) ? ` · ${esc(prof.name)}'s style` : ''} ${whyChip(trip.routeNotes || ['Nights were set by hand.'], 'Why these nights')}</p>
+    <p class="th-meta">${esc(range)} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''}</p>
     <div class="nightbar">${nightsBar}</div>
-    <ol class="steps noprint" aria-label="Your trip in four steps">
-      <li class="on"><a href="#/trip/${esc(trip.id)}" data-scroll="day0"><b>1 Check the plan</b><span>Day by day, below</span></a></li>
-      <li><a href="#/kit/${esc(trip.id)}"><b>2 Book</b><span id="bk-step">${bkLine(bk)}</span></a></li>
-      <li><a href="#/pack/${esc(trip.id)}"><b>3 Pack</b><span>From the weather and places</span></a></li>
-      <li><a href="#/live?trip=${esc(trip.id)}"><b>4 Go</b><span>Live mode on the day</span></a></li>
-    </ol>
-    <div class="row noprint actrow">
-      <div class="vseg" role="tablist" aria-label="View"><a class="on" role="tab" aria-selected="true" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a role="tab" aria-selected="false" href="#/map/${esc(trip.id)}?day=0">${icon('route')}Map</a></div>
-      <a class="ghost sm" href="#/trip/${esc(trip.id)}/setup">Edit</a>
-      <a class="ghost sm" href="#/doc/${esc(trip.id)}?print=1">PDF</a>
-      <span id="ai-slot"></span>
-      <button class="ghost sm" id="tools" type="button">${icon('spark')}More tools</button>
+  </div></section>
+  <nav class="tabbar noprint" aria-label="Trip"><div class="wrap">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="plan"${sel('plan')}>Plan</button>
+      <button type="button" role="tab" data-tab="book"${sel('book')}>Book${left ? ` <span class="tb-n" id="bk-step">${left}</span>` : '<span id="bk-step" hidden></span>'}</button>
+      <button type="button" role="tab" data-tab="more"${sel('more')}>Essentials</button>
     </div>
-  </div></section>
+    <a class="icbtn" href="#/map/${esc(trip.id)}?day=0" aria-label="Map">${icon('map')}</a>
+    <button class="icbtn" id="tools" type="button" aria-label="More">${icon('more')}</button>
+  </div></nav>
 
-  <section class="band" style="padding-bottom:0"><div class="wrap folds">
-    ${bk.html ? `<details class="fold"><summary><b>What to book, and when</b><span class="small mute" id="bk-sum">${bk.n ? `${bkLine(bk)}${bk.trains && bk.done < bk.n ? ', trains open 60 days before' : ''}` : 'Nothing needs booking ahead'}</span></summary>${bk.html}</details>` : ''}
-    <details class="fold"><summary><b>Weather, packing and what to wear</b><span class="small mute" id="wx-sum">For your towns and dates</span></summary><div class="card" id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></details>
-    <details class="fold" id="bf-fold"><summary><b>Food, stays and SIM for you</b><span class="small mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Connectors for a plan fitted to you'}</span></summary><div id="bf-body"><p class="small mute">Fitted to your diet, budget, group and where you are going.</p></div><h3 style="margin-top:16px">Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div><p><a class="ghost sm" href="#/kit/${esc(trip.id)}">Full trip kit</a></p></details>
-    <details class="fold"><summary><b>Budget</b><span class="small mute">${(() => { const c = costLines(trip, pack, plan, prof); return c ? `About ${esc(inr(c.total))} each` : 'Estimate and currency converter'; })()}</span></summary>${costCard(trip, pack, plan, prof)}</details>
-  </div></section>
-
-  <section class="band"><div class="wrap">
+  <section class="band pane" data-pane="plan"${tab === 'plan' ? '' : ' hidden'}><div class="wrap split"><div class="plancol">
     <div class="daytabs noprint">${dayLinks}</div>
     ${homeLeg(trip, pack, 'out')}
     ${plan.days.map((d, i) => dayCard(d, i, pack, prof, trip)).join('')}
     ${homeLeg(trip, pack, 'back')}
-    ${plan.leftovers.length ? `<details class="left"><summary><b>${plan.leftovers.length} more place${plan.leftovers.length > 1 ? 's' : ''} did not fit</b> <span class="small mute">Tap to see them and add any to a day</span></summary><ul class="clean">${plan.leftovers.map(l => `<li><a href="${esc(maps(l.place.q || l.place.name))}" target="_blank" rel="noopener">${esc(l.place.name)}</a> <span class="small mute">(${esc(townName(pack, l.place.town))})</span> ${whyChip([l.why, l.place.tip])}
-      <button class="ghost sm noprint" type="button" data-addday="${esc(l.place.id)}" data-name="${esc(l.place.name)}">${icon('plus')}Add to a day</button></li>`).join('')}</ul>
-    <p class="small mute">Add a stop to a day and Raahi rebuilds that day around it, or change pace and towns in setup.</p></details>` : ''}
-    ${plan.removed?.length ? `<p class="small mute noprint" style="margin-top:12px">Removed from this trip: ${plan.removed.map(p => `${esc(p.name)} <button class="ghost sm" data-restore="${esc(p.id)}" type="button">Restore</button>`).join(' ')}</p>` : ''}
-    <div class="card noprint" id="ask" hidden style="margin-top:18px"><h3>Ask about this trip ${whyChip(['The AI reads this plan, your travel style and the places not yet in it, then answers and suggests changes.', 'Nothing changes until you press Apply.'])}</h3>
-      <div class="row" style="align-items:flex-end"><div class="withmic" style="flex:1 1 280px"><label class="sr" for="ask-q">Your question</label><textarea id="ask-q" rows="2" maxlength="600" placeholder="My parents can't climb much, adjust Day 2. Or: add more food experiences. Or: is Day 3 too packed?"></textarea>${micButton('ask-q', 'Ask by voice')}</div><button class="ghost" id="ask-go" type="button">Ask</button></div>
-      <div id="ask-out"></div></div>
-    <div class="card" style="margin-top:18px"><h3>Good to know</h3><ul class="clean">${[...(pack.tips || []), ...(pack.notes || [])].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <p class="small mute">Live data fetched ${esc(pack.updated || '')}. Sources: ${esc((pack.sources || []).join('; '))}. ${(pack.links || []).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</p></div>
-  </div></section>`;
+    ${plan.leftovers.length ? `<button type="button" class="quiet-row noprint" id="leftovers">${plan.leftovers.length} more place${plan.leftovers.length > 1 ? 's' : ''} did not fit${icon('chev')}</button>` : ''}
+    ${plan.removed?.length ? `<p class="small mute noprint" style="margin-top:12px">Removed: ${plan.removed.map(p => `${esc(p.name)} <button class="linkish" data-restore="${esc(p.id)}" type="button">Restore</button>`).join(', ')}</p>` : ''}
+  </div><div id="sidemap" class="noprint" aria-label="Map of the day in view"></div></div></section>
 
+  <section class="band pane" data-pane="book"${tab === 'book' ? '' : ' hidden'}><div class="wrap narrow">
+    <h2>What to book</h2>
+    <p class="mute" id="bk-sum">${bk.n ? `${bkLine(bk)}${bk.trains && bk.done < bk.n ? '. Trains open 60 days before' : ''}` : 'Nothing needs booking ahead'}</p>
+    ${bk.html || ''}
+  </div></section>
+
+  <section class="band pane" data-pane="more"${tab === 'more' ? '' : ' hidden'}><div class="wrap narrow">
+    <div class="ess"><h2>Weather and what to pack</h2><p class="mute" id="wx-sum">For your towns and dates</p><div id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></div>
+    <div class="ess" id="bf-fold"><h2>Food, stays and SIM</h2><p class="mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Connectors for a plan fitted to you'}</p><div id="bf-body"></div><h3>Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div></div>
+    <div class="ess"><h2>Budget</h2><p class="mute">${(() => { const c = costLines(trip, pack, plan, prof); return c ? `About ${esc(inr(c.total))} each` : 'Estimate and currency converter'; })()}</p>${costCard(trip, pack, plan, prof)}</div>
+    <div class="ess"><h2>Good to know</h2><ul class="clean">${[...(pack.tips || []), ...(pack.notes || [])].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="small mute">Live data fetched ${esc(pack.updated || '')}. Sources: ${esc((pack.sources || []).join('; '))}. ${(pack.links || []).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</p></div>
+  </div></section>
+  <div id="ai-slot" class="noprint"></div>`;
+
+  // Tabs: Plan, Book, Essentials. The address keeps the tab, so back and reload land in the same place.
+  const show = t => {
+    $$('[data-tab]', el).forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+    $$('[data-pane]', el).forEach(p => { p.hidden = p.dataset.pane !== t; });
+    history.replaceState(null, '', `#/trip/${trip.id}${t === 'plan' ? '' : `?tab=${t}`}`);
+  };
+  $$('[data-tab]', el).forEach(b => b.addEventListener('click', () => { show(b.dataset.tab); el.querySelector('.tabbar')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }));
   $$('.daytabs button', el).forEach(b => b.addEventListener('click', () => document.getElementById('day' + b.dataset.day)?.scrollIntoView({ behavior: 'smooth' })));
+  $('#leftovers', el)?.addEventListener('click', async () => {
+    const v = await sheet({ title: `${plan.leftovers.length} more places`, sub: 'They did not fit the days. Tap one to add it to a day.', cols: 1, items: plan.leftovers.map(l => ({ value: l.place.id, label: l.place.name, sub: `${townName(pack, l.place.town)}${l.why ? `. ${l.why}` : ''}`, icon: icon(catIcon(l.place.cat?.[0])) })) });
+    if (!v) return;
+    const place = pack.places.find(p => p.id === v);
+    const d = await sheet({ title: `Add ${place?.name || 'it'} to`, cols: 2, items: plan.days.map((x, i) => ({ value: x.date, label: `Day ${i + 1}, ${fmtDay(x.date)}`, sub: townName(pack, x.to), icon: icon('calendar') })) });
+    if (d) { trip.pins = { ...(trip.pins || {}), [v]: d }; rerender(`Added to ${fmtDay(d)}`); }
+  });
   $$('[data-scroll]', el).forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById(a.dataset.scroll)?.scrollIntoView({ behavior: 'smooth' }); }));
   const rerender = msg => { S.saveTrip(trip); if (msg) toast(msg); render(el, { ...r, query: { keepScroll: 1 } }); };
   el.addEventListener('click', async e => {
+    // A stop: its sheet. A day's three dots: that day's options. The food and stay line: the picks.
+    const st = e.target.closest('[data-it]');
+    if (st) {
+      const [di, k] = st.dataset.it.split(':').map(Number), d = plan.days[di], it = d?.items[k]; if (!it) return;
+      const v = await sheet(itemSheet(it, d.date, trip, pack));
+      const p = it.place;
+      if (v === 'skip' && p) { trip.skip = [...new Set([...(trip.skip || []), p.id])]; if (trip.pins) delete trip.pins[p.id]; try { S.learn(S.active(), p, 'skip'); } catch { /* profile store busy */ } rerender('Removed from this trip'); }
+      else if (v === 'unpin' && p) { delete trip.pins[p.id]; rerender('Back to the automatic plan'); }
+      else if (v === 'uneat' && p) { trip.eats = (trip.eats || []).filter(x => !(x.id === p.id && x.date === d.date)); rerender('Restaurant removed from the day'); }
+      return;
+    }
+    const dm = e.target.closest('[data-daymenu]');
+    if (dm) {
+      const i = +dm.dataset.daymenu, d = plan.days[i];
+      const v = await sheet({ title: `Day ${i + 1}, ${fmtDay(d.date)}`, cols: 2, items: [
+        { href: `#/map/${trip.id}?day=${i}`, label: 'Map of the day', icon: icon('map') },
+        ...(dm.dataset.route ? [{ href: dm.dataset.route, label: 'Route in Google Maps', icon: icon('route') }] : []),
+        { href: `#/eat?trip=${trip.id}&day=${i}`, label: 'Food nearby', icon: icon('food') },
+        { value: 'rest', label: dm.dataset.restOn ? 'Plan this day again' : 'Make it a rest day', sub: dm.dataset.restOn ? '' : 'Only fixed things stay', icon: icon('bed') }
+      ] });
+      if (v === 'rest') { const set = new Set(trip.rest || []); set.has(d.date) ? set.delete(d.date) : set.add(d.date); trip.rest = [...set]; rerender(set.has(d.date) ? 'Rest day: the plan moved around it' : 'Day planned again'); }
+      return;
+    }
+    const lg = e.target.closest('[data-leg]');
+    if (lg) { const tpl = el.querySelector(`template[data-legsheet="${lg.dataset.leg}"]`); sheet({ title: lg.querySelector('b')?.textContent || '', html: tpl?.innerHTML || '' }); return; }
+    const pk = e.target.closest('[data-dpick]');
+    if (pk) { const x = el._picks?.[pk.dataset.dpick]; if (x) sheet({ title: x.title, sub: x.sub, html: x.html }); return; }
     const ad = e.target.closest('[data-addday]');
     if (ad) {
       const v = await sheet({ title: `Add ${ad.dataset.name} to`, cols: 2, items: plan.days.map((d, i) => ({ value: d.date, label: `Day ${i + 1}, ${fmtDay(d.date)}`, sub: townName(pack, d.to), icon: icon('calendar') })) });
@@ -286,17 +329,15 @@ function itinerary(el, trip, pack, r) {
   });
   $('#tools').addEventListener('click', async () => {
     const id = esc(trip.id);
-    const v = await sheet({ title: 'Trip tools', items: [
-      { href: `#/eat?trip=${id}&day=0`, label: 'Food near each day', sub: 'Restaurants by your diet and budget', icon: icon('food') },
-      { href: `#/stays?trip=${id}`, label: 'Stays', sub: 'Where to sleep each night', icon: icon('bed') },
-      { href: `#/travel?trip=${id}`, label: 'Flights, trains, buses', sub: 'Getting there and back', icon: icon('train') },
+    const v = await sheet({ title: trip.title, cols: 2, items: [
+      { href: `#/trip/${id}/setup`, label: 'Edit trip', sub: 'Places, dates, pace', icon: icon('calendar') },
+      { href: `#/doc/${id}?print=1`, label: 'PDF', sub: 'One page summary, then days', icon: icon('ticket') },
+      { value: 'share', label: 'Share', sub: 'Copy a link to this plan', icon: icon('share') },
+      { href: `#/live?trip=${id}`, label: 'Live mode', sub: 'Your companion on the day', icon: icon('clock') },
       { value: 'changed', label: 'Plans changed?', sub: 'Late arrival, rest day, slower pace', icon: icon('spark') },
       ...(document.getElementById('ai') ? [{ value: 'refine', label: trip.ai ? 'Refine again with AI' : 'Refine with AI', sub: 'Better durations, best times and tips', icon: icon('spark') }] : []),
       { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Bookings, SIM, money, checklist', icon: icon('ticket') },
-      { href: `#/explore?trip=${id}`, label: 'Explore the area', sub: 'Tours and things to do', icon: icon('compass') },
       { href: `#/split?trip=${id}`, label: 'Split costs', sub: 'Who paid what, settle by UPI', icon: icon('wallet') },
-      { value: 'csv', label: 'Google My Maps file', sub: 'All stops as a CSV', icon: icon('pin') },
-      { value: 'share', label: 'Copy share link', sub: 'Anyone with it sees this plan', icon: icon('send') },
       { value: 'del', label: 'Delete trip', danger: true, icon: icon('close') }
     ] });
     if (v === 'refine') { toast('The AI is reviewing durations, best times and tips'); document.getElementById('ai')?.click(); return; }
@@ -321,9 +362,18 @@ function itinerary(el, trip, pack, r) {
       } else if (c === 'slower' || c === 'faster') {
         trip.pace = (c === 'slower' ? PACE_PREV : PACE_NEXT)[trip.pace || prof.pace || 'medium']; rerender(`Pace is now ${trip.pace}: every day was planned again`);
       } else if (c === 'ask') {
-        const box = document.getElementById('ask');
-        if (box && !box.hidden) { box.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); } else toast('Turn on the AI in Connectors to ask in your own words');
+        const fab = document.getElementById('ask-jump');
+        if (fab) setTimeout(() => fab.click(), 200); else toast('Turn on the AI in Connectors to ask in your own words');
       }
+      return;
+    }
+    if (v === 'share') {
+      const how = await sheet({ title: 'Share this trip', cols: 1, items: [
+        { value: 'link', label: 'Copy a link', sub: 'Anyone with it sees this plan', icon: icon('share') },
+        { value: 'csv', label: 'Google My Maps file', sub: 'All stops as a CSV to import', icon: icon('pin') }
+      ] });
+      if (how === 'link') { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); }
+      else if (how === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
       return;
     }
     if (v === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
@@ -333,6 +383,7 @@ function itinerary(el, trip, pack, r) {
   setupClaude(trip, pack, prof, plan, rerender);
   bindFx(el, () => rerender(''));
   loadWeather(trip, pack, plan);
+  sideMap(el, plan).catch(() => {});
   fillPicks(el, trip, pack, plan, prof);
   fillLegs(el, trip, pack, rerender);
   loadBrief(el, trip, pack, plan, prof);
@@ -346,9 +397,39 @@ function itinerary(el, trip, pack, r) {
     b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Booked' : 'Mark booked';
     b.closest('.bkrow')?.classList.toggle('is-booked', on);
     const now = { ...bk, done: Object.keys(trip.booked).filter(k => bk.keys.includes(k)).length };
-    if ($('#bk-step')) $('#bk-step').textContent = bkLine(now);
+    const st = $('#bk-step'); if (st) { const n = Math.max(0, bk.n - now.done); st.textContent = String(n); st.hidden = !n; st.className = n ? 'tb-n' : ''; }
     if ($('#bk-sum')) $('#bk-sum').textContent = bkLine(now);
   });
+}
+
+// On a wide screen the map sits beside the days (as on Mindtrip and Wanderlog): it shows the day
+// in view, numbered in visiting order, and a tap on a pin opens that stop.
+async function sideMap(el, plan) {
+  const box = el.querySelector('#sidemap');
+  if (!box || !window.matchMedia?.('(min-width: 1100px)').matches) return;
+  await needLeaflet(); if (!box.isConnected) return;
+  const map = L.map(box, { zoomControl: false, scrollWheelZoom: false });
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  addBase(map);
+  const days = plan.days.map((d, i) => d.items.map((x, k) => ({ x, i, k })).filter(({ x }) => x.place?.lat != null && !x.place.approx && !x.place.eat));
+  const groups = days.map(pts => {
+    const g = L.featureGroup();
+    pts.forEach(({ x, i, k }, n) => L.marker([x.place.lat, x.place.lng], { title: x.place.name, icon: L.divIcon({ className: 'smk', html: `<span>${n + 1}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }) })
+      .on('click', () => el.querySelector(`[data-it="${i}:${k}"]`)?.click()).addTo(g));
+    if (pts.length > 1) L.polyline(pts.map(({ x }) => [x.place.lat, x.place.lng]), { color: '#3355ff', weight: 3, opacity: .6, dashArray: '2 8', lineCap: 'round' }).addTo(g);
+    return g;
+  });
+  let cur = -1;
+  const focus = i => {
+    if (i === cur || !groups[i]) return; cur = i;
+    groups.forEach((g, k) => (k === i ? g.addTo(map) : map.removeLayer(g)));
+    const b = groups[i].getBounds();
+    if (b.isValid()) map.flyToBounds(b, { padding: [48, 48], maxZoom: 14, duration: .6 });
+  };
+  const first = days.findIndex(x => x.length); focus(first < 0 ? 0 : first);
+  if (first < 0) { const all = plan.days.flatMap(d => d.items).find(x => x.place?.lat != null); if (all) map.setView([all.place.lat, all.place.lng], 11); }
+  const io = new IntersectionObserver(es => { const v = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) focus(+v.target.id.slice(3)); }, { rootMargin: '-35% 0px -55% 0px' });
+  el.querySelectorAll('.day').forEach(d => io.observe(d));
 }
 
 // Food and stay picks under each day, fitted to diet, budget and the trip brief when it is ready.
@@ -357,7 +438,6 @@ async function fillPicks(el, trip, pack, plan, prof) {
   const diet = prof.diet || 'any', budget = tripBudget(trip, prof);
   const lookFor = (b?.food?.look_for || []).map(x => String(x).replace(/vegeterian/gi, 'vegetarian')), chains = b?.stay?.chains || [];
   const lookWords = lookFor.join(' ').toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2 && !/^(restaurants?|food|places?|and|the|for|eatery|eateries|pure|style)$/.test(w)).map(w => w.replace(/etarian$/, ''));
-  const chip = x => `<a class="pk" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}${x.tag ? `<small>${esc(x.tag)}</small>` : ''}</a>`;
   for (const [i, d] of plan.days.entries()) {
     const box = el.querySelector(`[data-dp="${i}"]`); if (!box || !box.isConnected) return;
     const town = pack.towns.find(t => t.id === d.to); if (!town) continue;
@@ -373,16 +453,28 @@ async function fillPicks(el, trip, pack, plan, prof) {
     const why = [diet !== 'any' ? `Your diet: ${diet}` : '', `Budget: ${budget}`, lookFor.length ? `Trip brief says look for ${lookFor.join(', ')}` : '', 'Names come from OpenStreetMap, Google with a key, and the AI local guide for remote places; check hours before going'].filter(Boolean);
     // Lunch ideas sit under the lunch slot; dinner ideas and tonight's stay close the day.
     const lunchBox = box.closest('.day')?.querySelector('[data-meal]');
-    const whyFood = list => whyChip([...why, ...list.flatMap(f => f.why.slice(0, 1).map(w => `${f.name}: ${w}`))]);
     // The last day ends at departure: no dinner ideas when you leave before dinner time.
     const leaves = i === plan.days.length - 1 && trip.end?.time && toMin(trip.end.time) < 19 * 60;
     const lunch = lunchBox ? food.slice(0, 3) : [], dinner = leaves ? [] : lunchBox ? food.slice(3, 6) : food.slice(0, 3);
-    if (lunchBox && lunch.length) lunchBox.innerHTML = `<p class="dp"><span class="dp-k">Try</span>${lunch.map(chip).join('')} ${whyFood(lunch)}</p>`;
-    // The brief asked for something (Indian, pure veg) that the map does not show here: say so, kindly.
+    const link = x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`;
+    if (lunchBox && lunch.length) lunchBox.innerHTML = `<p class="dp">Try ${lunch.slice(0, 2).map(link).join(' or ')}</p>`;
+    // Dinner and tonight's bed: one quiet line; the full lists open in a sheet.
     const fits = f => f.matched || lookWords.some(w => `${f.name} ${f.tag || ''}`.toLowerCase().includes(w));
-    const miss = lookFor.length && food.length && !food.some(fits) && !before ? `<p class="dp small mute">${icon('info')}No ${esc(lookFor.slice(0, 2).join(' or '))} places on the map near ${esc(town.name)}: ask locally, and keep the food you carry from home handy.</p>` : '';
-    box.innerHTML = `${miss}${dinner.length ? `<p class="dp"><span class="dp-k">${icon('food')}${lunchBox ? 'Dinner' : 'Eat'} near ${esc(town.name)}</span>${dinner.map(chip).join('')} ${whyFood(dinner)}</p>` : food.length ? '' : `<p class="dp small mute">${icon('food')}No restaurants on the map near ${esc(town.name)}: ask locally, or see the food plan above.</p>`}
-      ${night && !before ? `<p class="dp"><span class="dp-k">${icon('bed')}${nightsHere > 1 ? `${nightsHere} nights` : 'Tonight'} in ${esc(town.name)}</span>${stays.map(chip).join('')}${links.map(l => `<a class="pk book" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')} ${whyChip([`Fitted to a ${budget} budget for ${trip.travellers || 2}${trip.kids ? ' with kids' : ''}`, chains.length ? `Trip brief suggests ${chains.map(c => c.name).join(', ')}` : '', ...stays.flatMap(x => x.why.slice(0, 1).map(w => `${x.name}: ${w}`)), 'Booking sites open with your dates and guests filled in'].filter(Boolean))}</p>` : ''}`;
+    const miss = lookFor.length && food.length && !food.some(fits) && !before;
+    const stayHere = night && !before;
+    if (!dinner.length && !stayHere) { box.innerHTML = ''; continue; }
+    const row = (list, k) => `<li><a href="${esc(list.url)}" target="_blank" rel="noopener"><b>${esc(list.name)}</b>${list.tag ? `<span>${esc(list.tag)}</span>` : ''}</a></li>`;
+    el._picks = el._picks || {};
+    el._picks[i] = {
+      title: `${stayHere ? (nightsHere > 1 ? `${nightsHere} nights` : 'Tonight') : 'Dinner'} in ${town.name}`,
+      sub: [diet !== 'any' ? diet : '', `${budget} budget`, trip.kids ? 'with kids' : ''].filter(Boolean).join(', '),
+      html: `${dinner.length ? `<p class="ps-h">Dinner</p><ul class="ps-list">${dinner.map(row).join('')}</ul>` : ''}
+        ${miss ? `<p class="small mute">No ${esc(lookFor.slice(0, 2).join(' or '))} places on the map here: ask locally, and keep the food you carry handy.</p>` : ''}
+        ${stayHere ? `<p class="ps-h">Where to stay</p>${stays.length ? `<ul class="ps-list">${stays.map(row).join('')}</ul>` : ''}<div class="ps-links">${links.map(l => `<a class="pill" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')}</div>` : ''}
+        <p class="small mute">${esc(why.join('. '))}.</p>`
+    };
+    const parts = [dinner.length ? `${icon('food')}<span>${esc(dinner.slice(0, 2).map(x => x.name).join(', '))}</span>` : '', stayHere ? `${icon('bed')}<span>${stays.length ? esc(stays[0].name) : `Stays in ${esc(town.name)}`}</span>` : ''].filter(Boolean);
+    box.innerHTML = `<button type="button" class="dline" data-dpick="${i}">${parts.join('')}${icon('chev')}</button>`;
   }
 }
 
@@ -407,8 +499,7 @@ async function loadWeather(trip, pack, plan) {
   try {
     const w = await tripWeather(points);
     if (!$('#wx')) return;
-    box.innerHTML = `<h3>Weather ${whyChip([w.mode === 'forecast' ? 'Open-Meteo forecast for each night\'s town.' : 'Your dates are more than 16 days away, so this shows the same dates last year from the Open-Meteo archive. It is history, not a forecast.'])}</h3>
-      <p class="small mute">${w.mode === 'forecast' ? 'Forecast' : 'Same dates last year, for a feel of the season'}</p>
+    box.innerHTML = `<p class="small mute">${w.mode === 'forecast' ? 'Open-Meteo forecast for each night\'s town.' : 'Your dates are more than 16 days away, so this is the same dates last year (Open-Meteo archive): history, not a forecast.'}</p>
       <div class="scroll"><table><thead><tr><th>Day</th><th>Town</th><th class="num">Low</th><th class="num">High</th><th class="num">${w.mode === 'forecast' ? 'Rain' : 'Rain mm'}</th></tr></thead><tbody>
       ${w.rows.map(x => `<tr><td class="nw">${esc(fmtDay(x.date).replace(/\s+[A-Z][a-z]{2}$/, ''))}</td><td>${esc(x.town)}</td><td class="num">${Math.round(x.min)}°</td><td class="num">${Math.round(x.max)}°</td><td class="num">${x.rain == null ? '' : w.mode === 'forecast' ? Math.round(x.rain) + '%' : `${+x.rain < 0.5 ? 0 : (+x.rain).toFixed(+x.rain < 10 ? 1 : 0)}`}</td></tr>`).join('')}</tbody></table></div>
       ${(() => { const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids });
@@ -417,7 +508,7 @@ async function loadWeather(trip, pack, plan) {
     const sum = $('#wx-sum');
     if (sum && w.rows.length) { const lo = Math.round(Math.min(...w.rows.map(x => x.min))), hi = Math.round(Math.max(...w.rows.map(x => x.max))); const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids }); sum.textContent = `${lo}° to ${hi}°${w.mode === 'forecast' ? '' : ', last year'}${a.pack[1] ? `. Pack: ${a.pack.slice(1, 3).map(x => x.item.split(',')[0].toLowerCase()).join(', ')}` : ''}`; }
   } catch (e) {
-    box.innerHTML = '<h3>Weather</h3><p class="small mute">Weather could not be loaded right now. Try again later.</p>';
+    box.innerHTML = '<p class="small mute">Weather could not be loaded right now. Try again later.</p>';
   }
 }
 
@@ -430,10 +521,10 @@ function costCard(trip, pack, plan, prof) {
   const { lines, total, n } = costLines(trip, pack, plan, prof);
   const c = pack.costs;
   const mx = Math.max(...lines.map(l => l[1]), 1);
-  return `<div class="card"><h3>Cost per person ${whyChip([c.note || 'Estimates for planning, not quotes.', 'Change travellers, budget or pace to see this move.'])}</h3>
-    <p style="margin:0"><b style="font-size:28px">${inr(total)}</b> <span class="mute">each, ${inr(total * n)} for ${n}</span></p>
+  return `<div class="costcard">
+    <p style="margin:0"><b class="big-n">${inr(total)}</b> <span class="mute">each, ${inr(total * n)} for ${n}</span></p>
     <div class="grid" style="gap:6px;margin-top:8px">${lines.map(([l, v, note]) => `<div class="mb" title="${esc(note)}"><span>${esc(l)}</span><div class="bar"><i style="width:${Math.max(2, v / mx * 100)}%"></i></div><span>${inr(v)}</span></div>`).join('')}</div>
-    <p class="small mute">Estimate only. Log real spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p>
+    <p class="small mute">${esc(c.note || 'Estimates for planning, not quotes')}. Log real spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p>
     ${moneyBox(pack)}</div>`;
 }
 
@@ -472,15 +563,20 @@ function homeLeg(trip, pack, dir) {
     [`#/travel?trip=${trip.id}&tab=trains`, 'Trains'], [`#/travel?trip=${trip.id}&tab=flights`, 'Flights'],
     ...C.list('trains', 'link').filter(p => p.id === 'redbus' || p.id === 'rome2rio').map(p => [p.url({ from: a.name, to: b.name }), p.id === 'redbus' ? 'Buses on redBus' : 'Every way there'])
   ].filter(([u]) => u);
-  return `<article class="homeleg ${dir}"><span class="hl-ic">${icon(dir === 'out' ? 'home' : 'home')}</span><div>
-    <p class="hl-k">${dir === 'out' ? 'Getting there' : 'Back home'}</p>
-    <h3>${esc(a.name)} to ${esc(b.name)}</h3>
-    <p class="small">${esc(when)}${road ? ` · about ${road} km` : ''}${how ? ` · ${esc(how)}` : ''} ${whyChip(why)}</p>
-    ${(dir === 'out' ? trip.outTrain : trip.retTrain) ? (() => { const x = dir === 'out' ? trip.outTrain : trip.retTrain; return `<p class="small hl-pick">${icon('train')}<b>${esc([x.number, x.name].filter(Boolean).join(' '))}</b> ${esc(x.from)} ${esc(x.dep)} to ${esc(x.to)} ${esc(x.arr)}${x.days ? ` (+${x.days} day)` : ''} <span class="mute">your pick; times from the AI, check on IRCTC</span></p>`; })() : ''}
-    <p class="hl-links">${links.map(([u, l]) => `<a class="ghost sm" href="${esc(u)}"${/^https?:/.test(u) ? ' target="_blank" rel="noopener"' : ''}>${esc(l)}</a>`).join('')}${g('transit') ? `<a class="ghost sm" href="${esc(g('transit'))}" target="_blank" rel="noopener">${icon('bus')}Public transport</a>` : ''}${g('driving') ? `<a class="ghost sm" href="${esc(g('driving'))}" target="_blank" rel="noopener">Drive</a>` : ''}</p>
+  const pick = dir === 'out' ? trip.outTrain : trip.retTrain;
+  const mode = pick?.mode || said || (road != null && road < 250 ? 'car' : road < 700 ? 'train' : 'flight');
+  const modeIc = { train: 'train', flight: 'plane', bus: 'bus', car: 'car', bike: 'car' }[mode] || 'route';
+  const sheetHtml = `<p class="ps-when">${esc(when)}${road ? ` · about ${road} km` : ''}</p>${how ? `<p>${esc(how)}.</p>` : ''}
+    <ul class="ps-why">${why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>
+    <div class="ps-links">${links.map(([u, l]) => `<a class="pill" href="${esc(u)}"${/^https?:/.test(u) ? ' target="_blank" rel="noopener"' : ''}>${esc(l)}</a>`).join('')}${g('transit') ? `<a class="pill" href="${esc(g('transit'))}" target="_blank" rel="noopener">Public transport</a>` : ''}${g('driving') ? `<a class="pill" href="${esc(g('driving'))}" target="_blank" rel="noopener">Drive</a>` : ''}</div>`;
+  return `<article class="homeleg ${dir}">
+    <button type="button" class="hl-b" data-leg="${dir}"><span class="hl-ic">${icon(modeIc)}</span>
+      <span class="hl-main"><span class="hl-k">${dir === 'out' ? 'Getting there' : 'Back home'}</span><b>${esc(a.name)} to ${esc(b.name)}</b><span class="hl-m">${esc(when)}${road ? ` · ${road} km` : ''}</span></span>${icon('chev')}</button>
+    <template data-legsheet="${dir}">${sheetHtml}</template>
+    ${pick ? `<p class="hl-pick">${icon('train')}<span><b>${esc([pick.number, pick.name].filter(Boolean).join(' '))}</b> ${esc(pick.from)} ${esc(pick.dep)} to ${esc(pick.to)} ${esc(pick.arr)}${pick.days ? ` (+${pick.days} day)` : ''}. Check on IRCTC.</span></p>` : ''}
     ${road != null && road >= 150 && said !== 'car' && said !== 'bike' ? `<div class="legopts noprint" data-legdir="${dir}"></div>` : ''}
-    ${long ? `<p class="small hl-warn">${icon('info')}About ${Math.round(long)} h on the road (an estimate): too long for one day. Plan a night on the way${dir === 'back' ? `, so you are home on ${esc(fmtDay(addDays(trip.end.date, 1)))}` : ''}.</p>` : ''}
-  </div></article>`;
+    ${long ? `<p class="hl-warn">${icon('info')}<span>About ${Math.round(long)} h on the road: too long for one day. Plan a night on the way${dir === 'back' ? `, so you are home on ${esc(fmtDay(addDays(trip.end.date, 1)))}` : ''}.</span></p>` : ''}
+  </article>`;
 }
 
 // Real trains (or flights and buses) for getting there and back, and the arrival time and station
@@ -546,39 +642,61 @@ function dayCard(d, i, pack, prof, trip) {
   const withRegion = q => (q && pack.region && !q.includes(pack.region) ? `${q}, ${pack.region}` : q);
   const route = stops.length ? mapsRoute(withRegion(origin), withRegion(dest), stops.slice(0, 8).map(x => withRegion(x.place.q || x.place.name))) : '';
   const title = d.from === d.to ? townName(pack, d.to) : `${townName(pack, d.from)} to ${townName(pack, d.to)}`;
-  return `<article class="day ${d.event ? 'ev' : ''}" id="day${i}">
-    <div class="dh"><h3>Day ${i + 1} · ${esc(fmtDay(d.date))}</h3><span>${esc(title)}</span><span class="sp"></span><a class="noprint" href="#/map/${esc(trip.id)}?day=${i}">Map</a> <a class="noprint" href="#/eat?trip=${esc(trip.id)}&day=${i}">Food nearby</a> ${route ? `<a href="${esc(route)}" target="_blank" rel="noopener">Day route in Maps</a>` : ''}<button class="ghost sm noprint" data-rest="${esc(d.date)}" type="button">${d.rest ? 'Plan this day again' : 'Make it a rest day'}</button></div>
-    <ol class="tl">${d.items.map(it => item(it, prof, d.date, trip)).join('')}</ol>
-    <div class="dpicks noprint" data-dp="${i}"><p class="small mute">${icon('food')}Finding places to eat${i < (trip.nights || []).length ? ' and stay' : ''} near ${esc(townName(pack, d.to))}</p></div>
-    ${d.gapIdeas?.length ? `<div class="card" style="margin:0 16px 14px"><b>${d.rest && !d.event ? 'If you feel like a short outing:' : `If ${esc(d.event?.title || 'the event')} leaves a gap:`}</b> ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a> (${p.dur * 60} min)`).join(', ')} ${whyChip(['Short stops in the event town, closest to your interests, that do not need planning.'])}</div>` : ''}
+  return `<article class="day ${d.event ? 'ev' : ''}${d.rest ? ' rest' : ''}" id="day${i}">
+    <header class="dh"><div class="dh-l"><p class="dh-k">Day ${i + 1} · ${esc(title)}${d.rest ? ' · rest day' : ''}</p><h3>${esc(fmtDay(d.date))}</h3></div>
+      <button class="icbtn noprint" type="button" data-daymenu="${i}" data-route="${esc(route)}" data-date="${esc(d.date)}" data-rest-on="${d.rest ? 1 : ''}" aria-label="Day ${i + 1} options">${icon('more')}</button></header>
+    <ol class="tl">${d.items.map((it, k) => item(it, prof, d.date, trip, i, k)).join('')}</ol>
+    <div class="dpicks noprint" data-dp="${i}"></div>
+    ${d.gapIdeas?.length ? `<p class="gapline">${d.rest && !d.event ? 'If you feel like a short outing' : `If ${esc(d.event?.title || 'the event')} leaves a gap`}: ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(', ')}</p>` : ''}
   </article>`;
 }
 
 // "Entry: short." from older AI answers is not a price: drop it.
 const cleanTip = s => String(s).replace(/Entry: (?![^.]*(\d|free|₹|rs\b|inr))[^.]*\.?\s*/i, '').trim();
+const shortTitle = it => String(it.title).replace(it.kind === 'event' ? /,?\s*\d{1,2}:\d{2}\s*to\s*\d{1,2}:\d{2}$/ : it.kind === 'travel' ? /\s*\([^)]*\d[^)]*\)\s*$/ : /$^/, '');
+const durText = m => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
 
-function item(it, prof, date, trip = {}) {
-  const pin = it.pinned ? `<span class="chip acc">Added by you</span> <button class="ghost sm noprint" data-unpin="${esc(it.place.id)}" type="button">Undo</button>` : '';
+// One calm line per stop: time, name, and at most one signal (book now, hidden gem, added by you).
+// Everything else (why, tips, hours, links, remove) opens in a sheet when the stop is tapped.
+function item(it, prof, date, trip = {}, di = 0, k = 0) {
+  const p = it.place;
+  const badge = p ? (bookBadge(p, date) || (it.pinned ? '<span class="chip acc">Added by you</span>' : '') || (p.gem ? '<span class="chip gem">Hidden gem</span>' : '')) : '';
+  // "Drive A to B (130 km, about 2.5 h)": the name says where, the small line says how far and how long.
+  const kmIn = it.kind === 'travel' ? (it.title.match(/\((\d[\d,]*) km/) || [])[1] : '';
+  const meta = [kmIn ? `${kmIn} km` : '', it.e > it.s ? durText(it.e - it.s) : '', p?.rating ? `${p.rating}★` : ''].filter(Boolean).join(' · ');
+  return `<li class="it kd-${esc(it.kind)}"><time>${toHM(it.s)}</time>
+    <button type="button" class="it-b" data-it="${di}:${k}">
+      ${p?.photo ? `<img class="it-img" src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+      <span class="it-main"><span class="it-t">${esc(shortTitle(it))}</span>${meta || badge ? `<span class="it-m">${meta ? `<span>${esc(meta)}</span>` : ''}${badge}</span>` : ''}</span>
+    </button>${it.kind === 'meal' && !p ? '<div class="mealpicks noprint" data-meal></div>' : ''}</li>`;
+}
+
+// The sheet behind a stop: photo, why it is here and why now, the tip, links, and what you can change.
+function itemSheet(it, date, trip, pack) {
   const p = it.place;
   const end = it.e >= 1440 ? 'late' : toHM(it.e);
-  const time = it.s === it.e ? toHM(it.s) : `${toHM(it.s)}<br><span class="small mute">to ${end}</span>`;
-  const chips = p ? [
-    p.gem ? '<span class="chip gem">Hidden gem</span>' : '',
-    bookBadge(p, date),
-    ...(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`)
-  ].join(' ') : '';
-  const fb = p ? prof.feedback?.[p.id] : null;
+  const when = it.s === it.e ? toHM(it.s) : `${toHM(it.s)} to ${end}`;
   const tours = p && p.kind !== 'meal' ? C.list('activities', 'link')[0] : null;
-  return `<li><time>${time}</time><div class="${p?.photo ? 'it-ph' : ''}">
-    ${p?.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-    <div><span class="it-k k-${esc(it.kind)}"></span><span class="it-t">${p ? `<a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title)}</span>${whyChip(it.why)}
-    ${p?.rating ? `<span class="small mute"> ${esc(p.rating)} on Google (${esc(p.reviews.toLocaleString('en-IN'))})</span>` : ''}
-    ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
-    ${p?.tip && cleanTip(p.tip) ? `<p class="small mute">${esc(cleanTip(p.tip))}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
-    ${it.kind === 'meal' && !p ? '<div class="mealpicks noprint" data-meal></div>' : ''}
-    ${it.kind === 'travel' && it.fromName && it.toName && !['car', 'bike'].includes(trip.outMode) ? `<p class="small transit noprint">${icon('bus')}<a href="${esc(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`)}" target="_blank" rel="noopener">Bus or train on Google Maps</a> · <a href="${esc(C.list('trains', 'link').find(x => x.id === 'redbus')?.url({ from: it.fromName, to: it.toName }) || '')}" target="_blank" rel="noopener">redBus</a> · <a href="${esc(`https://www.rome2rio.com/map/${encodeURIComponent(it.fromName)}/${encodeURIComponent(it.toName)}`)}" target="_blank" rel="noopener">Every way there</a></p>` : ''}
-    ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${p.lat && !p.approx ? C.list('cabs', 'link').slice(0, 2).map(c => `<a href="${esc(c.url({ lat: p.lat, lng: p.lng, name: p.name }))}" target="_blank" rel="noopener">${esc(c.name)} here</a>`).join('') : ''}${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
-  </div></div></li>`;
+  const links = [];
+  if (p) links.push([p.gUrl || maps(p.q || p.name), 'Google Maps']);
+  if (p && p.lat && !p.approx) C.list('cabs', 'link').slice(0, 2).forEach(c => links.push([c.url({ lat: p.lat, lng: p.lng, name: p.name }), `${c.name} here`]));
+  if (tours && p && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure'))) links.push([tours.url({ query: `${p.name} ${(p.q || '').split(', ')[1] || ''}` }), `Tickets on ${tours.name}`]);
+  if (it.kind === 'travel' && it.fromName && it.toName && !['car', 'bike'].includes(trip.outMode)) {
+    links.push([`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`, 'Bus or train']);
+    const rb = C.list('trains', 'link').find(x => x.id === 'redbus'); if (rb) links.push([rb.url({ from: it.fromName, to: it.toName }), 'redBus']);
+  }
+  const need = p ? bookingNeed(p, date) : null;
+  const notes = [p?.tip && cleanTip(p.tip), p?.hoursGuess ? 'Hours are not published online: check before going.' : '', need && need.level !== 'gate' && need.level !== 'free' ? need.why[0] : ''].filter(Boolean);
+  const html = `${p?.photo ? `<img class="ps-img" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : ''}
+    <p class="ps-when">${esc(when)}${p?.rating ? ` · ${esc(p.rating)}★ on Google${p.reviews ? ` (${esc(Number(p.reviews).toLocaleString('en-IN'))})` : ''}` : ''}${p?.cat?.length ? ` · ${esc(p.cat.slice(0, 2).join(', '))}` : ''}</p>
+    ${notes.length ? `<div class="ps-notes">${notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
+    ${it.why?.length ? `<p class="ps-h">Why it is here</p><ul class="ps-why">${it.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${links.length ? `<div class="ps-links">${links.map(([u, l]) => `<a class="pill" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('')}</div>` : ''}`;
+  const items = [];
+  if (p?.eat) items.push({ value: 'uneat', label: 'Remove this restaurant', icon: icon('close'), danger: true });
+  else if (it.pinned) items.push({ value: 'unpin', label: 'Undo: back to the automatic plan', icon: icon('back') });
+  if (p && !p.eat) items.push({ value: 'skip', label: 'Remove from this trip', sub: 'The day is planned again without it', icon: icon('close'), danger: true });
+  return { title: shortTitle(it), html, items, cols: 1 };
 }
 
 function bookingAlarms(trip, pack, plan) {
@@ -613,13 +731,11 @@ function myMapsCsv(plan, pack) {
 // Claude: refine once per trip automatically, a button to refine again, and a question box.
 async function setupClaude(trip, pack, prof, plan, rerender) {
   const slot = document.getElementById('ai-slot'); if (!slot) return;
-  // Off: say nothing here. The switch lives in Connectors and Claude, so the trip page stays simple.
+  // Off: nothing on the page. The switch lives in Connectors.
   if (!(await aiOn())) { slot.innerHTML = ''; return; }
   const who = await aiLabel(), kind = await aiKind();
-  // One AI entry on the page: Ask. Refining lives in More tools, so the same choice never shows twice.
-  slot.innerHTML = `<a class="ghost sm" href="#ask" id="ask-jump">${icon('spark')}Ask ${esc(who)}</a><button hidden id="ai" type="button"></button>`;
-  const head = document.querySelector('#ask h3'); if (head) head.firstChild.textContent = `Ask ${who} about this trip `;
-  $('#ask-jump').addEventListener('click', e => { e.preventDefault(); document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); });
+  // One AI entry: a floating Ask button. Refining lives in the trip menu.
+  slot.innerHTML = `<button type="button" class="askfab" id="ask-jump">${icon('spark')}<span>Ask ${esc(who.replace(/^Raahi /, ''))}</span></button><button hidden id="ai" type="button"></button>`;
   const run = async btn => {
     if (btn) { btn.disabled = true; btn.textContent = `Asking ${who}`; }
     try { await aiRefine(trip, pack, prof); rerender(`${who} reviewed durations, best times and tips for your style`); }
@@ -628,31 +744,42 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
   $('#ai').addEventListener('click', e => run(e.target));
   // Once per trip by itself, when it costs nothing (Claude has its own spend cap; the free AI on a free key).
   if (!trip.ai && !trip.aiTried && (kind === 'claude' || await freeIsFree())) { trip.aiTried = Date.now(); S.saveTrip(trip); run(null); }
-  const box = document.getElementById('ask'); box.hidden = false;
-  bindMics(box);
-  $('#ask-q').addEventListener('voice-done', () => $('#ask-go').click());
-  $('#ask-go').addEventListener('click', async e => {
-    const q = $('#ask-q').value.trim(); if (q.length < 3) { toast('Type a question first'); return; }
-    const b = e.target; b.disabled = true; b.textContent = 'Thinking';
-    const inPlan = new Set(plan.days.flatMap(d => d.items.map(x => x.place?.id).filter(Boolean)));
-    try {
-      const j = await claude('ask', {
-        question: q, dest: pack.name, profile: profileFor(prof),
-        days: plan.days.map(d => ({ date: d.date, town: townName(pack, d.to), items: d.items.map(x => ({ id: x.place && !x.place.eat ? x.place.id : undefined, name: x.title, time: toHM(x.s) })) })),
-        options: pack.places.filter(p => !inPlan.has(p.id) && !(trip.skip || []).includes(p.id) && p.kind !== 'meal').sort((a, b) => b.prio - a.prio).slice(0, 60).map(p => ({ id: p.id, name: p.name, cat: p.cat }))
+  const ideas = ['Is any day too packed?', 'Add more food experiences', 'My parents can\'t climb much'];
+  $('#ask-jump').addEventListener('click', () => sheet({
+    title: `Ask ${who}`, sub: 'About this plan. Nothing changes until you apply it.',
+    html: `<div class="ask-box" data-no-drag><div class="withmic"><label class="sr" for="ask-q">Your question</label><textarea id="ask-q" rows="2" maxlength="600" placeholder="Ask anything about this trip"></textarea>${micButton('ask-q', 'Ask by voice')}</div>
+      <div class="ask-ideas">${ideas.map(q => `<button type="button" class="pill" data-askq="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+      <button class="btn" id="ask-go" type="button">Ask</button><div id="ask-out" aria-live="polite"></div></div>`,
+    onOpen: (sh, close) => {
+      bindMics(sh);
+      sh.querySelectorAll('[data-askq]').forEach(b => b.addEventListener('click', () => { $('#ask-q').value = b.dataset.askq; $('#ask-go').click(); }));
+      $('#ask-q').addEventListener('voice-done', () => $('#ask-go').click());
+      $('#ask-q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#ask-go').click(); } });
+      setTimeout(() => $('#ask-q')?.focus(), 250);
+      $('#ask-go').addEventListener('click', async e => {
+        const q = $('#ask-q').value.trim(); if (q.length < 3) { toast('Type a question first'); return; }
+        const b = e.target; b.disabled = true; b.textContent = 'Thinking';
+        const inPlan = new Set(plan.days.flatMap(d => d.items.map(x => x.place?.id).filter(Boolean)));
+        try {
+          const j = await claude('ask', {
+            question: q, dest: pack.name, profile: profileFor(prof),
+            days: plan.days.map(d => ({ date: d.date, town: townName(pack, d.to), items: d.items.map(x => ({ id: x.place && !x.place.eat ? x.place.id : undefined, name: x.title, time: toHM(x.s) })) })),
+            options: pack.places.filter(p => !inPlan.has(p.id) && !(trip.skip || []).includes(p.id) && p.kind !== 'meal').sort((a, b) => b.prio - a.prio).slice(0, 60).map(p => ({ id: p.id, name: p.name, cat: p.cat }))
+          });
+          const r = j.result, name = id => pack.places.find(p => p.id === id)?.name || id;
+          const changes = [...r.remove.map(id => `Remove ${name(id)}`), ...r.add.map(a => `Add ${name(a.id)} on ${fmtDay(a.date)}`), ...(r.pace !== 'keep' && r.pace !== trip.pace ? [`Change pace to ${r.pace}`] : [])];
+          $('#ask-out').innerHTML = `<div class="ask-a"><p>${esc(r.answer)}</p>${changes.length ? `<ul class="clean">${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul><button class="btn" id="ask-apply" type="button">Apply ${changes.length} change${changes.length > 1 ? 's' : ''}</button>` : ''}<p class="small mute">${j.cached ? 'Saved answer' : j.free ? `Answered by ${esc(who)}` : `This answer cost about $${j.usage.usd.toFixed(4)}`}. From AI: check before you rely on it.</p></div>`;
+          $('#ask-apply')?.addEventListener('click', () => {
+            trip.skip = [...new Set([...(trip.skip || []), ...r.remove])];
+            r.add.forEach(a => { trip.pins = { ...(trip.pins || {}), [a.id]: a.date }; trip.skip = trip.skip.filter(x => x !== a.id); });
+            if (r.pace !== 'keep') trip.pace = r.pace;
+            close(null); rerender('Changes applied. The plan was rebuilt around them.');
+          });
+        } catch (err) { $('#ask-out').innerHTML = `<p class="small mute">${esc(err.message || 'No answer right now')}. Your plan is unchanged.</p>`; }
+        b.disabled = false; b.textContent = 'Ask';
       });
-      const r = j.result, name = id => pack.places.find(p => p.id === id)?.name || id;
-      const changes = [...r.remove.map(id => `Remove ${name(id)}`), ...r.add.map(a => `Add ${name(a.id)} on ${fmtDay(a.date)}`), ...(r.pace !== 'keep' && r.pace !== trip.pace ? [`Change pace to ${r.pace}`] : [])];
-      $('#ask-out').innerHTML = `<p>${esc(r.answer)}</p>${changes.length ? `<ul class="clean">${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul><button class="btn" id="ask-apply" type="button">Apply ${changes.length} change${changes.length > 1 ? 's' : ''}</button>` : ''}<p class="small mute">${j.cached ? 'Saved answer, no cost' : j.free ? `Answered by ${esc(who)}` : `This answer cost about $${j.usage.usd.toFixed(4)}`}</p>`;
-      $('#ask-apply')?.addEventListener('click', () => {
-        trip.skip = [...new Set([...(trip.skip || []), ...r.remove])];
-        r.add.forEach(a => { trip.pins = { ...(trip.pins || {}), [a.id]: a.date }; trip.skip = trip.skip.filter(x => x !== a.id); });
-        if (r.pace !== 'keep') trip.pace = r.pace;
-        rerender('Changes applied. The plan was rebuilt around them.');
-      });
-    } catch (err) { $('#ask-out').innerHTML = `<p class="small mute">${esc(err.message || 'No answer right now')}. Your plan is unchanged.</p>`; }
-    b.disabled = false; b.textContent = 'Ask';
-  });
+    }
+  }));
 }
 
 // A small badge on a plan stop when it needs booking ahead; nothing for walk-in places.
@@ -711,19 +838,17 @@ function bookCard(trip, pack, plan, alarms) {
   const when = r => r.by && r.by <= now ? '<span class="chip bk-late">Book now</span>' : r.opensLater ? `<span class="chip bk-open">Sales open ${esc(fmtDay(r.by))}</span>` : r.by ? `<span class="chip bk-${r.level}">By ${esc(fmtDay(r.by))}</span>` : '';
   const ahead = [
     ...evs.map(e => { const by = addDays(e.startDate, /safari|permit/i.test(e.title) ? -90 : -21);
-      return `<li class="bkrow"><span class="bkn"><b>${esc(e.title)}</b><span class="small mute">${esc(fmtDay(e.startDate))} ${esc(e.startTime)}${e.note ? `. ${esc(e.note)}` : ''}</span></span><span class="row">${tick()}${by <= now ? '<span class="chip bk-late">Book now</span>' : `<span class="chip bk-open">By ${esc(fmtDay(by))}</span>`}${whyChip([/safari|permit/i.test(e.title) ? 'Safari and park permits sell out: book as soon as sales open (about 90 days ahead for Ranthambore, an estimate for other parks).' : 'Tickets for fixed-time events are safer bought about 3 weeks ahead (an estimate).', 'From the fixed times in your trip'])}<a class="btn sm" href="${esc(`https://www.google.com/search?q=${encodeURIComponent(`${e.title} ${e.place || townName(pack, e.town)} official booking`)}`)}" target="_blank" rel="noopener">Find official booking</a></span></li>`; }),
+      return `<li class="bkrow"><span class="bkn"><b>${esc(e.title)}</b><span class="small mute">${esc(fmtDay(e.startDate))} ${esc(e.startTime)}${e.note ? `. ${esc(e.note)}` : ''}</span></span><span class="row">${tick()}${by <= now ? '<span class="chip bk-late">Book now</span>' : `<span class="chip bk-open">By ${esc(fmtDay(by))}</span>`}<a class="btn sm" href="${esc(`https://www.google.com/search?q=${encodeURIComponent(`${e.title} ${e.place || townName(pack, e.town)} official booking`)}`)}" target="_blank" rel="noopener">Find official booking</a></span></li>`; }),
     ...stays.map(x => { const t = pack.towns.find(y => y.id === x.town); const n = diffDays(x.in, x.out);
       const l = t ? C.list('stays', 'link')[0] : null;
-      return `<li class="bkrow"><span class="bkn"><b>Stay in ${esc(townName(pack, x.town))}</b><span class="small mute">${n} night${n > 1 ? 's' : ''}, ${esc(fmtDay(x.in))} to ${esc(fmtDay(x.out))}</span></span><span class="row">${tick()}<span class="chip bk-week">By ${esc(fmtDay(addDays(x.in, -14)))}</span>${whyChip(['Book beds about 2 weeks ahead (an estimate); earlier for weekends, long weekends and festivals.', 'Each night\'s picks are under that day in the plan.'])}${l ? `<a class="btn sm" href="${esc(l.url({ city: t.name, inD: x.in, outD: x.out, adults: trip.travellers || 2, rooms: Math.max(1, Math.ceil((trip.travellers || 2) / 2)) }))}" target="_blank" rel="noopener">${esc(l.name)}</a>` : ''}</span></li>`; }),
-    ...trains.map(a => `<li class="bkrow"><span class="bkn"><b>${esc(a.what)}</b><span class="small mute">${esc(a.detail)}</span></span><span class="row">${tick()}${a.open ? '<span class="chip bk-late">Open now</span>' : `<span class="chip bk-open">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`),
-    ...bp.ahead.map(r => { const l = link(r); const remind = r.by && r.by > now ? gcal(`Book: ${r.place.name}`, r.by, '09:30', 20, r.why.join(' ')) : '';
-      return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${tick()}${when(r)}${whyChip(r.why)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}${remind ? `<a class="ghost sm" href="${esc(remind)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`; })
+      return `<li class="bkrow"><span class="bkn"><b>Stay in ${esc(townName(pack, x.town))}</b><span class="small mute">${n} night${n > 1 ? 's' : ''}, ${esc(fmtDay(x.in))} to ${esc(fmtDay(x.out))}</span></span><span class="row">${tick()}<span class="chip bk-week">By ${esc(fmtDay(addDays(x.in, -14)))}</span>${l ? `<a class="btn sm" href="${esc(l.url({ city: t.name, inD: x.in, outD: x.out, adults: trip.travellers || 2, rooms: Math.max(1, Math.ceil((trip.travellers || 2) / 2)) }))}" target="_blank" rel="noopener">${esc(l.name)}</a>` : ''}</span></li>`; }),
+    ...trains.map(a => `<li class="bkrow"><span class="bkn"><b>${esc(a.what)}</b><span class="small mute">${esc(a.detail)}</span></span><span class="row">${tick()}${a.open ? '<span class="chip bk-late">Open now</span>' : `<span class="chip bk-open">${esc(a.when)}</span>`}${a.cal ? `<a class="btn sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : `<a class="btn sm" href="${esc(a.url)}" target="_blank" rel="noopener">IRCTC</a>`}</span></li>`),
+    ...bp.ahead.map(r => { const l = link(r);
+      return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${tick()}${when(r)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}</span></li>`; })
   ];
-  const later = bp.onDay.map(r => `<li><span>${esc(r.place.name)}</span> <span class="chip">${esc(LEVELS[r.level].short)}</span>${whyChip(r.why)}</li>`);
-  return { n: ahead.length, done, keys, trains: trains.length, html: `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card bookcard">
-    <p class="small mute">Sorted by how early each one must be booked ${whyChip(['Raahi sorts every stop by how early it must be booked: permits and limited seats first, then tours and classes, then shows and dinner tables. Everything else is paid on the day or free.', 'Rules are general, except where an official sales window has been checked (Ranthambore). Always confirm on the official site.'])}</p>
-    <div class="bkgrid">
-      <div><h4><span class="dot bk-open"></span>Book ahead <span class="mute">(${ahead.length})</span></h4>${ahead.length ? `<ul class="clean bklist">${ahead.join('')}</ul>` : '<p class="small mute">Nothing in this plan needs booking ahead.</p>'}</div>
-      <div><h4><span class="dot bk-free"></span>Decide on the day <span class="mute">(${later.length})</span></h4>${later.length ? `<details class="bkday"><summary class="small">${later.length} stop${later.length > 1 ? 's' : ''} you pay for at the gate or just walk into</summary><ul class="clean small">${later.join('')}</ul></details>` : '<p class="small mute">None.</p>'}</div>
-    </div></div></div></section>` };
+  const later = bp.onDay.map(r => `<li><span>${esc(r.place.name)}</span> <span class="mute">${esc(LEVELS[r.level].short)}</span></li>`);
+  return { n: ahead.length, done, keys, trains: trains.length, html: `<div class="bookcard">
+    ${ahead.length ? `<ul class="clean bklist">${ahead.join('')}</ul>` : '<p class="mute">Nothing in this plan needs booking ahead.</p>'}
+    ${later.length ? `<details class="bkday"><summary>${later.length} more stop${later.length > 1 ? 's' : ''} need no booking${icon('chev')}</summary><ul class="clean small">${later.join('')}</ul></details>` : ''}
+  </div>` };
 }

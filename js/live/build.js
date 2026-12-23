@@ -369,7 +369,7 @@ export async function buildDest(towns, onStep) {
   parts.forEach(p => p.places.filter(x => x.permit).forEach(x => bookings.push({ what: `${x.name} safari or entry permits`, for: x.id, alwaysOpen: true, url: `https://www.google.com/search?q=${encodeURIComponent(x.name + ' safari booking official site')}`, rule: 'Parks sell drives through an official forest department site; book as soon as dates are fixed in peak season' })));
   const tips = [`Sunrise is about ${sun.rise[new Date().getMonth()]} and sunset about ${sun.set[new Date().getMonth()]} this month.`, ...parts.flatMap(p => (p.guide?.tips || []).map(t => `${p.town.name}: ${t}`))];
   const guessed = parts.filter(p => p.places.some(x => x.hoursGuess)).map(p => p.town.name);
-  if (guessed.length) tips.push(`Some opening hours in ${guessed.join(', ')} are not published online: the Why chip says which ones were assumed.`);
+  if (guessed.length) tips.push(`Some opening hours in ${guessed.join(', ')} are not published online: tap a stop to see if its hours were assumed.`);
   return {
     id: 'live-' + parts.map(p => p.town.id).join('-'), live: true,
     name: parts.map(p => p.town.name).join(', '), region: first.region, center: [first.lat, first.lng],
