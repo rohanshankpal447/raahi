@@ -37,9 +37,15 @@ export async function render(el, r) {
   const trip = S.getTrip(r.id);
   if (trip?.custom) { go(`#/map/${trip.id}?day=0`); return; }
   if (!trip) { el.innerHTML = '<div class="wrap band"><h2>Trip not found</h2><p><a href="#/">Plan a new trip</a></p></div>'; return; }
-  el.innerHTML = `<section class="band"><div class="wrap"><h2>${esc(trip.title)}</h2><div class="card loading"><p id="ld">Gathering live places, hours and photos.</p><p class="small mute">First load of a destination takes 5 to 20 seconds; after that it opens instantly for two weeks.</p></div></div></section>`;
+  // While live data loads: what Raahi is doing, step by step (as Perplexity shows its work), over quiet skeleton days.
+  el.innerHTML = `<section class="trip-hero"><div class="wrap"><h1>${esc(trip.title)}</h1><p class="th-meta">Planning your days. The first time takes 5 to 20 seconds.</p>
+    <ol class="buildsteps" id="ld" aria-live="polite"><li>Gathering live places, hours and photos</li></ol></div></section>
+    <section class="band"><div class="wrap narrow"><div class="skel"></div><div class="skel"></div><div class="skel short"></div></div></section>`;
+  const step = m => { const ol = document.getElementById('ld'); if (!ol) return; const last = ol.lastElementChild;
+    if (last && last.textContent === m) return; last?.classList.add('done');
+    const li = document.createElement('li'); li.textContent = m; ol.append(li); while (ol.children.length > 4) ol.firstElementChild.remove(); };
   let pack;
-  try { pack = await tripPack(trip, m => { const x = document.getElementById('ld'); if (x) x.textContent = m; }); }
+  try { pack = await tripPack(trip, step); }
   catch (e) { el.innerHTML = `<section class="band"><div class="wrap"><h2>Could not load live data</h2><p>${esc(e.message || e)}</p><p><button class="btn" id="retry" type="button">Try again</button> <a class="ghost" href="#/">Back</a></p></div></section>`; $('#retry').addEventListener('click', () => render(el, r)); return; }
   if (r.sub !== 'setup' && !trip.nights?.length && trip.quick) {
     // Planned from the one-step form: suggest the nights now and go straight to the plan.
