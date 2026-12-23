@@ -1241,9 +1241,9 @@ td.nw,td.num{white-space:nowrap}
 .trip-hero .th-meta{color:var(--mute);font-size:15.5px;margin:0}
 .tabbar{position:sticky;top:56px;z-index:900;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(160%) blur(16px);-webkit-backdrop-filter:saturate(160%) blur(16px);border-bottom:1px solid var(--line)}
 .tabbar .wrap{display:flex;align-items:center;gap:8px;padding-top:10px;padding-bottom:10px}
-.tabs{display:flex;flex:1;max-width:420px;padding:3px;border-radius:12px;background:light-dark(rgba(13,18,38,.06),rgba(255,255,255,.08))}
-.tabs button{flex:1;border:0;background:none;font:600 14.5px/1 var(--sans,system-ui);color:var(--mute);padding:9px 8px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s}
-.tabs button[aria-selected="true"]{background:light-dark(#fff,#2a3150);color:var(--ink);box-shadow:0 1px 3px rgba(13,18,38,.12),0 0 0 .5px rgba(13,18,38,.06)}
+.tabbar .tabs{display:flex;flex:1;max-width:420px;padding:3px;border-radius:12px;background:light-dark(rgba(13,18,38,.06),rgba(255,255,255,.08))}
+.tabbar .tabs button{flex:1;border:0;background:none;font:600 14.5px/1 var(--sans,system-ui);color:var(--mute);padding:9px 8px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s}
+.tabbar .tabs button[aria-selected="true"]{background:light-dark(#fff,#2a3150);color:var(--ink);box-shadow:0 1px 3px rgba(13,18,38,.12),0 0 0 .5px rgba(13,18,38,.06)}
 .tb-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--sig);color:#fff;font-size:11px;line-height:18px;text-align:center}
 .icbtn{width:40px;height:40px;flex:none;display:inline-grid;place-items:center;border-radius:50%;border:0;background:transparent;color:var(--ink);cursor:pointer;text-decoration:none}
 .icbtn:hover{background:light-dark(rgba(13,18,38,.06),rgba(255,255,255,.08))}
@@ -1398,3 +1398,26 @@ td.nw,td.num{white-space:nowrap}
 .skel.short{height:110px}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
 @media(prefers-reduced-motion:reduce){.skel,.buildsteps li::before{animation:none}}
+
+/* Explore: a category line and simple cards (Airbnb) */
+.xtabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:3px;border-radius:12px;background:light-dark(rgba(13,18,38,.06),rgba(255,255,255,.08));margin:0 0 16px;max-width:max-content}
+.xtabs::-webkit-scrollbar{display:none}
+.xtabs .tabl{flex:none;padding:9px 14px;border-radius:9px;font:600 14.5px/1 var(--sans,system-ui);color:var(--mute);text-decoration:none;background:none;border:0;box-shadow:none}
+.xtabs .tabl.on{background:light-dark(#fff,#2a3150);color:var(--ink);box-shadow:0 1px 3px rgba(13,18,38,.12)}
+.xtabs .tabl .ic{display:none}
+.xbar{display:flex;align-items:center;gap:10px;margin:0 0 16px}
+.xcat{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.xcat::-webkit-scrollbar{display:none}
+.xcat button{flex:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13.5px/1 var(--sans,system-ui);cursor:pointer}
+.xcat button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sortbtn{flex:none;border:0;background:none;font:14px/1 var(--sans,system-ui);color:var(--ink);cursor:pointer;padding:8px 4px}
+.pc-tap{display:block;width:100%;padding:0;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pc-tap img,.pc-tap .noph{display:block;width:100%;height:190px;object-fit:cover}
+.pc-b{display:grid;gap:6px;padding:14px 16px 16px}
+.pc-t{font-size:17px;font-weight:700;letter-spacing:-.015em}
+.pc-b .chip{justify-self:start;margin:0}
+.pc-d{font-size:14px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pc-m{font-size:13px;color:var(--mute)}
+.pcard{border-radius:20px;overflow:hidden}
+.xhero .icbtn.onph{color:#fff;background:rgba(255,255,255,.12)}
+.pc-tap .noph{display:grid;place-items:center}.pc-tap .noph .ic{width:44px;height:44px;opacity:.55}
