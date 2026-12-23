@@ -15,6 +15,8 @@ const ARRIVE_SETTLE = 60; // after arriving by overnight train
 const t = toMin;
 const nameOf = (pack, id) => pack.towns.find(x => x.id === id)?.name || id;
 
+const hillyAt = ({ lat, lng }) => lat != null && ((lat >= 29.6 && lat <= 37 && lng >= 73 && lng <= 81.2) || (lat >= 27 && lat <= 30.6 && lng > 81.2 && lng <= 88.3) || (lat >= 26.7 && lat <= 29.5 && lng > 88.3 && lng <= 97.5));
+
 export function legBetween(pack, a, b) {
   if (a === b) return null;
   const l = pack.legs.find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a));
@@ -23,8 +25,10 @@ export function legBetween(pack, a, b) {
   if (!A || !B) return { km: 0, hrs: 0 };
   const R = 6371, rad = d => d * Math.PI / 180;
   const h = Math.sin(rad(B.lat - A.lat) / 2) ** 2 + Math.cos(rad(A.lat)) * Math.cos(rad(B.lat)) * Math.sin(rad(B.lng - A.lng) / 2) ** 2;
-  const km = Math.round(2 * R * Math.asin(Math.sqrt(h)) * 1.35);
-  return { km, hrs: Math.round(km / 50 * 4) / 4, estimated: true };
+  // Mountain roads wind and climb: more road per straight km, and slower (an estimate).
+  const hill = (A.hilly || hillyAt(A)) && (B.hilly || hillyAt(B));
+  const km = Math.round(2 * R * Math.asin(Math.sqrt(h)) * (hill ? 1.8 : 1.35));
+  return { km, hrs: Math.round(km / (hill ? 25 : 50) * 4) / 4, estimated: true, hill };
 }
 
 const closeOf = p => p.close || (p.sessions ? p.sessions[p.sessions.length - 1][1] : '23:59');

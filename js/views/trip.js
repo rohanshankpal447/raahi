@@ -17,6 +17,7 @@ import { mealPicks, stayPicks, stayLinks } from '../live/picks.js';
 import { briefCached, getBrief, briefHtml, briefLine, tripBudget } from '../live/brief.js';
 import { fillTransit } from '../live/transit.js';
 import { aiTask, aiCached, aiReady, aiWhyNot } from '../live/aitask.js';
+import { hilly } from '../live/geo.js';
 import { micButton, bindMics } from '../voice.js';
 import { wearAdvice } from '../wear.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
@@ -463,14 +464,14 @@ function homeLeg(trip, pack, dir) {
   const town = pack.towns.find(t => t.id === (dir === 'out' ? trip.start.town : trip.end.town)) || pack.towns[0];
   if (!town) return '';
   const [a, b] = dir === 'out' ? [h, town] : [town, h];
-  const road = h.lat != null && town.lat != null ? Math.round(kmBetween(h, town) * 1.25) : null;
+  const road = h.lat != null && town.lat != null ? Math.round(kmBetween(h, town) * (hilly(town) ? 1.6 : 1.25)) : null;
   const same = h.lat != null && town.lat != null && kmBetween(h, town) < 15;
   if (same) return '';
   const india = !!pack.costs;
   const said = dir === 'out' ? trip.outMode : trip.retMode;
   const MODE = { train: 'By train', flight: 'By air', bus: 'By bus', car: 'By road', bike: 'By motorbike' };
   const how = said ? `${MODE[said] || said}, as you planned` : road == null ? '' : road < 250 ? 'By road: a cab, your own car or a bus' : road < 700 ? 'An overnight or day train, or a bus' : india ? 'A flight, or an overnight train' : 'A flight';
-  const why = road == null ? ['Distance unknown: Raahi could not place your home on the map.'] : [...(trip.driveNote && dir === 'out' ? [trip.driveNote] : []), `About ${road} km by road (straight line times 1.25, an estimate).`, said ? `You said ${said}, so Raahi keeps it.` : road < 250 ? 'Under about 250 km, road is usually quickest door to door.' : road < 700 ? 'Between 250 and 700 km, a train saves a night of driving and is often cheapest.' : 'Over 700 km, a flight saves most of a day; overnight trains still work in India.'];
+  const why = road == null ? ['Distance unknown: Raahi could not place your home on the map.'] : [...(trip.driveNote && dir === 'out' ? [trip.driveNote] : []), `About ${road} km by road (straight line times ${hilly(town) ? '1.6 for winding mountain roads' : '1.25'}, an estimate).`, said ? `You said ${said}, so Raahi keeps it.` : road < 250 ? 'Under about 250 km, road is usually quickest door to door.' : road < 700 ? 'Between 250 and 700 km, a train saves a night of driving and is often cheapest.' : 'Over 700 km, a flight saves most of a day; overnight trains still work in India.'];
   const when = dir === 'out'
     ? (trip.outDate && trip.outDate < trip.start.date
       ? `Leave ${fmtDay(trip.outDate)} ${trip.outTime ? `at ${trip.outTime}` : 'evening'}${['car', 'bike'].includes(trip.outMode) ? ', a night on the way' : ''}, arrive ${fmtDay(trip.start.date)} by ${trip.start.time}`

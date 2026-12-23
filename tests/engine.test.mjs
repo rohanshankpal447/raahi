@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { suggestRoute, buildPlan } from '../js/engine.js';
+import { suggestRoute, buildPlan, legBetween } from '../js/engine.js';
 import { balances, settleUp } from '../js/money.js';
 import { longWeekends } from '../js/views/weekends.js';
 
@@ -170,4 +170,11 @@ test('last day: no dinner after you leave, and stops start on five-minute marks'
   const last = plan.days[plan.days.length - 1];
   assert.ok(last.items.filter(x => x.place).every(x => x.e <= 17 * 60), 'a stop after departure');
   for (const d of plan.days) for (const x of d.items) if (x.place && !x.place.slots) assert.equal(x.s % 5, 0, `${x.title} at ${x.s}`);
+});
+
+test('mountain legs: winding roads take longer than the plains', () => {
+  const p = { towns: [{ id: 'kalpa', name: 'Kalpa', lat: 31.53, lng: 78.27 }, { id: 'kaza', name: 'Kaza', lat: 32.23, lng: 78.07 }, { id: 'jaipur', name: 'Jaipur', lat: 26.91, lng: 75.79 }, { id: 'ajmer', name: 'Ajmer', lat: 26.45, lng: 74.64 }], legs: [] };
+  const hill = legBetween(p, 'kalpa', 'kaza'), flat = legBetween(p, 'jaipur', 'ajmer');
+  assert.ok(hill.hill && hill.hrs >= 5, `hill ${hill.km} km ${hill.hrs} h`);
+  assert.ok(!flat.hill && flat.hrs <= 3.5, `flat ${flat.km} km ${flat.hrs} h`);
 });

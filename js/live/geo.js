@@ -73,6 +73,13 @@ export async function searchPlaces(text, limit = 6, { typing = false, near = nul
   }
 }
 
+// The Himalaya and its foothills, where roads wind: about 1.8 times the straight line at 25 km/h.
+export function hilly(p) {
+  if (!p || p.lat == null) return false;
+  const { lat, lng } = p;
+  return (lat >= 29.6 && lat <= 37 && lng >= 73 && lng <= 81.2) || (lat >= 27 && lat <= 30.6 && lng > 81.2 && lng <= 88.3) || (lat >= 26.7 && lat <= 29.5 && lng > 88.3 && lng <= 97.5);
+}
+
 export function km(a, b) {
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(h));

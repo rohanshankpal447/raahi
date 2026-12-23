@@ -5,7 +5,7 @@
 import * as S from '../store.js';
 import { esc, $, fmtDay, addDays, today, toast, slug, toMin, toHM } from '../ui.js';
 import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET } from '../agent.js';
-import { searchPlaces, km, findPlace, rankPlaces } from '../live/geo.js';
+import { searchPlaces, km, findPlace, rankPlaces, hilly } from '../live/geo.js';
 import { aiTask } from '../live/aitask.js';
 import { regionPicks } from '../live/wikivoyage.js';
 import { whereIs } from '../live/where.js';
@@ -391,8 +391,10 @@ export function bindAgent(root, prof, startWith = '') {
       // By road, the drive sets the day: about 45 km/h on Indian highways and hill roads, with a break
       // every 200 km (an estimate). Leave early; arrive when the drive ends, not at a fixed hour.
       const lastTown = dests[dests.length - 1];
-      const roadKm = x => home ? km(home, x) * 1.3 : 0;
-      const roadHrs = x => roadKm(x) / (s.outMode === 'bike' ? 38 : roadKm(x) > 250 ? 45 : 50) + Math.floor(roadKm(x) / 200) * 0.5;
+      // Into the hills the road winds and slows: more road per straight km and a slower average (an estimate).
+      const roadKm = x => home ? km(home, x) * (hilly(x) ? 1.6 : 1.3) : 0;
+      const speed = x => (hilly(x) ? 32 : roadKm(x) > 250 ? 45 : 50) - (s.outMode === 'bike' ? 4 : 0);
+      const roadHrs = x => roadKm(x) / speed(x) + Math.floor(roadKm(x) / 200) * 0.5;
       const byRoad = dir => { const m = dir === 'out' ? s.outMode : s.retMode; return m === 'car' || m === 'bike' || m === 'bus' || (!m && roadKm(dir === 'out' ? dests[0] : lastTown) < 500); };
       const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60 / 15) * 15 % 60).padStart(2, '0')}`;
       let arrive = s.arriveTime, outTime = s.outTime, leaveBack = s.retTime, driveNote = '';
@@ -406,7 +408,7 @@ export function bindAgent(root, prof, startWith = '') {
           halt = start; start = addDays(start, 1);
           arrive = hm(Math.min(18 * 60, Math.ceil((6 * 60 + (hrs - 10) * 60) / 15) * 15));
         }
-        driveNote = `About ${Math.round(hrs)} h by ${s.outMode === 'bike' ? 'motorbike' : 'road'} (${Math.round(roadKm(dests[0]))} km at about ${s.outMode === 'bike' ? 38 : 45} km/h with breaks, an estimate)${halt ? `: too long for one day, so you stop for the night on the way and reach ${dests[0].name.split(',')[0]} on ${fmtDay(start)}` : ''}`;
+        driveNote = `About ${Math.round(hrs)} h by ${s.outMode === 'bike' ? 'motorbike' : 'road'} (${Math.round(roadKm(dests[0]))} km at about ${speed(dests[0])} km/h with breaks${hilly(dests[0]) ? ', slower on mountain roads' : ''}, an estimate)${halt ? `: too long for one day, so you stop for the night on the way and reach ${dests[0].name.split(',')[0]} on ${fmtDay(start)}` : ''}`;
       }
       // A long train or bus that sets off on the first day gets in the next day: the plan starts there.
       // About 55 km/h door to door for Indian express trains, an evening departure (an estimate).

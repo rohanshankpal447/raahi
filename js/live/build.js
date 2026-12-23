@@ -7,7 +7,8 @@ import * as wiki from './wiki.js';
 import * as wd from './wikidata.js';
 import * as gp from './google.js';
 import { parseOsm, parseText } from './hours.js';
-import { sunTable, km as dist, searchPlaces } from './geo.js';
+import { sunTable, km as dist, searchPlaces, hilly } from './geo.js';
+import { roadRoute } from './route.js';
 import { aiTask } from './aitask.js';
 import { googleKey, isOn } from '../connectors.js';
 import { today, slug } from '../ui.js';
@@ -348,6 +349,17 @@ export async function buildTown(town, onStep = () => {}) {
 // A whole trip: one or more towns combined into the planner's destination shape.
 export async function buildDest(towns, onStep) {
   const parts = await Promise.all(towns.map(t => buildTown(t, onStep)));
+  // Real road distances between the towns in order (OSRM). Its times are for open roads, so
+  // they are stretched: 30 percent more everywhere, and no faster than 25 km/h in the hills.
+  const legs = [];
+  if (parts.length > 1) {
+    const road = await Promise.race([roadRoute(parts.map(p => p.town)).catch(() => null), new Promise(r => setTimeout(() => r(null), 15000))]);
+    (road || []).forEach((l, i) => {
+      const a = parts[i].town, b = parts[i + 1].town, hill = hilly(a) && hilly(b);
+      const hrs = Math.max(l.min / 60 * 1.3, hill ? l.km / 25 : l.km / 55);
+      if (l.km > 0) legs.push({ a: a.id, b: b.id, km: Math.round(l.km), hrs: Math.round(hrs * 4) / 4, road: true, hill });
+    });
+  }
   const first = parts[0].town;
   const sun = sunTable(first.lat, first.lng);
   const india = first.lat > 6 && first.lat < 37.5 && first.lng > 68 && first.lng < 97.5;
@@ -359,7 +371,7 @@ export async function buildDest(towns, onStep) {
   return {
     id: 'live-' + parts.map(p => p.town.id).join('-'), live: true,
     name: parts.map(p => p.town.name).join(', '), region: first.region, center: [first.lat, first.lng],
-    loop: parts.map(p => p.town.id), towns: parts.map(p => p.town), legs: [], places: parts.flatMap(p => p.places),
+    loop: parts.map(p => p.town.id), towns: parts.map(p => p.town), legs, places: parts.flatMap(p => p.places),
     sun, bookings, tips, notes: parts.flatMap(p => p.notes),
     guide: Object.fromEntries(parts.filter(p => p.guide).map(p => [p.town.id, p.guide])),
     bands: india ? { budget: [1200, 3000], mid: [3000, 6500], upper: [6500, 13000], luxury: [13000, 35000] } : null,
