@@ -157,12 +157,12 @@ export function bindAgent(root, prof, startWith = '') {
       if (!s.region) s.places = [s.dest];
     }
     if (s.dest && !s.places.length && s.region) return ask('picks', { q: ai?.question });
-    // The chat AI says the trip is complete: budget and group size fall back to sensible defaults.
-    if (ai?.ready) {
+    // Budget and group size are never asked: sensible defaults show in the review, one tap to change.
+    const need = missing(s).filter(x => x !== 'budget' && x !== 'who');
+    if (!need.length) {
       if (!s.budget) { s.budget = 'mid'; s.assumed.budget = true; }
       if (!s.travellers) { s.travellers = 2; s.assumed.who = true; }
     }
-    const need = missing(s);
     if (!need.length && ai && !ai.ready && ai.question) return ask('clarify', { q: ai.question, opts: ai.options });
     const step = need[0] || 'review';
     const map = { dest: 'dest', picks: 'picks', home: 'home', dates: s.days ? 'start' : 'when', budget: 'budget', who: 'who' };
@@ -235,7 +235,9 @@ export function bindAgent(root, prof, startWith = '') {
             if (loc.events.length && end && s.events.some(e => e.date < loc.start || e.date > end)) s.events = loc.events;
           }
           hist.push({ role: 'assistant', content: [r.reply, r.question].filter(Boolean).join(' ') });
-          if (r.reply && r.reply !== r.question) bubble(esc(r.reply));
+          // The question gets its own bubble with answers to tap, so the reply drops any question of its own.
+          const rep = String(r.reply || '').split(/(?<=[.!?])\s+/).filter(x => !/\?\s*$/.test(x)).join(' ').trim();
+          if (rep && rep !== r.question) bubble(esc(rep));
           busy = false;
           return next(r);
         } catch (e) {

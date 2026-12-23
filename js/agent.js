@@ -183,9 +183,9 @@ export function parseTripPrompt(raw, now = today()) {
   if (out.start && out.end && !out.days) out.days = Math.round((Date.parse(out.end) - Date.parse(out.start)) / 864e5) + 1;
 
   // Budget: words, or an amount like "under 30k", "budget of ₹50,000", "1.5 lakh".
-  if (/\b(low|tight|shoestring|backpack(?:er|ing)?|cheap|economical|frugal)\b/.test(t)) out.budget = 'low';
-  else if (/\b(high|luxury|luxurious|lavish|premium|splurge|5 ?star|five star|fancy)\b/.test(t)) out.budget = 'high';
+  if (/\b(high|luxury|luxurious|lavish|premium|splurge|5 ?star|five star|fancy)\b/.test(t)) out.budget = 'high';
   else if (/\b(mid|medium|moderate|comfortable|mid-range|midrange|normal|standard)\b/.test(t)) out.budget = 'mid';
+  else if (/\b(low|tight|shoestring|backpack(?:er|ing)?|cheap|economical|frugal|budget (?:trip|travel|stay|hotels?)|on a budget)\b|,\s*budget\s*(?:,|$)|\bbudget\s*(?:,|$)/.test(t)) out.budget = 'low';
   const amt = t.match(/(?:₹|rs\.?|inr|budget(?: of| is)?|under|within|around|about)\s*([\d,.]+)\s*(k|thousand|l|lakh|lakhs|lac)?\b/);
   if (amt) {
     let v = parseFloat(amt[1].replace(/,/g, ''));

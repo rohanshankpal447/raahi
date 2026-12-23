@@ -1,6 +1,6 @@
 // Offline support: a small app shell cached on install, every other file cached when first used.
 // Live place data is cached by the app itself (localStorage), not here.
-const CACHE = 'raahi-v48';
+const CACHE = 'raahi-v49';
 // Only what the home page needs. Every other file is cached the first time it is used (see fetch below).
 const SHELL = ['./', 'index.html', 'assets/styles.css', 'assets/icon.svg', 'manifest.webmanifest', 'js/app.js', 'js/custom.js', 'js/fx.js', 'js/icons.js', 'js/live/ac.js', 'js/live/geo.js', 'js/live/net.js', 'js/store.js', 'js/tripgeo.js', 'js/ui.js', 'js/views/home.js'];
 
