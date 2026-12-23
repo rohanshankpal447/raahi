@@ -1436,3 +1436,11 @@ td.nw,td.num{white-space:nowrap}
 .backlink .ic{width:18px;height:18px;margin:0}
 h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
 @media(max-width:700px){.legend,.tmbar .nearby .small{display:none}}
+/* Bookings as a checklist (Things, Reminders): a round tick at the start of each row */
+.bkrow{position:relative;padding-left:44px!important}
+.bkrow .row .bkdone{position:absolute;left:0;top:14px;order:0;margin:0;width:28px;height:28px;min-height:0;padding:0;border-radius:50%;justify-content:center;border:1.5px solid color-mix(in srgb,var(--mute) 60%,transparent);background:none}
+.bkrow .bkdone span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.bkrow .bkdone .ic{opacity:0;width:15px;height:15px;color:#fff}
+.bkrow .bkdone[aria-pressed="true"]{background:#12b76a;border-color:#12b76a}
+.bkrow .bkdone[aria-pressed="true"] .ic{opacity:1}
+.bkrow .row{gap:8px}

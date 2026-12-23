@@ -266,7 +266,12 @@ function itinerary(el, trip, pack, r) {
     $$('[data-pane]', el).forEach(p => { p.hidden = p.dataset.pane !== t; });
     history.replaceState(null, '', `#/trip/${trip.id}${t === 'plan' ? '' : `?tab=${t}`}`);
   };
-  $$('[data-tab]', el).forEach(b => b.addEventListener('click', () => { show(b.dataset.tab); el.querySelector('.tabbar')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }));
+  $$('[data-tab]', el).forEach(b => b.addEventListener('click', () => {
+    show(b.dataset.tab);
+    // Only when scrolled past the trip header: land at the top of the new tab, under the bar.
+    const hero = el.querySelector('.trip-hero'); const y = hero ? hero.offsetTop + hero.offsetHeight - 56 : 0;
+    if (scrollY > y) scrollTo({ top: y, behavior: 'smooth' });
+  }));
   $$('.daytabs button', el).forEach(b => b.addEventListener('click', () => document.getElementById('day' + b.dataset.day)?.scrollIntoView({ behavior: 'smooth' })));
   $('#leftovers', el)?.addEventListener('click', async () => {
     const v = await sheet({ title: `${plan.leftovers.length} more places`, sub: 'They did not fit the days. Tap one to add it to a day.', cols: 1, items: plan.leftovers.map(l => ({ value: l.place.id, label: l.place.name, sub: `${townName(pack, l.place.town)}${l.why ? `. ${l.why}` : ''}`, icon: icon(catIcon(l.place.cat?.[0])) })) });
