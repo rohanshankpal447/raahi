@@ -1476,3 +1476,37 @@ h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
 .tcard .tc-more{position:absolute;top:10px;right:10px;z-index:2;color:#fff;background:rgba(13,18,38,.35);backdrop-filter:blur(8px)}
 .tcard:hover img{transform:scale(1.03)}
 .tc-a img{transition:transform .5s ease}
+/* Settings as grouped rows (iOS Settings) */
+.setwrap{max-width:680px}
+.set-h{font-size:13px;font-weight:700;color:var(--mute);margin:28px 4px 8px;letter-spacing:0}
+.setgroup{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:10px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:14px 16px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;font:inherit;color:inherit}
+.setgroup>.setrow:first-child{border-top:0}
+.setrow>span{display:grid;gap:3px;min-width:0}
+.setrow>span.seg{display:flex;flex-wrap:wrap;gap:6px}
+.setrow b{font-weight:600}
+.setrow.nav{cursor:pointer;min-height:60px}
+.setrow.nav:hover{background:var(--soft,rgba(0,0,0,.03))}
+.setrow.nav svg{flex:none;width:18px;height:18px;color:var(--mute)}
+.setrow.f{display:grid;gap:6px;font-size:14px;font-weight:600}
+.setrow.f input,.setrow.f select{font-weight:400}
+.setrow.f .f,.setrow.f label{margin:0}
+.setrow.sw .switch>span:last-child{display:grid;gap:4px}
+.setadv{margin-top:8px}
+.setadv summary{cursor:pointer;list-style:none}
+.setadv summary::-webkit-details-marker{display:none}
+.setadv summary::after{content:" +";color:var(--acc)}
+.setadv[open] summary::after{content:" -"}
+.setadv>p{margin:0 4px 10px}
+.setadv .btn{margin-top:4px}
+.sheet .stops{display:grid}
+.sheet .stopr{display:flex;align-items:center;gap:6px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:4px 0}
+.sheet .stopr:first-child{border-top:0}
+.srow{flex:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;cursor:pointer;min-width:0}
+.srow>span:first-child{display:grid;gap:2px;min-width:0}
+.srow .warn{color:#b54708}
+.switch.sm .track{width:44px;height:26px;margin:0}
+.switch.sm .track::after{width:20px;height:20px}
+.switch.sm input:checked + .track::after{transform:translateX(18px)}
+.icbtn.up svg{transform:rotate(-90deg)}
+.icbtn.up:disabled{opacity:.25}
