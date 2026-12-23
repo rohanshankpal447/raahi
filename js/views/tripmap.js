@@ -114,9 +114,8 @@ function draw(el, trip, M, r) {
 
   el.innerHTML = `
   <section class="band zone" style="padding-bottom:12px"><div class="wrap">
-    <p class="small mute"><a href="#/">Plan</a> / <a href="${esc(M.back)}">${esc(M.backLabel)}</a> / Map</p>
-    <h1>${esc(trip.title)}</h1>
-    ${M.custom ? '' : `<div class="vseg noprint" role="tablist" aria-label="View" style="margin:2px 0 10px"><a role="tab" aria-selected="false" href="#/trip/${esc(trip.id)}">${icon('calendar')}List</a><a class="on" role="tab" aria-selected="true" href="#/map/${esc(trip.id)}?day=${all ? 'all' : di}">${icon('route')}Map</a></div>`}
+    <a class="backlink noprint" href="${esc(M.back)}">${icon('back')}${esc(M.backLabel)}</a>
+    <h1 class="h-mid">${esc(trip.title)}</h1>
     <div class="daytabs noprint" role="tablist">
       <a role="tab" class="${all ? 'on' : ''}" href="#/map/${esc(trip.id)}?day=all"><b>All days</b><span class="small mute">${M.days.length} day${M.days.length > 1 ? 's' : ''}</span></a>
       ${M.days.map(d => `<a role="tab" class="${d.i === di ? 'on' : ''}" href="${hrefDay(d.i)}"><b>Day ${d.i + 1}</b><span class="small mute">${esc(d.date ? fmtDay(d.date) : d.title || '')}</span></a>`).join('')}
@@ -126,14 +125,13 @@ function draw(el, trip, M, r) {
     <div>
       <div class="row tmbar">
         ${cur ? `
-        <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
+        <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''}</span>
         <span class="nearby" role="group" aria-label="Show near these stops"><span class="small mute">Near these stops:</span>
           <button class="ghost sm" id="eatnear" type="button" aria-pressed="false">${CHIP.food}</button>
           <button class="ghost sm" id="ess" type="button" aria-pressed="false">${CHIP.ess}</button>
           ${M.custom ? `<button class="ghost sm" id="miss" type="button" aria-pressed="false">${CHIP.miss}</button>` : ''}</span>
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
         <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute" id="holi" aria-live="polite"></span><span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${t.min < 90 ? `${Math.round(t.min)} minutes` : `${Math.round(t.min / 60 * 10) / 10} hours`} on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
-        <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
         <button class="ghost sm" id="saveshare" type="button">${icon('send')}Save or share</button>
         <div hidden><button id="ics" type="button"></button><button id="wa" type="button"></button><button id="share" type="button"></button><button id="csv" type="button"></button><button id="prt" type="button"></button></div>
       </div>

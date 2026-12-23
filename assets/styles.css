@@ -1432,3 +1432,7 @@ td.nw,td.num{white-space:nowrap}
 .day .dpicks{margin:6px 0 8px;padding:0;display:block}
 .mealpicks .dp{display:block!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 0 8px!important}.mealpicks .dp a{display:inline!important;padding:0!important;background:none!important;border:0!important;font-weight:600;color:var(--ink)}
 @media(max-width:480px){.livesw>span:not(.ldot){display:none}.livesw{padding:0;width:36px;height:36px;justify-content:center;min-width:0}}
+.backlink{display:inline-flex;align-items:center;gap:4px;font-size:14.5px;font-weight:600;color:var(--sig);text-decoration:none;margin:0 0 6px}
+.backlink .ic{width:18px;height:18px;margin:0}
+h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
+@media(max-width:700px){.legend,.tmbar .nearby .small{display:none}}
