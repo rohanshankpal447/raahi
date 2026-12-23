@@ -21,7 +21,7 @@ const EXAMPLES = [
   'Japan 8 days in April from Delhi, luxury, must visit Tokyo, Kyoto and Osaka'
 ];
 const WEEKEND_FROM = ['Goa', 'Rajasthan', 'Kerala', 'Himachal Pradesh', 'Japan', 'Bali'];
-const MODE = { train: 'train', flight: 'flight', bus: 'bus', car: 'road' };
+const MODE = { train: 'train', flight: 'flight', bus: 'bus', car: 'road', bike: 'motorbike' };
 const SCALARS = ['home', 'dest', 'start', 'end', 'budget', 'pace', 'outDate', 'outTime', 'outMode', 'arriveTime', 'retFrom', 'retDate', 'retTime', 'retMode', 'diet'];
 const DIET_WORD = { vegetarian: 'Vegetarian', vegan: 'Vegan', jain: 'Jain', eggetarian: 'Veg, eggs fine', halal: 'Halal', nonveg: 'Non-veg' };
 const NUMBERS = ['days', 'month', 'amount', 'travellers'];
@@ -220,6 +220,14 @@ export function bindAgent(root, prof, startWith = '') {
           // Only what was said: the AI may invent a start date for "in April", or train and arrival times.
           const said = hist.filter(m => m.role === 'user').map(m => m.content).join('. ');
           const heard = parseTripPrompt(said);
+          // What the traveller said in plain words wins over the AI's reading of it.
+          // The latest message that says it counts, so "actually 4 of us" corrects "3 friends".
+          const each = hist.filter(m => m.role === 'user').map(m => parseTripPrompt(m.content)).reverse();
+          const last = k => each.find(x => x[k])?.[k];
+          if (last('budget')) { s.budget = last('budget'); delete s.assumed.budget; }
+          if (last('travellers')) { s.travellers = last('travellers'); delete s.assumed.who; }
+          if (last('outMode') && !s.outMode) s.outMode = last('outMode');
+          if (last('retMode') && !s.retMode) s.retMode = last('retMode');
           if (!heard.start && !/\b(today|tomorrow|tonight|weekend|next week|this week|\d{1,2}(st|nd|rd|th)?\s+(of\s+)?[a-z]{3,9}|[a-z]{3,9}\s+\d{1,2}(st|nd|rd|th)?\b)/i.test(said)) {
             const days = s.days || (s.start && s.end ? Math.round((Date.parse(s.end) - Date.parse(s.start)) / 864e5) + 1 : 0);
             Object.assign(s, { start: '', end: '', outDate: '', retDate: '', days, month: s.month || +(r.trip.start || '').slice(5, 7) || 0 });
@@ -359,15 +367,15 @@ export function bindAgent(root, prof, startWith = '') {
       // every 200 km (an estimate). Leave early; arrive when the drive ends, not at a fixed hour.
       const lastTown = dests[dests.length - 1];
       const roadKm = x => home ? km(home, x) * 1.3 : 0;
-      const roadHrs = x => roadKm(x) / (roadKm(x) > 250 ? 45 : 50) + Math.floor(roadKm(x) / 200) * 0.5;
-      const byRoad = dir => { const m = dir === 'out' ? s.outMode : s.retMode; return m === 'car' || m === 'bus' || (!m && roadKm(dir === 'out' ? dests[0] : lastTown) < 500); };
+      const roadHrs = x => roadKm(x) / (s.outMode === 'bike' ? 38 : roadKm(x) > 250 ? 45 : 50) + Math.floor(roadKm(x) / 200) * 0.5;
+      const byRoad = dir => { const m = dir === 'out' ? s.outMode : s.retMode; return m === 'car' || m === 'bike' || m === 'bus' || (!m && roadKm(dir === 'out' ? dests[0] : lastTown) < 500); };
       const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60 / 15) * 15 % 60).padStart(2, '0')}`;
       let arrive = s.arriveTime, outTime = s.outTime, leaveBack = s.retTime, driveNote = '';
       if (!arrive && home && byRoad('out') && roadKm(dests[0]) > 120) {
         const go = toMin(outTime || '06:00'), hrs = roadHrs(dests[0]);
         outTime ||= '06:00';
         arrive = hm(Math.min(20 * 60, Math.ceil((go + hrs * 60) / 15) * 15));
-        driveNote = `About ${Math.round(hrs)} h by road (${Math.round(roadKm(dests[0]))} km at about 45 km/h with breaks, an estimate)`;
+        driveNote = `About ${Math.round(hrs)} h by ${s.outMode === 'bike' ? 'motorbike' : 'road'} (${Math.round(roadKm(dests[0]))} km at about ${s.outMode === 'bike' ? 38 : 45} km/h with breaks, an estimate)`;
       }
       // A long train or bus that sets off on the first day gets in the next day: the plan starts there.
       // About 55 km/h door to door for Indian express trains, an evening departure (an estimate).

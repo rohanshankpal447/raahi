@@ -323,8 +323,8 @@ export function buildPlan(pack, trip, prof) {
       // Your own car leaves when you are ready; a train or bus needs time at the station.
       // A station outside town (reach: minutes to get there) needs that ride plus 30 minutes there.
       const reach = +trip.end.reach || 0;
-      ctx.hardEnd = endT - (reach ? reach + 30 : trip.retMode === 'car' ? 15 : STATION_BUF);
-      const STATION_BUFFER = reach ? reach + 30 : trip.retMode === 'car' ? 15 : STATION_BUF;
+      ctx.hardEnd = endT - (reach ? reach + 30 : ['car', 'bike'].includes(trip.retMode) ? 15 : STATION_BUF);
+      const STATION_BUFFER = reach ? reach + 30 : ['car', 'bike'].includes(trip.retMode) ? 15 : STATION_BUF;
       const leg = legBetween(pack, from, to);
       ctx.items.push({ s: endT, e: endT, kind: 'travel', title: `Depart ${trip.end.label || nameOf(pack, to)}`, why: [trip.retTrain ? `${[trip.retTrain.number, trip.retTrain.name].filter(Boolean).join(' ')}, the train you picked` : 'Fixed by you'] });
       if (reach) {

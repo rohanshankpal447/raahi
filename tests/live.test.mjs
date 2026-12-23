@@ -186,3 +186,13 @@ test('reader: leave words and travel mode around the date', async () => {
   const c = parseTripPrompt('delhi to jaipur by overnight train on 12 feb, 3 days', '2026-12-23');
   assert.equal(c.outDate, '2027-02-12'); assert.equal(c.start, '2027-02-13');
 });
+
+test('reader: friends in text speak, bikes and road trips, budget said once', async () => {
+  const { parseTripPrompt } = await import('../js/agent.js');
+  const a = parseTripPrompt('spiti valley 7 days from delhi in june on bikes, 3 frnds, budget', '2026-12-23');
+  assert.equal(a.travellers, 3); assert.equal(a.outMode, 'bike'); assert.equal(a.retMode, 'bike'); assert.equal(a.budget, 'low');
+  const b = parseTripPrompt('road trip from bangalore to coorg this weekend', '2026-12-23');
+  assert.equal(b.outMode, 'car'); assert.equal(b.start, '2026-12-26');
+  const c = parseTripPrompt('mumbai to ranthambore 4 days, leaving 12 feb by train', '2026-12-23');
+  assert.equal(c.retMode, '');
+});

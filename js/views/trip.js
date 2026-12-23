@@ -468,7 +468,7 @@ function homeLeg(trip, pack, dir) {
   if (same) return '';
   const india = !!pack.costs;
   const said = dir === 'out' ? trip.outMode : trip.retMode;
-  const MODE = { train: 'By train', flight: 'By air', bus: 'By bus', car: 'By road' };
+  const MODE = { train: 'By train', flight: 'By air', bus: 'By bus', car: 'By road', bike: 'By motorbike' };
   const how = said ? `${MODE[said] || said}, as you planned` : road == null ? '' : road < 250 ? 'By road: a cab, your own car or a bus' : road < 700 ? 'An overnight or day train, or a bus' : india ? 'A flight, or an overnight train' : 'A flight';
   const why = road == null ? ['Distance unknown: Raahi could not place your home on the map.'] : [...(trip.driveNote && dir === 'out' ? [trip.driveNote] : []), `About ${road} km by road (straight line times 1.25, an estimate).`, said ? `You said ${said}, so Raahi keeps it.` : road < 250 ? 'Under about 250 km, road is usually quickest door to door.' : road < 700 ? 'Between 250 and 700 km, a train saves a night of driving and is often cheapest.' : 'Over 700 km, a flight saves most of a day; overnight trains still work in India.'];
   const when = dir === 'out'
@@ -486,7 +486,7 @@ function homeLeg(trip, pack, dir) {
     <p class="small">${esc(when)}${road ? ` · about ${road} km` : ''}${how ? ` · ${esc(how)}` : ''} ${whyChip(why)}</p>
     ${(dir === 'out' ? trip.outTrain : trip.retTrain) ? (() => { const x = dir === 'out' ? trip.outTrain : trip.retTrain; return `<p class="small hl-pick">${icon('train')}<b>${esc([x.number, x.name].filter(Boolean).join(' '))}</b> ${esc(x.from)} ${esc(x.dep)} to ${esc(x.to)} ${esc(x.arr)}${x.days ? ` (+${x.days} day)` : ''} <span class="mute">your pick; times from the AI, check on IRCTC</span></p>`; })() : ''}
     <p class="hl-links">${links.map(([u, l]) => `<a class="ghost sm" href="${esc(u)}"${/^https?:/.test(u) ? ' target="_blank" rel="noopener"' : ''}>${esc(l)}</a>`).join('')}${g('transit') ? `<a class="ghost sm" href="${esc(g('transit'))}" target="_blank" rel="noopener">${icon('bus')}Public transport</a>` : ''}${g('driving') ? `<a class="ghost sm" href="${esc(g('driving'))}" target="_blank" rel="noopener">Drive</a>` : ''}</p>
-    ${road != null && road >= 150 && said !== 'car' ? `<div class="legopts noprint" data-legdir="${dir}"></div>` : ''}
+    ${road != null && road >= 150 && said !== 'car' && said !== 'bike' ? `<div class="legopts noprint" data-legdir="${dir}"></div>` : ''}
   </div></article>`;
 }
 
@@ -583,7 +583,7 @@ function item(it, prof, date, trip = {}) {
     ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
     ${p?.tip && cleanTip(p.tip) ? `<p class="small mute">${esc(cleanTip(p.tip))}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
     ${it.kind === 'meal' && !p ? '<div class="mealpicks noprint" data-meal></div>' : ''}
-    ${it.kind === 'travel' && it.fromName && it.toName && trip.outMode !== 'car' ? `<p class="small transit noprint">${icon('bus')}<a href="${esc(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`)}" target="_blank" rel="noopener">Bus or train on Google Maps</a> · <a href="${esc(C.list('trains', 'link').find(x => x.id === 'redbus')?.url({ from: it.fromName, to: it.toName }) || '')}" target="_blank" rel="noopener">redBus</a> · <a href="${esc(`https://www.rome2rio.com/map/${encodeURIComponent(it.fromName)}/${encodeURIComponent(it.toName)}`)}" target="_blank" rel="noopener">Every way there</a></p>` : ''}
+    ${it.kind === 'travel' && it.fromName && it.toName && !['car', 'bike'].includes(trip.outMode) ? `<p class="small transit noprint">${icon('bus')}<a href="${esc(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`)}" target="_blank" rel="noopener">Bus or train on Google Maps</a> · <a href="${esc(C.list('trains', 'link').find(x => x.id === 'redbus')?.url({ from: it.fromName, to: it.toName }) || '')}" target="_blank" rel="noopener">redBus</a> · <a href="${esc(`https://www.rome2rio.com/map/${encodeURIComponent(it.fromName)}/${encodeURIComponent(it.toName)}`)}" target="_blank" rel="noopener">Every way there</a></p>` : ''}
     ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${p.lat && !p.approx ? C.list('cabs', 'link').slice(0, 2).map(c => `<a href="${esc(c.url({ lat: p.lat, lng: p.lng, name: p.name }))}" target="_blank" rel="noopener">${esc(c.name)} here</a>`).join('') : ''}${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
   </div></div></li>`;
 }

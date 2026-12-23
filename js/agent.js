@@ -35,7 +35,7 @@ function clock(s) {
   if (m[3]) { if (/pm/i.test(m[3]) && h < 12) h += 12; if (/am/i.test(m[3]) && h === 12) h = 0; }
   return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : '';
 }
-const modeOf = s => /\btrain|rail\b/.test(s) ? 'train' : /\bfl(?:y|ight)\b/.test(s) ? 'flight' : /\bbus\b/.test(s) ? 'bus' : /\b(?:drive|driving|car|road ?trip)\b/.test(s) ? 'car' : '';
+const modeOf = s => /\btrain|rail\b/.test(s) ? 'train' : /\bfl(?:y|ight)\b/.test(s) ? 'flight' : /\bbus\b/.test(s) ? 'bus' : /\b(?:bikes?|motorbikes?|motorcycles?|bullet|royal enfield|riding|ride)\b/.test(s) ? 'bike' : /\b(?:drive|driving|car|road ?trip|self drive)\b/.test(s) ? 'car' : '';
 const NOT_PLACE = new RegExp(`^(?:${[...WDS, 'morning', 'afternoon', 'evening', 'night', 'safari', 'safaris', 'wedding', 'back', 'home', 'train', 'flight', 'bus', 'day', 'days', 'we', 'i', 'it', 'there', 'both', 'next', 'the', 'a', 'our', 'my', 'friend', 'friends', 'attend', 'leave', 'return', 'come', 'reach', 'stay', 'rest', 'explore', 'just', 'also', 'go', 'head', 'drive', 'take', 'catch', 'by', 'in', 'on', 'at', 'for'].join('|')})$`, 'i');
 
 export function parseTripPrompt(raw, now = today()) {
@@ -144,16 +144,25 @@ export function parseTripPrompt(raw, now = today()) {
     const last = wds.sort().pop();
     if (last && last >= out.start) out.end = last;
   }
+  // A way of travelling said anywhere: "on bikes", "by car", "road trip", "self drive".
+  if (!out.outMode) {
+    const how = t.match(/\b(?:by|on|via|in (?:a|an|our|my))\s+(?:our\s+|my\s+)?(train|rail|flights?|plane|bus|car|cab|taxi|suv|bikes?|motorbikes?|motorcycles?|bullets?|road)\b/);
+    out.outMode = how ? (modeOf(how[1]) || (/plane/.test(how[1]) ? 'flight' : 'car')) : /\b(?:road ?trip|self[- ]drive|driving down|bike trip|ride to)\b/.test(t) ? modeOf(t.match(/\b(?:road ?trip|self[- ]drive|driving down|bike trip|ride to)\b/)[0]) : '';
+  }
   // The way home: "leave bundi to mumbai by wednesday night 9pm train".
   const back = [...t.matchAll(/\b(?:leave|leaving|return(?:ing)?|back home|head(?:ing)? home|depart(?:ing)?|train back|flight back|fly back)\b[^.;!?]*/g)].pop();
   if (back) {
     const b = back[0];
     out.retTime = clock(b); out.retMode = modeOf(b);
+    // "leaving 12 feb by train" is the way out, not home.
+    if (out.outDate && /^(?:leave|leaving|depart(?:ing)?)\s+(?:on\s+)?\d/.test(b)) { out.retTime = ''; out.retMode = ''; }
     const from = b.match(/^(?:leave|leaving|depart(?:ing)?)\s+(?:from\s+)?([a-z][a-z ]{1,30}?)(?=\s+(?:to|for|by|on|at|and|in)\b|$)/);
     if (from && !NOT_PLACE.test(from[1].trim())) out.retFrom = cap(from[1]);
     const w = b.match(/\b(sunday|monday|tuesday|tues|wednesday|weds|thursday|thurs|friday|saturday)\b/);
     if (w && (out.outDate || out.start)) out.retDate = onOrAfter(out.outDate || out.start, wdIndex(w[1]));
   }
+
+  if (!out.retMode && (out.outMode === 'car' || out.outMode === 'bike')) out.retMode = out.outMode;
 
   // Fixed times: "saturday afternoon safari", "wedding by tuesday evening 5pm".
   const base = out.outDate || out.start;
@@ -200,7 +209,7 @@ export function parseTripPrompt(raw, now = today()) {
   }
 
   // Who: "solo", "couple", "2 of us", "family of 4", "with kids", "5 friends".
-  const who = t.match(/\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s*(?:of us|people|persons|adults|pax|travell?ers|friends|members)\b/) || t.match(/\bfamily of (\d{1,2}|two|three|four|five|six|seven|eight)\b/) || t.match(/\bgroup of (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b/);
+  const who = t.match(/\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s*(?:of us|people|persons|adults|pax|travell?ers|friends|frnds|frands|buddies|mates|members|guys|girls|bikers|riders)\b/) || t.match(/\bfamily of (\d{1,2}|two|three|four|five|six|seven|eight)\b/) || t.match(/\bgroup of (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b/);
   const forN = !who && t.match(/\bfor (\d{1,2}|two|three|four|five|six)\b(?!\s*(?:days?|nights?|weeks?|hours?|k\b|lakh|thousand))/);
   if (who) out.travellers = num(who[1]);
   else if (forN) out.travellers = num(forN[1]);
@@ -208,7 +217,7 @@ export function parseTripPrompt(raw, now = today()) {
   else if (/\bwith (?:my )?(?:parents|mom and dad|mum and dad)\b/.test(t)) out.travellers = 3;
   else if (/\b(couple|honeymoon|my wife|my husband|my partner|girlfriend|boyfriend|anniversary|with (?:my )?(?:mom|mum|mother|dad|father|brother|sister|friend))\b/.test(t)) out.travellers = 2;
   else if (/\bfamily\b/.test(t)) out.travellers = 4;
-  else if (/\bfriends\b/.test(t)) out.travellers = 4;
+  else if (/\b(friends|frnds|buddies)\b/.test(t)) out.travellers = 4;
   out.kids = /\b(kids?|children|child|toddler|baby|son|daughter)\b/.test(t);
 
   if (/\b(relaxed|slow|chill|easy|laid back|leisurely|no rush)\b/.test(t)) out.pace = 'light';
