@@ -43,7 +43,8 @@ export function agentHero(prof) {
 
 export function bindAgent(root, prof, startWith = '') {
   const chat = $('#chat', root), input = $('#ask-in', root);
-  const s = { diet: '', home: '', dest: '', places: [], info: {}, days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outTime: '', outMode: '', arriveTime: '', retFrom: '', retDate: '', retTime: '', retMode: '', events: [], notes: [], assumed: {}, region: null, homeGeo: null, step: '' };
+  const blank = () => ({ diet: '', home: '', dest: '', places: [], info: {}, days: 0, start: '', end: '', month: 0, budget: '', amount: 0, travellers: 0, kids: false, pace: '', interests: [], outDate: '', outTime: '', outMode: '', arriveTime: '', retFrom: '', retDate: '', retTime: '', retMode: '', events: [], notes: [], assumed: {}, region: null, homeGeo: null, step: '' });
+  const s = blank();
   const hist = [];                 // the conversation, for the chat AI
   let busy = false, aiFails = 0, toldLocal = false, lastAsk = '', lastSnap = '';
 
@@ -177,7 +178,14 @@ export function bindAgent(root, prof, startWith = '') {
   const readLocal = (text, fromChip) => {
     const before = snap();
     const p = parseTripPrompt(text);
+    // "Make it 4 days": the length changes, so the last day follows from the first.
+    if (p.days && !p.start && !p.end && s.start) { s.end = ''; s.retDate = ''; }
     merge(p);
+    // "Change to Kerala", "Kerala instead", "go to Goa instead": a new destination.
+    const sw = text.match(/\b(?:change|switch)(?: it| the place| destination)? to ([a-z][a-z .'-]{2,30})$/i) || text.match(/^(?:no,? |actually,? )?(?:go to |make it )?([a-z][a-z .'-]{2,30}) instead$/i);
+    if (sw && !/^(train|bus|car|bike|flight|plane|road|budget|luxury|cheap|comfortable|veg|vegetarian|non ?veg|jain|morning|evening|night|\d.*)$/i.test(sw[1].trim())) {
+      s.dest = sw[1].trim().replace(/\b\w/g, c => c.toUpperCase()); s.places = []; s.region = null; s.info = {};
+    }
     const all = parseTripPrompt(hist.filter(m => m.role === 'user').map(m => m.content).join('. '));
     for (const k of SCALARS) if (!s[k] && all[k]) s[k] = all[k];
     for (const k of NUMBERS) if (!s[k] && all[k]) s[k] = all[k];
@@ -209,6 +217,12 @@ export function bindAgent(root, prof, startWith = '') {
   // One message from the traveller, typed, spoken or tapped.
   const turn = async (text, fromChip = false) => {
     text = String(text || '').trim(); if (!text || busy) return;
+    // "Start over": a clean slate, no AI call needed.
+    if (/^(start (over|again)|restart|reset|new trip|clear( it| all)?|cancel( that| it)?)[.!]?$/i.test(text)) {
+      Object.assign(s, blank()); hist.length = 0; lastAsk = ''; lastSnap = '';
+      bubble('Fresh start. Where would you like to go, and from where?');
+      return;
+    }
     busy = true;
     try {
       if (!s.text && !fromChip) s.text = text;

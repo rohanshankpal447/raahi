@@ -104,7 +104,7 @@ export function parseTripPrompt(raw, now = today()) {
 
   // Length: "5 days", "4 nights", "a week", "long weekend", "weekend".
   const dd = t.match(/\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen)\s*(?:-|\s)?(days?|nights?|weeks?)\b/);
-  if (dd) { const n = num(dd[1]); out.days = /night/.test(dd[2]) ? n + 1 : /week/.test(dd[2]) ? n * 7 : n; }
+  if (dd) { const n = num(dd[1]); out.days = Math.min(60, /night/.test(dd[2]) ? n + 1 : /week/.test(dd[2]) ? n * 7 : n); }
   else if (/\blong weekend\b/.test(t)) out.days = 3;
   else if (/\bweekend\b/.test(t)) out.days = 2;
 
