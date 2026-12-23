@@ -129,7 +129,9 @@ const GENERIC = new Set(['mahal', 'palace', 'temple', 'mandir', 'fort', 'lake', 
 // Not places a traveller visits, even when a map or guide lists them.
 const JUNK = /\b(hospital|clinic|post office|police|bank|atm|embassy|consulate|school|college|university|office|petrol|fuel|bus stand|bus stop|railway station|airport|utsav|festival|fair|shop|store|showroom|agency|rental|climbing gym)\b/i;
 const COUNTRY = /^(united states|united kingdom|india|china|japan|france|germany|italy|spain|portugal|canada|australia|russia|brazil|netherlands|belgium|switzerland|austria|ireland)$/i;
-const isJunk = name => !name || JUNK.test(name) || COUNTRY.test(name.trim());
+// A category, not a place: "Hindu temples", "Tibetan Buddhist temple", "Waterfall".
+const NO_NAME = /^(the\s+)?((hindu|buddhist|tibetan|jain|sikh|christian|muslim|local|famous)\s+)*(temples?|monaster(y|ies)|gompas?|churche?s?|mosques?|gurudwaras?|shrines?|waterfalls?|lakes?|villages?|forts?|museums?|viewpoints?|view points?|caves?|parks?|gardens?|markets?)$/i;
+const isJunk = name => !name || JUNK.test(name) || COUNTRY.test(name.trim()) || NO_NAME.test(name.trim());
 
 // One town: candidates from every source, merged by name and distance.
 export async function buildTown(town, onStep = () => {}) {
