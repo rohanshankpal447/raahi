@@ -30,7 +30,9 @@ const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
 export const travellerProfile = trip => {
   const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
   const base = S.blend(list.length ? list : [S.active()]);
-  return Object.assign({}, base, { pace: trip.pace || base.pace }, trip.budget ? { budget: { low: 'budget', mid: 'mid', high: 'premium' }[trip.budget] || base.budget } : {}, trip.diet ? { diet: trip.diet } : {}, trip.gems ? { gems: true } : {});
+  // What they said they love for this trip lifts those interests, without lowering the others.
+  const weights = trip.likes?.length ? Object.fromEntries(Object.entries(base.weights || {}).map(([k, v]) => [k, trip.likes.includes(k) ? Math.max(v, 0.9) : v])) : base.weights;
+  return Object.assign({}, base, { pace: trip.pace || base.pace, weights }, trip.budget ? { budget: { low: 'budget', mid: 'mid', high: 'premium' }[trip.budget] || base.budget } : {}, trip.diet ? { diet: trip.diet } : {}, trip.gems ? { gems: true } : {});
 };
 
 export async function render(el, r) {

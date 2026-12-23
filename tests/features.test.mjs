@@ -749,3 +749,10 @@ test('a leading list of places is several stops, typed any way', async () => {
   assert.deepEqual(A.parseTripPrompt('me and my wife to Goa for 4 days', '2026-12-23').places, []);
   assert.equal(A.parseTripPrompt('family and friends trip to Coorg', '2026-12-23').dest, 'Coorg');
 });
+
+test('what someone says they love becomes planner interests, and the trip leans that way', async () => {
+  const A = await import('../js/agent.js');
+  assert.deepEqual(A.parseTripPrompt('Coorg for the weekend from Bengaluru, coffee estates and waterfalls', '2026-12-23').interests, ['nature']);
+  assert.deepEqual(A.parseTripPrompt('Rajasthan 5 days, forts, street food and a safari', '2026-12-23').interests.sort(), ['food', 'heritage', 'wildlife']);
+  assert.deepEqual(A.likesOf('Kerala with kids'), []);
+});

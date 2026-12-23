@@ -236,7 +236,7 @@ export function parseTripPrompt(raw, now = today()) {
   else if (/\b(packed|intense|cover a lot|maximum|as much as|fast)\b/.test(t)) out.pace = 'intense';
   // Diet, so food picks and the trip brief fit from the first message.
   out.diet = /\bjain\b/.test(t) ? 'jain' : /\bvegan\b/.test(t) ? 'vegan' : /\b(eggetarian|veg but eggs|eggs? (?:is|are) fine)\b/.test(t) ? 'eggetarian' : /\bhalal\b/.test(t) ? 'halal' : /\b(non[- ]?veg(?:etarian)?|meat lover|seafood)\b/.test(t) ? 'nonveg' : /\b(vegetarian|pure veg|veggie|veg)\b/.test(t) ? 'vegetarian' : '';
-  out.interests = ['wildlife', 'forts', 'palaces', 'beaches', 'trek', 'hiking', 'food', 'temples', 'nightlife', 'shopping', 'museums', 'photography', 'nature', 'adventure'].filter(w => t.includes(w));
+  out.interests = likesOf(t);
   return out;
 }
 
@@ -268,3 +268,17 @@ export function startInMonth(month, now = today()) {
   while (weekday(d) !== 5) d = addDays(d, 1);
   return d;
 }
+
+// Everyday words for what someone loves, mapped to the planner's interest keys, so "coffee estates and waterfalls" lifts nature.
+const LIKES = {
+  heritage: /\b(forts?|palaces?|heritage|histor\w*|monuments?|ruins|castles?|architecture|havelis?|old city|stepwells?|cenotaphs?)\b/,
+  nature: /\b(nature|hills?|mountains?|lakes?|waterfalls?|falls|beach(es)?|coffee estates?|tea gardens?|valleys?|forests?|gardens?|backwaters|islands?|snow|countryside|scenery|greenery)\b/,
+  wildlife: /\b(wildlife|safaris?|birds?|birding|tigers?|elephants?|national parks?|jungle)\b/,
+  food: /\b(food\w*|street food|cafes?|cuisine|eat(ing)?|restaurants?|thalis?|dhabas?)\b/,
+  spiritual: /\b(temples?|spiritual|shrines?|churches|mosques?|monaster\w*|ghats?|pilgrimage|dargah)\b/,
+  adventure: /\b(treks?|trekking|hik\w*|rafting|paragliding|adventure|climb\w*|scuba|diving|camping|surf\w*|zip ?line)\b/,
+  shopping: /\b(shopping|markets?|bazaars?|crafts?|souvenirs?)\b/,
+  photography: /\b(photo\w*|sunrises?|sunsets?|views?|viewpoints?|instagram\w*)\b/,
+  art: /\b(art|galler\w*|museums?|culture|music|dance|theatre|crafts? villages?)\b/
+};
+export const likesOf = text => Object.keys(LIKES).filter(k => LIKES[k].test(String(text || '').toLowerCase()));

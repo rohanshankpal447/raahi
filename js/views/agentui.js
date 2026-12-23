@@ -4,7 +4,7 @@
 // what is still missing, one question at a time, and never the same question twice in a row.
 import * as S from '../store.js';
 import { esc, $, fmtDay, addDays, today, toast, slug, toMin, toHM } from '../ui.js';
-import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET } from '../agent.js';
+import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET, likesOf } from '../agent.js';
 import { searchPlaces, km, findPlace, rankPlaces, hilly } from '../live/geo.js';
 import { aiTask } from '../live/aitask.js';
 import { regionPicks } from '../live/wikivoyage.js';
@@ -16,11 +16,11 @@ import { go } from '../app.js';
 
 const EXAMPLES = [
   'From Mumbai to Rajasthan for 5 days in February, comfortable budget, 2 of us, must see Ranthambore, Bundi and Chittorgarh',
-  'Weekend from Bengaluru, cheap, with friends, somewhere with hills',
+  'Coorg for the weekend from Bengaluru, cheap, 4 friends, coffee estates and waterfalls',
   'Kerala for a family of 4 with kids, 6 nights in March, from Chennai',
   'Japan 8 days in April from Delhi, luxury, must visit Tokyo, Kyoto and Osaka'
 ];
-const EX_LABEL = ['Rajasthan, 5 days', 'A weekend in the hills', 'Kerala with kids', 'Japan in April'];
+const EX_LABEL = ['Rajasthan, 5 days', 'A weekend in Coorg', 'Kerala with kids', 'Japan in April'];
 const WEEKEND_FROM = ['Goa', 'Rajasthan', 'Kerala', 'Himachal Pradesh', 'Japan', 'Bali'];
 const MODE = { train: 'train', flight: 'flight', bus: 'bus', car: 'road', bike: 'motorbike' };
 // Wikivoyage lists that are not towns to stay in.
@@ -87,7 +87,8 @@ export function bindAgent(root, prof, startWith = '') {
     }
     if (p.events?.length) s.events = p.events;
     if (p.notes?.length) s.notes = p.notes;
-    if (p.interests?.length) s.interests = p.interests;
+    // The AI hands back short words; map them to the planner's keys the same way the rules do.
+    if (p.interests?.length) s.interests = [...new Set([...(s.interests || []), ...likesOf(p.interests.join(' '))])];
     if (p.dest && p.dest !== oldDest) s.region = null;
     if (p.start && !p.end && !p.days) s.end = '';
   };
@@ -101,7 +102,9 @@ export function bindAgent(root, prof, startWith = '') {
       ['who', icon('user'), s.travellers ? `${s.travellers === 1 ? 'Solo' : `${s.travellers} travellers`}${s.kids ? ', with kids' : ''}${s.assumed.who ? ' (assumed)' : ''}` : ''],
       ['diet', icon('food'), DIET_WORD[s.diet] || '']
     ].filter(r => r[2]);
-    return rows.length ? `<div class="understood">${rows.map(([k, ic, t]) => `<button type="button" class="u-chip" data-change="${k}" title="Change">${ic}<span>${esc(t)}</span></button>`).join('')}</div>` : '';
+    const LIKE_WORD = { heritage: 'history', nature: 'nature', wildlife: 'wildlife', food: 'food', spiritual: 'temples', adventure: 'adventure', shopping: 'markets', photography: 'views', art: 'art' };
+    const likes = (s.interests || []).map(k => LIKE_WORD[k]).filter(Boolean);
+    return rows.length ? `<div class="understood">${rows.map(([k, ic, t]) => `<button type="button" class="u-chip" data-change="${k}" title="Change">${ic}<span>${esc(t)}</span></button>`).join('')}${likes.length ? `<span class="u-chip" title="The plan leans this way">${icon('spark')}<span>More ${esc(likes.join(', '))}</span></span>` : ''}</div>` : '';
   };
 
   // The journey, stops and fixed times, in small type under the summary.
@@ -470,7 +473,7 @@ export function bindAgent(root, prof, startWith = '') {
         // Far from home: arrive early after an overnight train or a morning flight; near: arrive mid-morning by road.
         start: { date: start, time: arrive || (far > 450 ? '09:00' : '11:00'), town: ids[0], label: '' },
         end: { date: end, time: leaveBack || (far > 450 ? '17:00' : '16:00'), town: ids.includes(endTown) ? endTown : ids[ids.length - 1], label: '' }, driveNote,
-        towns: ids, nights: [], events, nightAt, nightWhy, gems: !!s.gems, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid', diet: s.diet || '',
+        towns: ids, nights: [], events, nightAt, nightWhy, gems: !!s.gems, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid', diet: s.diet || '', likes: s.interests?.length ? s.interests : undefined,
         profileIds: [p.id], quick: true,
         outDate: s.outDate || halt || (far > 450 && !byRoad('out') ? addDays(start, -1) : start), outTime, outMode: s.outMode,
         retDate: s.retDate || end, retMode: s.retMode, notes: s.notes, stopNotes
