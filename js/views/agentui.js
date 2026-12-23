@@ -5,7 +5,7 @@
 import * as S from '../store.js';
 import { esc, $, fmtDay, addDays, today, toast, slug, toMin, toHM } from '../ui.js';
 import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET } from '../agent.js';
-import { searchPlaces, km, findPlace } from '../live/geo.js';
+import { searchPlaces, km, findPlace, rankPlaces } from '../live/geo.js';
 import { aiTask } from '../live/aitask.js';
 import { regionPicks } from '../live/wikivoyage.js';
 import { whereIs } from '../live/where.js';
@@ -350,15 +350,21 @@ export function bindAgent(root, prof, startWith = '') {
     const t = typing();
     try {
       // Typos, local spellings and remote places: map search, then Wikipedia, then the AI, checked against the map.
+      // Where the trip is, on the map, so "Kaza" is found in Spiti and not as Kazakhstan.
+      const anchorName = s.region?.title || s.dest;
+      const anchor = anchorName && !s.places.some(n => String(n).toLowerCase() === String(anchorName).toLowerCase()) ? await searchPlaces(anchorName, 3).then(r => rankPlaces(r, anchorName)[0] || null).catch(() => null) : null;
+      const radius = /country/i.test(anchor?.type || '') ? 1800 : /state|region|province|county|district/i.test(anchor?.type || '') ? 700 : 450;
       const find = async name => {
         const x = s.info[name] || {};
         const hint = x.lat != null ? { name: x.search?.split(',')[0] || name, lat: x.lat, lng: x.lng, region: x.search?.split(',').slice(1).join(',').trim() } : null;
-        const near = hint ? { lat: hint.lat, lng: hint.lng } : null;
+        const near = hint ? { lat: hint.lat, lng: hint.lng } : anchor ? { lat: anchor.lat, lng: anchor.lng } : null;
         const a = x.search ? await findPlace(x.search, { near }).catch(() => null) : null;
         if (a && (!near || km(a, near) < 150)) return a;
-        return findPlace(name, { near, region: s.dest && s.dest !== name ? s.dest : '', ai: aiTask, hint }).catch(() => null);
+        return findPlace(name, { near, radius: hint ? 400 : radius, region: s.dest && s.dest !== name ? s.dest : '', ai: aiTask, hint }).catch(() => null);
       };
       const found = await Promise.all(s.places.map(find));
+      const lost = s.places.filter((n, i) => !found[i]);
+      if (lost.length && found.some(Boolean)) bubble(esc(`I could not place ${lost.join(', ')} on the map near ${anchorName || 'the rest of the trip'}, so the plan leaves ${lost.length > 1 ? 'them' : 'it'} out. Type ${lost.length > 1 ? 'them' : 'it'} again with the district to add ${lost.length > 1 ? 'them' : 'it'}.`));
       // Two names for one spot (Sawai Madhopur and Ranthambore) become one stop.
       const dests = [], idOf = {};
       found.forEach((p, i) => {

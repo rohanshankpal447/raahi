@@ -131,12 +131,16 @@ const GOOD = /^(city|town|village|hamlet|locality|suburb|neighbourhood|quarter|m
 const BAD = /^(clinic|hospital|doctors|dentist|pharmacy|bank|atm|school|college|university|kindergarten|office|government|shop|supermarket|restaurant|cafe|fast_food|fuel|bus_stop|platform|post_office|police|toilets|parking|house|residential|street|road|yes|company|hotel|guest_house)$/;
 export function rankPlaces(list, q) {
   const want = String(q).toLowerCase().split(',')[0].split(/\s+/).filter(w => w.length > 3);
-  const score = p => (GOOD.test(p.type || '') ? 2 : 0) - (BAD.test(p.type || '') ? 3 : 0) + (want.some(w => String(p.name).toLowerCase().includes(w.slice(0, 5))) ? 1 : 0) - (/^(sub ?centre|phc|chc|po|post office|atm|school)\b/i.test(p.name) ? 3 : 0);
+  // A whole-word match counts: "Kaza" is not "Kazakhstan". A country or state for a town's name is a miss.
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const words = String(q).toLowerCase().split(',')[0].trim();
+  const whole = p => words && new RegExp(`(^|[^a-z])${esc(words.split(/\s+/)[0])}([^a-z]|$)`).test(String(p.name).toLowerCase());
+  const score = p => (GOOD.test(p.type || '') ? 2 : 0) - (BAD.test(p.type || '') ? 3 : 0) + (whole(p) ? 1.5 : 0) - (/^(country|state|region|continent)$/i.test(p.type || '') && !whole(p) ? 4 : 0) + (want.some(w => String(p.name).toLowerCase().includes(w.slice(0, 5))) ? 0.5 : 0) - (/^(sub ?centre|phc|chc|po|post office|atm|school)\b/i.test(p.name) ? 3 : 0);
   return list.map((p, i) => [p, score(p) - i * 0.01]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
 }
 
-export async function findPlace(name, { near = null, region = '', ai = null, hint = null } = {}) {
-  const close = (list, km0) => rankPlaces(near ? list.filter(p => km(p, near) < km0).sort((a, b) => km(a, near) - km(b, near)) : list, name);
+export async function findPlace(name, { near = null, region = '', ai = null, hint = null, radius = 400 } = {}) {
+  const close = (list, km0) => rankPlaces(near ? list.filter(p => km(p, near) < Math.max(km0, radius)).sort((a, b) => km(a, near) - km(b, near)) : list, name);
   const q = region && !name.includes(',') ? `${name}, ${region}` : name;
   const first = await searchPlaces(q, 5).catch(() => []);
   if (first.length) { const c = close(first, 400); if (c.length || !near) return c[0] || rankPlaces(first, name)[0]; }
@@ -156,5 +160,7 @@ export async function findPlace(name, { near = null, region = '', ai = null, hin
     const p = r?.places?.[0];
     if (p) return tryAi(p);
   }
-  return first[0] || plain[0] || null;
+  // Near a known area, a far-off match is a wrong match: better none than Kazakhstan for Kaza.
+  if (near) return null;
+  return rankPlaces([...first, ...plain], name)[0] || null;
 }
