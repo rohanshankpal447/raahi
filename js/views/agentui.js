@@ -339,7 +339,10 @@ export function bindAgent(root, prof, startWith = '') {
       found.forEach((p, i) => {
         if (!p) return;
         // Two names for one spot: the same map result, or within a few km (Sawai Madhopur and its park gate).
-        const same = dests.find(d => km(d, p) < 6 || (s.info[s.places[i]]?.search && s.info[s.places[i]].search === s.info[s.places[found.indexOf(d)]]?.search));
+        // Without the AI's hints, a park next to its gateway town is the same base too.
+        const park = x => /national_park|nature_reserve|protected_area|park|wildlife|sanctuary/i.test(`${x.type} ${x.name}`);
+        const same = dests.find(d => { const j = found.indexOf(d), hi = s.info[s.places[i]]?.search, hj = s.info[s.places[j]]?.search, k = km(d, p);
+          return k < 6 || (hi && hi === hj) || (!hi && !hj && k < 20 && (park(d) || park(p))); });
         if (same) { idOf[s.places[i]] = slug(same.name); return; }
         dests.push(p); idOf[s.places[i]] = slug(p.name);
       });
