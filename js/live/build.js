@@ -299,6 +299,10 @@ export async function buildTown(town, onStep = () => {}) {
     if (k.slots) { p.slots = k.slots; p.permit = true; }
     if (h?.sessions) p.sessions = h.sessions; else if (h) { p.open = h.open; p.close = h.close; }
     if (h?.closed?.length && h.closed.length < 7) p.closed = h.closed;
+    // "Closed on Fridays" in a tip or description: keep it off that weekday.
+    const shut = [...`${c.aiTip || ''} ${c.blurb || ''} ${c.hoursText || ''}`.matchAll(/closed (?:on )?(?:every )?(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:days?)?\b/gi)]
+      .map(m => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(m[1].toLowerCase().slice(0, 3))).filter(d => d >= 0);
+    if (shut.length) p.closed = [...new Set([...(p.closed || []), ...shut])];
     if (!h && !k.slots) { p.open = def[0]; p.close = def[1]; p.hoursGuess = true; }
     const whys = [];
     if (c.wv) whys.push('Recommended by Wikivoyage travellers');

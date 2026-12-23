@@ -354,6 +354,21 @@ export function bindAgent(root, prof, startWith = '') {
       const home = s.homeGeo || (s.home ? await findHome(s.home) : null);
       const days = Math.max(1, s.days || 3), start = s.start || addDays(today(), 30), end = s.end || addDays(start, days - 1);
       const far = home ? km(home, dests[0]) : 0;
+      // By road, the drive sets the day: about 45 km/h on Indian highways and hill roads, with a break
+      // every 200 km (an estimate). Leave early; arrive when the drive ends, not at a fixed hour.
+      const lastTown = dests[dests.length - 1];
+      const roadKm = x => home ? km(home, x) * 1.3 : 0;
+      const roadHrs = x => roadKm(x) / (roadKm(x) > 250 ? 45 : 50) + Math.floor(roadKm(x) / 200) * 0.5;
+      const byRoad = dir => { const m = dir === 'out' ? s.outMode : s.retMode; return m === 'car' || m === 'bus' || (!m && roadKm(dir === 'out' ? dests[0] : lastTown) < 500); };
+      const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60 / 15) * 15 % 60).padStart(2, '0')}`;
+      let arrive = s.arriveTime, outTime = s.outTime, leaveBack = s.retTime, driveNote = '';
+      if (!arrive && home && byRoad('out') && roadKm(dests[0]) > 120) {
+        const go = toMin(outTime || '06:00'), hrs = roadHrs(dests[0]);
+        outTime ||= '06:00';
+        arrive = hm(Math.min(20 * 60, Math.ceil((go + hrs * 60) / 15) * 15));
+        driveNote = `About ${Math.round(hrs)} h by road (${Math.round(roadKm(dests[0]))} km at about 45 km/h with breaks, an estimate)`;
+      }
+      if (!leaveBack && home && byRoad('back') && roadKm(lastTown) > 120) leaveBack = hm(Math.max(7 * 60, Math.min(16 * 60, 21 * 60 - roadHrs(lastTown) * 60)));
       const ids = dests.map(d => slug(d.name));
       // A name the traveller used, to the stop it became.
       const lc = x => String(x || '').toLowerCase();
@@ -390,11 +405,11 @@ export function bindAgent(root, prof, startWith = '') {
         home: home ? { name: home.name, lat: home.lat, lng: home.lng, region: home.region || '' } : null,
         dests: dests.map(d => ({ name: d.name, lat: d.lat, lng: d.lng, region: d.region, type: d.type, label: d.label })),
         // Far from home: arrive early after an overnight train or a morning flight; near: arrive mid-morning by road.
-        start: { date: start, time: s.arriveTime || (far > 450 ? '09:00' : '11:00'), town: ids[0], label: '' },
-        end: { date: end, time: s.retTime || (far > 450 ? '17:00' : '16:00'), town: ids.includes(endTown) ? endTown : ids[ids.length - 1], label: '' },
+        start: { date: start, time: arrive || (far > 450 ? '09:00' : '11:00'), town: ids[0], label: '' },
+        end: { date: end, time: leaveBack || (far > 450 ? '17:00' : '16:00'), town: ids.includes(endTown) ? endTown : ids[ids.length - 1], label: '' }, driveNote,
         towns: ids, nights: [], events, nightAt, nightWhy, gems: !!s.gems, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid', diet: s.diet || '',
         profileIds: [p.id], quick: true,
-        outDate: s.outDate || (far > 450 ? addDays(start, -1) : start), outTime: s.outTime, outMode: s.outMode,
+        outDate: s.outDate || (far > 450 && !byRoad('out') ? addDays(start, -1) : start), outTime, outMode: s.outMode,
         retDate: s.retDate || end, retMode: s.retMode, notes: s.notes, stopNotes
       };
       S.saveTrip(trip); t.remove();

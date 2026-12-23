@@ -32,6 +32,11 @@ export function bookingNeed(p, date, now = today()) {
   if (!p) return null;
   const name = `${p.name} ${p.blurb || ''}`;
   const off = OFFICIAL.find(o => o.test.test(p.name) || o.test.test(p.q || ''));
+  // Big-name parks sell timed drives that sell out; a hill sanctuary or reserve is usually a ticket at the gate.
+  const bigPark = off || /national park|tiger|safari|jeep|canter|gypsy|ranthambore|corbett|kanha|bandhavgarh|tadoba|gir\b|kaziranga|pench|sariska|periyar|bandipur|nagarhole|serengeti|masai mara|kruger|yala/i.test(`${p.name} ${p.q || ''}`);
+  if ((p.permit || p.kind === 'safari') && !bigPark) {
+    return { level: 'gate', why: ['Entry is usually a ticket at the gate for a sanctuary or reserve like this (an estimate). Guided walks or jeeps inside, where offered, are booked on the spot.', 'Check the forest department site for closures and timings.'] };
+  }
   if (p.permit || p.kind === 'safari') {
     const opens = off?.opens(date) || addDays(date, -90);
     const by = opens > now ? opens : now;
