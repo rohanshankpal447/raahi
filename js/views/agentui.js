@@ -371,11 +371,17 @@ export function bindAgent(root, prof, startWith = '') {
       const byRoad = dir => { const m = dir === 'out' ? s.outMode : s.retMode; return m === 'car' || m === 'bike' || m === 'bus' || (!m && roadKm(dir === 'out' ? dests[0] : lastTown) < 500); };
       const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60 / 15) * 15 % 60).padStart(2, '0')}`;
       let arrive = s.arriveTime, outTime = s.outTime, leaveBack = s.retTime, driveNote = '';
+      let halt = '';
       if (!arrive && home && byRoad('out') && roadKm(dests[0]) > 120) {
         const go = toMin(outTime || '06:00'), hrs = roadHrs(dests[0]);
         outTime ||= '06:00';
         arrive = hm(Math.min(20 * 60, Math.ceil((go + hrs * 60) / 15) * 15));
-        driveNote = `About ${Math.round(hrs)} h by ${s.outMode === 'bike' ? 'motorbike' : 'road'} (${Math.round(roadKm(dests[0]))} km at about ${s.outMode === 'bike' ? 38 : 45} km/h with breaks, an estimate)`;
+        // Over about 11 hours on the road: a night on the way, and the plan starts the day you get there.
+        if (hrs > 11 && start < end) {
+          halt = start; start = addDays(start, 1);
+          arrive = hm(Math.min(18 * 60, Math.ceil((6 * 60 + (hrs - 10) * 60) / 15) * 15));
+        }
+        driveNote = `About ${Math.round(hrs)} h by ${s.outMode === 'bike' ? 'motorbike' : 'road'} (${Math.round(roadKm(dests[0]))} km at about ${s.outMode === 'bike' ? 38 : 45} km/h with breaks, an estimate)${halt ? `: too long for one day, so you stop for the night on the way and reach ${dests[0].name.split(',')[0]} on ${fmtDay(start)}` : ''}`;
       }
       // A long train or bus that sets off on the first day gets in the next day: the plan starts there.
       // About 55 km/h door to door for Indian express trains, an evening departure (an estimate).
@@ -426,7 +432,7 @@ export function bindAgent(root, prof, startWith = '') {
         end: { date: end, time: leaveBack || (far > 450 ? '17:00' : '16:00'), town: ids.includes(endTown) ? endTown : ids[ids.length - 1], label: '' }, driveNote,
         towns: ids, nights: [], events, nightAt, nightWhy, gems: !!s.gems, travellers: s.travellers || 2, kids: s.kids, pace: s.pace || p.pace || 'medium', budget: s.budget || 'mid', diet: s.diet || '',
         profileIds: [p.id], quick: true,
-        outDate: s.outDate || (far > 450 && !byRoad('out') ? addDays(start, -1) : start), outTime, outMode: s.outMode,
+        outDate: s.outDate || halt || (far > 450 && !byRoad('out') ? addDays(start, -1) : start), outTime, outMode: s.outMode,
         retDate: s.retDate || end, retMode: s.retMode, notes: s.notes, stopNotes
       };
       S.saveTrip(trip); t.remove();
