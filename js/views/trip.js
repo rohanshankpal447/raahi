@@ -193,11 +193,15 @@ function itinerary(el, trip, pack, r) {
   el = fresh(el);
   const prof = travellerProfile(trip);
   const plan = applyEats(buildPlan(pack, trip, prof), trip);
-  const nightsBar = trip.nights.map((n, i) => {
-    const d = addDays(trip.start.date, i);
-    const ev = (trip.events || []).some(e => d >= e.startDate && d < e.endDate);
-    return `<span class="${ev ? 'ev' : ''}">${esc(fmtDay(d))}: ${esc(townName(pack, n))}</span>`;
-  }).join('');
+  // The journey at a glance: home, each base with its nights, and home again, on one line.
+  const bases = [];
+  trip.nights.forEach((n, i) => {
+    const d = addDays(trip.start.date, i), last = bases[bases.length - 1];
+    const ev = (trip.events || []).find(e => d >= e.startDate && d < e.endDate);
+    if (last && last.town === n) { last.nights++; if (ev) last.ev = ev.title; } else bases.push({ town: n, from: d, nights: 1, ev: ev?.title || '' });
+  });
+  const shortDay = d => fmtDay(d).replace(/\s+[A-Z][a-z]{2}$/, '');
+  const nightsBar = `<ol class="journey" aria-label="Your route">${trip.home?.name ? `<li class="jn home"><b>${esc(trip.home.name)}</b><small>${esc(shortDay(trip.outDate || trip.start.date))}</small></li>` : ''}${bases.map(b => `<li class="jn${b.ev ? ' ev' : ''}"><b>${esc(townName(pack, b.town))}</b><small>${b.nights} night${b.nights > 1 ? 's' : ''} from ${esc(shortDay(b.from))}${b.ev ? ` · ${esc(b.ev)}` : ''}</small></li>`).join('')}${trip.home?.name ? `<li class="jn home"><b>${esc(trip.home.name)}</b><small>${esc(shortDay(trip.end.date))}</small></li>` : ''}</ol>`;
 
   const alarms = bookingAlarms(trip, pack, plan);
   // One list of what to book, so the step, the fold and the card always show the same number.
