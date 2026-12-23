@@ -133,3 +133,12 @@ test('booking: a temple reached by a trek is not a tour; a sanctuary is a gate t
   assert.equal(bookingNeed({ name: 'Ranthambore National Park safari', kind: 'safari', cat: ['wildlife'] }, '2027-04-03', '2026-12-23').level, 'open');
   assert.equal(bookingNeed({ name: 'Old city heritage walk', cat: ['heritage'] }, '2027-04-03', '2026-12-23').level, 'week');
 });
+
+test('driving home at 12:45: an early lunch before you leave, no station wait', () => {
+  const t = trip(); t.events = []; t.end.time = '12:45'; t.retMode = 'car'; t.nights = suggestRoute(pack, t, prof).nights;
+  const plan = buildPlan(pack, t, prof);
+  const last = plan.days[plan.days.length - 1];
+  const meal = last.items.find(x => x.kind === 'meal');
+  assert.ok(meal && meal.e <= 12 * 60 + 45, 'lunch before leaving');
+  assert.ok(meal.why.length);
+});

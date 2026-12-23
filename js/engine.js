@@ -9,7 +9,7 @@ const PACE = {
 };
 const BUFFER = 20;        // minutes between stops in a town
 const SAFARI_LEAD = 45;   // pickup before a safari slot
-const STATION_BUFFER = 40;
+const STATION_BUF = 40;
 const ARRIVE_SETTLE = 60; // after arriving by overnight train
 
 const t = toMin;
@@ -315,6 +315,8 @@ export function buildPlan(pack, trip, prof) {
 
     if (last && trip.end.time) {
       const endT = t(trip.end.time);
+      // Your own car leaves when you are ready; a train or bus needs time at the station.
+      const STATION_BUFFER = trip.retMode === 'car' ? 15 : STATION_BUF;
       const leg = legBetween(pack, from, to);
       ctx.items.push({ s: endT, e: endT, kind: 'travel', title: `Depart ${trip.end.label || nameOf(pack, to)}`, why: ['Fixed by you'] });
       const toHasStuff = leg && !ctx.event && pack.places.some(p => p.town === to && !p.onRoute && remaining(p) && !usable(p, date));
@@ -345,11 +347,13 @@ export function buildPlan(pack, trip, prof) {
     // Only inside the hours you are actually there: not before you arrive or after you leave.
     const lunchBusy = ctx.busy.filter(b => b.id !== 'leg');
     let lunch = hadLunch ? null : firstGap(lunchBusy, Math.max(t('12:15'), ws), Math.min(t('15:00'), we), 45);
-    if (lunch === null && !hadLunch && last && we >= t('12:00')) lunch = firstGap(lunchBusy, Math.max(t('11:15'), ws), we, 45);
+    if (lunch === null && !hadLunch && we >= t('12:00')) lunch = firstGap(lunchBusy, Math.max(t('11:15'), ws), Math.min(we, t('12:30')), 45);
+    let quick = false;
+    if (lunch === null && !hadLunch) { lunch = firstGap(lunchBusy, Math.max(t('12:00'), ws), Math.min(t('15:30'), we), 30); quick = lunch !== null; }
     const onRoad = ctx.busy.some(b => b.id === 'leg' && b.s < t('14:00') && b.e > t('12:30'));
     const evAll = ctx.busy.some(b => b.id === 'event' && b.s <= t('12:00') && b.e >= t('15:00'));
     if (!rest && lunch !== null && !onRoad && !evAll && ctx.items.some(x => x.kind !== 'travel')) {
-      ctx.items.push({ s: lunch, e: lunch + 45, kind: 'meal', title: 'Lunch break', why: ['First 45 minute gap after midday'] });
+      ctx.items.push({ s: lunch, e: lunch + (quick ? 30 : 45), kind: 'meal', title: quick ? 'Quick lunch' : 'Lunch break', why: [quick ? 'The day is full, so only a 30 minute gap is free: eat close by' : lunch < t('12:15') ? 'An early lunch, before the afternoon gets busy or you leave' : 'First 45 minute gap after midday'] });
     }
 
     // Short sights to slot into gaps on event days.

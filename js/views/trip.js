@@ -337,7 +337,8 @@ function itinerary(el, trip, pack, r) {
 async function fillPicks(el, trip, pack, plan, prof) {
   const b = briefCached(trip, pack, prof);
   const diet = prof.diet || 'any', budget = tripBudget(trip, prof);
-  const lookFor = b?.food?.look_for || [], chains = b?.stay?.chains || [];
+  const lookFor = (b?.food?.look_for || []).map(x => String(x).replace(/vegeterian/gi, 'vegetarian')), chains = b?.stay?.chains || [];
+  const lookWords = lookFor.join(' ').toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2 && !/^(restaurants?|food|places?|and|the|for|eatery|eateries|pure|style)$/.test(w)).map(w => w.replace(/etarian$/, ''));
   const chip = x => `<a class="pk" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}${x.tag ? `<small>${esc(x.tag)}</small>` : ''}</a>`;
   for (const [i, d] of plan.days.entries()) {
     const box = el.querySelector(`[data-dp="${i}"]`); if (!box || !box.isConnected) return;
@@ -358,7 +359,8 @@ async function fillPicks(el, trip, pack, plan, prof) {
     const lunch = lunchBox ? food.slice(0, 3) : [], dinner = lunchBox ? food.slice(3, 6) : food.slice(0, 3);
     if (lunchBox && lunch.length) lunchBox.innerHTML = `<p class="dp"><span class="dp-k">Try</span>${lunch.map(chip).join('')} ${whyFood(lunch)}</p>`;
     // The brief asked for something (Indian, pure veg) that the map does not show here: say so, kindly.
-    const miss = lookFor.length && food.length && !food.some(f => f.matched) && !before ? `<p class="dp small mute">${icon('info')}No ${esc(lookFor.slice(0, 2).join(' or '))} places on the map near ${esc(town.name)}: ask locally, and keep the food you carry from home handy.</p>` : '';
+    const fits = f => f.matched || lookWords.some(w => `${f.name} ${f.tag || ''}`.toLowerCase().includes(w));
+    const miss = lookFor.length && food.length && !food.some(fits) && !before ? `<p class="dp small mute">${icon('info')}No ${esc(lookFor.slice(0, 2).join(' or '))} places on the map near ${esc(town.name)}: ask locally, and keep the food you carry from home handy.</p>` : '';
     box.innerHTML = `${miss}${dinner.length ? `<p class="dp"><span class="dp-k">${icon('food')}${lunchBox ? 'Dinner' : 'Eat'} near ${esc(town.name)}</span>${dinner.map(chip).join('')} ${whyFood(dinner)}</p>` : food.length ? '' : `<p class="dp small mute">${icon('food')}No restaurants on the map near ${esc(town.name)}: ask locally, or see the food plan above.</p>`}
       ${night && !before ? `<p class="dp"><span class="dp-k">${icon('bed')}${nightsHere > 1 ? `${nightsHere} nights` : 'Tonight'} in ${esc(town.name)}</span>${stays.map(chip).join('')}${links.map(l => `<a class="pk book" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')} ${whyChip([`Fitted to a ${budget} budget for ${trip.travellers || 2}${trip.kids ? ' with kids' : ''}`, chains.length ? `Trip brief suggests ${chains.map(c => c.name).join(', ')}` : '', ...stays.flatMap(x => x.why.slice(0, 1).map(w => `${x.name}: ${w}`)), 'Booking sites open with your dates and guests filled in'].filter(Boolean))}</p>` : ''}`;
   }
@@ -537,13 +539,16 @@ function dayCard(d, i, pack, prof, trip) {
   const title = d.from === d.to ? townName(pack, d.to) : `${townName(pack, d.from)} to ${townName(pack, d.to)}`;
   return `<article class="day ${d.event ? 'ev' : ''}" id="day${i}">
     <div class="dh"><h3>Day ${i + 1} · ${esc(fmtDay(d.date))}</h3><span>${esc(title)}</span><span class="sp"></span><a class="noprint" href="#/map/${esc(trip.id)}?day=${i}">Map</a> <a class="noprint" href="#/eat?trip=${esc(trip.id)}&day=${i}">Food nearby</a> ${route ? `<a href="${esc(route)}" target="_blank" rel="noopener">Day route in Maps</a>` : ''}<button class="ghost sm noprint" data-rest="${esc(d.date)}" type="button">${d.rest ? 'Plan this day again' : 'Make it a rest day'}</button></div>
-    <ol class="tl">${d.items.map(it => item(it, prof, d.date)).join('')}</ol>
+    <ol class="tl">${d.items.map(it => item(it, prof, d.date, trip)).join('')}</ol>
     <div class="dpicks noprint" data-dp="${i}"><p class="small mute">${icon('food')}Finding places to eat${i < (trip.nights || []).length ? ' and stay' : ''} near ${esc(townName(pack, d.to))}</p></div>
     ${d.gapIdeas?.length ? `<div class="card" style="margin:0 16px 14px"><b>${d.rest && !d.event ? 'If you feel like a short outing:' : `If ${esc(d.event?.title || 'the event')} leaves a gap:`}</b> ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a> (${p.dur * 60} min)`).join(', ')} ${whyChip(['Short stops in the event town, closest to your interests, that do not need planning.'])}</div>` : ''}
   </article>`;
 }
 
-function item(it, prof, date) {
+// "Entry: short." from older AI answers is not a price: drop it.
+const cleanTip = s => String(s).replace(/Entry: (?![^.]*(\d|free|₹|rs\b|inr))[^.]*\.?\s*/i, '').trim();
+
+function item(it, prof, date, trip = {}) {
   const pin = it.pinned ? `<span class="chip acc">Added by you</span> <button class="ghost sm noprint" data-unpin="${esc(it.place.id)}" type="button">Undo</button>` : '';
   const p = it.place;
   const end = it.e >= 1440 ? 'late' : toHM(it.e);
@@ -560,9 +565,9 @@ function item(it, prof, date) {
     <div><span class="it-k k-${esc(it.kind)}"></span><span class="it-t">${p ? `<a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title)}</span>${whyChip(it.why)}
     ${p?.rating ? `<span class="small mute"> ${esc(p.rating)} on Google (${esc(p.reviews.toLocaleString('en-IN'))})</span>` : ''}
     ${chips || pin ? `<div class="row" style="gap:6px;margin-top:4px">${pin}${chips}</div>` : ''}
-    ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
+    ${p?.tip && cleanTip(p.tip) ? `<p class="small mute">${esc(cleanTip(p.tip))}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
     ${it.kind === 'meal' && !p ? '<div class="mealpicks noprint" data-meal></div>' : ''}
-    ${it.kind === 'travel' && it.fromName && it.toName ? `<p class="small transit noprint">${icon('bus')}<a href="${esc(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`)}" target="_blank" rel="noopener">Bus or train on Google Maps</a> · <a href="${esc(C.list('trains', 'link').find(x => x.id === 'redbus')?.url({ from: it.fromName, to: it.toName }) || '')}" target="_blank" rel="noopener">redBus</a> · <a href="${esc(`https://www.rome2rio.com/map/${encodeURIComponent(it.fromName)}/${encodeURIComponent(it.toName)}`)}" target="_blank" rel="noopener">Every way there</a></p>` : ''}
+    ${it.kind === 'travel' && it.fromName && it.toName && trip.outMode !== 'car' ? `<p class="small transit noprint">${icon('bus')}<a href="${esc(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`)}" target="_blank" rel="noopener">Bus or train on Google Maps</a> · <a href="${esc(C.list('trains', 'link').find(x => x.id === 'redbus')?.url({ from: it.fromName, to: it.toName }) || '')}" target="_blank" rel="noopener">redBus</a> · <a href="${esc(`https://www.rome2rio.com/map/${encodeURIComponent(it.fromName)}/${encodeURIComponent(it.toName)}`)}" target="_blank" rel="noopener">Every way there</a></p>` : ''}
     ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${p.lat && !p.approx ? C.list('cabs', 'link').slice(0, 2).map(c => `<a href="${esc(c.url({ lat: p.lat, lng: p.lng, name: p.name }))}" target="_blank" rel="noopener">${esc(c.name)} here</a>`).join('') : ''}${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
   </div></div></li>`;
 }
