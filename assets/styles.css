@@ -1542,3 +1542,16 @@ h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
 .linkbtn{background:none;border:0;padding:8px 4px;font:inherit;font-weight:600;color:var(--acc);cursor:pointer}
 .linkbtn.danger{color:#d92d20}
 .setwrap .fp-n span{background:none;padding:0;border:0;min-height:0}
+/* Stays: one compare line, a quiet filter bar, cards that open sheets */
+.cmp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px;font-size:14px;color:var(--mute)}
+.filt.xbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.filt .sr-wrap{flex:1 1 260px;margin:0}
+.icbtn.on{background:var(--ink,#0d1226);color:#fff}
+.f-slot .f-pan{display:grid;gap:14px}
+.pcard .pc-tap{display:grid;gap:4px;width:100%;padding:0 0 14px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pcard .pc-tap img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:14px;margin-bottom:6px}
+.pcard .pc-tap>.pc-t,.pcard .pc-tap>.pc-m,.pcard .pc-tap>.chip{margin:0 14px}
+.pcard .pc-tap>.chip{justify-self:start}
+.filt .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.filt .seg::-webkit-scrollbar{display:none}
+button.pill{font:inherit;cursor:pointer}
