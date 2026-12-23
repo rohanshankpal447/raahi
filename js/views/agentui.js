@@ -203,6 +203,8 @@ export function bindAgent(root, prof, startWith = '') {
       if (st === 'dest') { s.dest = text.replace(/\b\w/g, c => c.toUpperCase()); s.region = null; s.places = []; }
       else if (st === 'home') s.home = text.replace(/\b\w/g, c => c.toUpperCase());
       else if (st === 'when' && /^\d{1,2}$/.test(text)) s.days = +text;
+      // A place typed where a date was asked ("goa"): they are changing where to go.
+      else if ((st === 'when' || st === 'start') && /^[a-z][a-z .'-]+$/i.test(text) && text.split(/\s+/).length <= 3 && !/\b(today|tomorrow|tonight|week|weekend|month|day|days|night|nights|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|next|this|soon|later|any|flexible|whenever|not sure)/i.test(text)) { s.dest = text.replace(/\b\w/g, c => c.toUpperCase()); s.places = []; s.region = null; }
       else if (st === 'picks') s.places = text.split(/,|\band\b/).map(x => x.trim()).filter(Boolean).map(x => x.replace(/\b\w/g, c => c.toUpperCase()));
       else if (st === 'who' && /^\d{1,2}$/.test(text)) s.travellers = +text;
     }
