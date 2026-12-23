@@ -158,7 +158,8 @@ function page(trip, M, places, r) {
 
   // Book ahead: the same list as the trip page (beds, trains, tickets, limited seats).
   const ahead = M.plan && M.pack && !M.custom ? bookAheadRows(trip, M.pack, M.plan) : bp.ahead.map(x => ({ what: x.place.name, when: x.dates.map(fmtDay).join(', '), by: x.by, opensLater: x.opensLater, url: x.url || '', label: x.site || (x.url ? 'Official site' : '') }));
-  const bookHtml = ahead.length ? `<section class="d-sec"><h2>What to book, and where</h2><table class="d-tab"><thead><tr><th>What</th><th>When</th><th>Book by</th><th>Where</th></tr></thead><tbody>${ahead.map(x => `<tr><td>${esc(x.what)}</td><td>${esc(x.when)}</td><td>${x.by ? esc(fmtDay(x.by)) : ''}${x.opensLater ? ' (sales open)' : ''}</td><td>${x.url ? `<a href="${esc(x.url)}">${esc(x.label || 'Book')}</a>` : ''}</td></tr>`).join('')}</tbody></table>
+  const left = ahead.filter(x => !x.booked);
+  const bookHtml = ahead.length ? `<section class="d-sec"><h2>What to book, and where</h2><table class="d-tab"><thead><tr><th>What</th><th>When</th><th>Book by</th><th>Where</th></tr></thead><tbody>${ahead.map(x => `<tr><td>${esc(x.what)}</td><td>${esc(x.when)}</td><td>${x.booked ? '<b>Booked</b>' : `${x.by ? esc(fmtDay(x.by)) : ''}${x.opensLater ? ' (sales open)' : ''}`}</td><td>${x.url ? `<a href="${esc(x.url)}">${esc(x.label || 'Book')}</a>` : ''}</td></tr>`).join('')}</tbody></table>
       <p class="d-small">Everything else on the plan is bought at the gate or needs no ticket.</p></section>` : '';
 
   // Phrases for each language the trip passes through.
@@ -198,12 +199,12 @@ function page(trip, M, places, r) {
       ${trip.start?.label || trip.end?.label ? `<p class="d-small">${trip.start?.label ? `Arrive: ${esc(trip.start.label)}${trip.start.time ? ` at ${esc(trip.start.time)}` : ''}. ` : ''}${trip.end?.label ? `Leave: ${esc(trip.end.label)}${trip.end.time ? ` at ${esc(trip.end.time)}` : ''}.` : ''}</p>` : ''}
       <p class="d-links"><a href="${esc(share)}">Open this trip in Raahi</a></p>
     </header>
-    <div class="d-nums">${[[days.length, days.length === 1 ? 'day' : 'days'], [towns.length, towns.length === 1 ? 'base' : 'bases'], [days.reduce((a, d) => a + d.stops.filter(x => x.kind !== 'stay' && x.kind !== 'travel').length, 0), 'stops'], [ahead.length, 'to book ahead'], ...(cl ? [[inr(cl.total), 'about, each']] : rides ? [[inr(rides), 'local rides']] : [])].map(([v, l]) => `<span><b>${esc(v)}</b>${esc(l)}</span>`).join('')}</div>
+    <div class="d-nums">${[[days.length, days.length === 1 ? 'day' : 'days'], [towns.length, towns.length === 1 ? 'base' : 'bases'], [days.reduce((a, d) => a + d.stops.filter(x => x.kind !== 'stay' && x.kind !== 'travel').length, 0), 'stops'], [left.length, left.length < ahead.length ? `still to book, of ${ahead.length}` : 'to book ahead'], ...(cl ? [[inr(cl.total), 'about, each']] : rides ? [[inr(rides), 'local rides']] : [])].map(([v, l]) => `<span><b>${esc(v)}</b>${esc(l)}</span>`).join('')}</div>
     ${(() => { const bases = (M.pack?.towns || []).filter(t => t.lat != null); const pts = bases.length ? bases.map((t, k) => ({ lat: t.lat, lng: t.lng, n: k + 1 })) : days.map((d, k) => { const c = d.stops.find(x => x.lat != null); return c ? { lat: c.lat, lng: c.lng, n: k + 1 } : null; }).filter(Boolean); return pts.length ? `<div class="d-omap">${staticMap(pts, { w: 640, h: 150, maxZoom: 11, title: 'Trip overview map' })}<p class="d-small">${bases.length ? bases.map((t, k) => `${k + 1} ${esc(t.name)}`).join(' · ') : 'Numbers are days.'}${trip.home?.name ? ` · starts and ends in ${esc(trip.home.name)}` : ''}</p></div>` : ''; })()}
     ${homeLine(trip, M, 'out')}
     <section class="d-sec"><h2>Day by day</h2><table class="d-tab"><thead><tr><th>Day</th><th>Date</th><th>Base</th><th>Highlights</th></tr></thead><tbody>${glance}</tbody></table></section>
     ${homeLine(trip, M, 'back')}
-    ${ahead.length ? `<section class="d-sec"><h2>Book these ahead</h2><p>${ahead.slice(0, 6).map(x => `<b>${esc(x.what)}</b>${x.by ? ` by ${esc(fmtDay(x.by))}` : ''}${x.url ? ` (<a href="${esc(x.url)}">${esc(x.label || 'book')}</a>)` : ''}`).join(' · ')}${ahead.length > 6 ? ` and ${ahead.length - 6} more` : ''}</p></section>` : ''}
+    ${left.length ? `<section class="d-sec"><h2>Book these ahead</h2><p>${left.slice(0, 6).map(x => `<b>${esc(x.what)}</b>${x.by ? ` by ${esc(fmtDay(x.by))}` : ''}${x.url ? ` (<a href="${esc(x.url)}">${esc(x.label || 'book')}</a>)` : ''}`).join(' · ')}${left.length > 6 ? ` and ${left.length - 6} more` : ''}</p></section>` : ''}
     <p class="d-small d-next">The detailed plan starts on the next page: every stop with times, rides and links.</p>
     <h2 class="d-detail">Detailed itinerary</h2>
     ${bookHtml}

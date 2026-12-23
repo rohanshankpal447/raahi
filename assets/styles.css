@@ -1194,3 +1194,10 @@ td.nw,td.num{white-space:nowrap}
 .d-brand{letter-spacing:0;text-transform:none;font-size:12.5px}
 .d-tab th{text-transform:none;letter-spacing:0;font-size:12px}
 .d-tag{text-transform:none;letter-spacing:0;color:#2b3a8f}
+/* Booking rows: tick off what is booked */
+.bkdone{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 11px 4px 8px;border-radius:999px;border:1px solid var(--line);background:var(--card,#fff);color:var(--mute);font:600 12.5px/1 var(--sans,system-ui);cursor:pointer}
+.bkdone .ic{width:14px;height:14px;opacity:.35}
+.bkdone[aria-pressed="true"]{background:#e6f6ee;border-color:#bfe8d2;color:#0c5a37}
+.bkdone[aria-pressed="true"] .ic{opacity:1}
+.bkrow.is-booked .bkn b{text-decoration:line-through;text-decoration-color:rgba(13,18,38,.35)}
+.bkrow.is-booked .chip,.bkrow.is-booked .btn,.bkrow.is-booked .ghost{display:none}.bkrow.is-booked{opacity:.85}

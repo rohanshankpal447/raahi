@@ -211,7 +211,7 @@ function itinerary(el, trip, pack, r) {
     <div class="nightbar">${nightsBar}</div>
     <ol class="steps noprint" aria-label="Your trip in four steps">
       <li class="on"><a href="#/trip/${esc(trip.id)}" data-scroll="day0"><b>1 Check the plan</b><span>Day by day, below</span></a></li>
-      <li><a href="#/kit/${esc(trip.id)}"><b>2 Book</b><span>${bk.n ? `${bk.n} thing${bk.n > 1 ? 's' : ''} to book` : 'Bookings and checklist'}</span></a></li>
+      <li><a href="#/kit/${esc(trip.id)}"><b>2 Book</b><span id="bk-step">${bkLine(bk)}</span></a></li>
       <li><a href="#/pack/${esc(trip.id)}"><b>3 Pack</b><span>From the weather and places</span></a></li>
       <li><a href="#/live?trip=${esc(trip.id)}"><b>4 Go</b><span>Live mode on the day</span></a></li>
     </ol>
@@ -225,7 +225,7 @@ function itinerary(el, trip, pack, r) {
   </div></section>
 
   <section class="band" style="padding-bottom:0"><div class="wrap folds">
-    ${bk.html ? `<details class="fold"><summary><b>What to book, and when</b><span class="small mute">${bk.n ? `${bk.n} to book ahead${bk.trains ? ', trains open 60 days before' : ''}` : 'Nothing needs booking ahead'}</span></summary>${bk.html}</details>` : ''}
+    ${bk.html ? `<details class="fold"><summary><b>What to book, and when</b><span class="small mute" id="bk-sum">${bk.n ? `${bkLine(bk)}${bk.trains && bk.done < bk.n ? ', trains open 60 days before' : ''}` : 'Nothing needs booking ahead'}</span></summary>${bk.html}</details>` : ''}
     <details class="fold"><summary><b>Weather, packing and what to wear</b><span class="small mute" id="wx-sum">For your towns and dates</span></summary><div class="card" id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></details>
     <details class="fold" id="bf-fold"><summary><b>Food, stays and SIM for you</b><span class="small mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Connectors for a plan fitted to you'}</span></summary><div id="bf-body"><p class="small mute">Fitted to your diet, budget, group and where you are going.</p></div><h3 style="margin-top:16px">Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div><p><a class="ghost sm" href="#/kit/${esc(trip.id)}">Full trip kit</a></p></details>
     <details class="fold"><summary><b>Budget</b><span class="small mute">${(() => { const c = costLines(trip, pack, plan, prof); return c ? `About ${esc(inr(c.total))} each` : 'Estimate and currency converter'; })()}</span></summary>${costCard(trip, pack, plan, prof)}</details>
@@ -331,6 +331,19 @@ function itinerary(el, trip, pack, r) {
   fillPicks(el, trip, pack, plan, prof);
   fillLegs(el, trip, pack, rerender);
   loadBrief(el, trip, pack, plan, prof);
+  // Tick bookings off as they are made: the step and the fold count what is left.
+  $$('.bkrow [data-bkdone][aria-pressed="true"]').forEach(b => b.closest('.bkrow')?.classList.add('is-booked'));
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-bkdone]'); if (!b) return;
+    const key = b.dataset.bkdone, on = !trip.booked?.[key];
+    trip.booked = { ...(trip.booked || {}) }; if (on) trip.booked[key] = true; else delete trip.booked[key];
+    S.saveTrip(trip);
+    b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Booked' : 'Mark booked';
+    b.closest('.bkrow')?.classList.toggle('is-booked', on);
+    const now = { ...bk, done: Object.keys(trip.booked).filter(k => bk.keys.includes(k)).length };
+    if ($('#bk-step')) $('#bk-step').textContent = bkLine(now);
+    if ($('#bk-sum')) $('#bk-sum').textContent = bkLine(now);
+  });
 }
 
 // Food and stay picks under each day, fitted to diet, budget and the trip brief when it is ready.
@@ -666,12 +679,15 @@ export function bookAheadData(trip, pack, plan, alarms = bookingAlarms(trip, pac
   const stays = [];
   (trip.nights || []).forEach((t, i) => { const d = addDays(trip.start.date, i); const last = stays[stays.length - 1];
     if (last && last.town === t && last.out === d) last.out = addDays(d, 1); else if (!(trip.events || []).some(e => e.hosted && d >= e.startDate && d < e.endDate)) stays.push({ town: t, in: d, out: addDays(d, 1) }); });
-  return { bp, trains, evs, stays, n: evs.length + stays.length + trains.length + bp.ahead.length };
+  // A stable key per row so the traveller can tick it off as booked.
+  const keys = [...evs.map(e => `ev:${e.title}:${e.startDate}`), ...stays.map(x => `stay:${x.town}:${x.in}`), ...trains.map(a => `train:${a.what}`), ...bp.ahead.map(r => `place:${r.place.name}`)];
+  const done = keys.filter(k => trip.booked?.[k]).length;
+  return { bp, trains, evs, stays, keys, done, n: keys.length };
 }
 
 // The same list as plain rows for the PDF.
 export function bookAheadRows(trip, pack, plan) {
-  const { bp, trains, evs, stays } = bookAheadData(trip, pack, plan);
+  const { bp, trains, evs, stays, keys } = bookAheadData(trip, pack, plan);
   const tours = C.list('activities', 'link')[0], st = C.list('stays', 'link')[0];
   return [
     ...evs.map(e => ({ what: e.title, when: `${fmtDay(e.startDate)} ${e.startTime}`, by: addDays(e.startDate, /safari|permit/i.test(e.title) ? -90 : -21), url: `https://www.google.com/search?q=${encodeURIComponent(`${e.title} ${e.place || townName(pack, e.town)} official booking`)}`, label: 'Find official booking' })),
@@ -679,11 +695,20 @@ export function bookAheadRows(trip, pack, plan) {
       return { what: `Stay in ${townName(pack, x.town)}`, when: `${n} night${n > 1 ? 's' : ''} from ${fmtDay(x.in)}`, by: addDays(x.in, -14), url: t && st ? st.url({ city: t.name, inD: x.in, outD: x.out, adults: trip.travellers || 2, rooms: Math.max(1, Math.ceil((trip.travellers || 2) / 2)) }) : '', label: st?.name || '' }; }),
     ...trains.map(a => ({ what: a.what, when: a.when, by: '', url: 'https://www.irctc.co.in/nget/train-search', label: 'IRCTC' })),
     ...bp.ahead.map(r => ({ what: r.place.name, when: r.dates.map(fmtDay).join(', '), by: r.by, opensLater: r.opensLater, url: r.url || (r.level === 'week' && tours ? tours.url({ query: `${r.place.name} ${townName(pack, r.place.town)}` }) : ''), label: r.url ? (r.site || 'Official site') : r.level === 'week' && tours ? tours.name : '' }))
-  ];
+  ].map((x, i) => ({ ...x, booked: !!trip.booked?.[keys[i]] }));
+}
+
+// "9 things to book", "3 of 9 booked", "All 9 booked".
+function bkLine(bk) {
+  if (!bk.n) return 'Bookings and checklist';
+  if (!bk.done) return `${bk.n} thing${bk.n > 1 ? 's' : ''} to book`;
+  return bk.done >= bk.n ? `All ${bk.n} booked` : `${bk.done} of ${bk.n} booked`;
 }
 
 function bookCard(trip, pack, plan, alarms) {
-  const { bp, trains, evs, stays } = bookAheadData(trip, pack, plan, alarms);
+  const { bp, trains, evs, stays, keys, done } = bookAheadData(trip, pack, plan, alarms);
+  let k = 0;
+  const tick = () => { const key = keys[k++], on = !!trip.booked?.[key]; return `<button type="button" class="bkdone" data-bkdone="${esc(key)}" aria-pressed="${on}">${icon('check')}<span>${on ? 'Booked' : 'Mark booked'}</span></button>`; };
   if (!bp.rows.length && !trains.length && !evs.length && !stays.length) return { html: '', n: 0, trains: 0 };
   const now = today();
   const tours = C.list('activities', 'link')[0];
@@ -691,16 +716,16 @@ function bookCard(trip, pack, plan, alarms) {
   const when = r => r.by && r.by <= now ? '<span class="chip bk-late">Book now</span>' : r.opensLater ? `<span class="chip bk-open">Sales open ${esc(fmtDay(r.by))}</span>` : r.by ? `<span class="chip bk-${r.level}">By ${esc(fmtDay(r.by))}</span>` : '';
   const ahead = [
     ...evs.map(e => { const by = addDays(e.startDate, /safari|permit/i.test(e.title) ? -90 : -21);
-      return `<li class="bkrow"><span class="bkn"><b>${esc(e.title)}</b><span class="small mute">${esc(fmtDay(e.startDate))} ${esc(e.startTime)}${e.note ? `. ${esc(e.note)}` : ''}</span></span><span class="row">${by <= now ? '<span class="chip bk-late">Book now</span>' : `<span class="chip bk-open">By ${esc(fmtDay(by))}</span>`}${whyChip([/safari|permit/i.test(e.title) ? 'Safari and park permits sell out: book as soon as sales open (about 90 days ahead for Ranthambore, an estimate for other parks).' : 'Tickets for fixed-time events are safer bought about 3 weeks ahead (an estimate).', 'From the fixed times in your trip'])}<a class="btn sm" href="${esc(`https://www.google.com/search?q=${encodeURIComponent(`${e.title} ${e.place || townName(pack, e.town)} official booking`)}`)}" target="_blank" rel="noopener">Find official booking</a></span></li>`; }),
+      return `<li class="bkrow"><span class="bkn"><b>${esc(e.title)}</b><span class="small mute">${esc(fmtDay(e.startDate))} ${esc(e.startTime)}${e.note ? `. ${esc(e.note)}` : ''}</span></span><span class="row">${tick()}${by <= now ? '<span class="chip bk-late">Book now</span>' : `<span class="chip bk-open">By ${esc(fmtDay(by))}</span>`}${whyChip([/safari|permit/i.test(e.title) ? 'Safari and park permits sell out: book as soon as sales open (about 90 days ahead for Ranthambore, an estimate for other parks).' : 'Tickets for fixed-time events are safer bought about 3 weeks ahead (an estimate).', 'From the fixed times in your trip'])}<a class="btn sm" href="${esc(`https://www.google.com/search?q=${encodeURIComponent(`${e.title} ${e.place || townName(pack, e.town)} official booking`)}`)}" target="_blank" rel="noopener">Find official booking</a></span></li>`; }),
     ...stays.map(x => { const t = pack.towns.find(y => y.id === x.town); const n = diffDays(x.in, x.out);
       const l = t ? C.list('stays', 'link')[0] : null;
-      return `<li class="bkrow"><span class="bkn"><b>Stay in ${esc(townName(pack, x.town))}</b><span class="small mute">${n} night${n > 1 ? 's' : ''}, ${esc(fmtDay(x.in))} to ${esc(fmtDay(x.out))}</span></span><span class="row"><span class="chip bk-week">By ${esc(fmtDay(addDays(x.in, -14)))}</span>${whyChip(['Book beds about 2 weeks ahead (an estimate); earlier for weekends, long weekends and festivals.', 'Each night\'s picks are under that day in the plan.'])}${l ? `<a class="btn sm" href="${esc(l.url({ city: t.name, inD: x.in, outD: x.out, adults: trip.travellers || 2, rooms: Math.max(1, Math.ceil((trip.travellers || 2) / 2)) }))}" target="_blank" rel="noopener">${esc(l.name)}</a>` : ''}</span></li>`; }),
-    ...trains.map(a => `<li class="bkrow"><span class="bkn"><b>${esc(a.what)}</b><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip bk-late">Open now</span>' : `<span class="chip bk-open">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`),
+      return `<li class="bkrow"><span class="bkn"><b>Stay in ${esc(townName(pack, x.town))}</b><span class="small mute">${n} night${n > 1 ? 's' : ''}, ${esc(fmtDay(x.in))} to ${esc(fmtDay(x.out))}</span></span><span class="row">${tick()}<span class="chip bk-week">By ${esc(fmtDay(addDays(x.in, -14)))}</span>${whyChip(['Book beds about 2 weeks ahead (an estimate); earlier for weekends, long weekends and festivals.', 'Each night\'s picks are under that day in the plan.'])}${l ? `<a class="btn sm" href="${esc(l.url({ city: t.name, inD: x.in, outD: x.out, adults: trip.travellers || 2, rooms: Math.max(1, Math.ceil((trip.travellers || 2) / 2)) }))}" target="_blank" rel="noopener">${esc(l.name)}</a>` : ''}</span></li>`; }),
+    ...trains.map(a => `<li class="bkrow"><span class="bkn"><b>${esc(a.what)}</b><span class="small mute">${esc(a.detail)}</span></span><span class="row">${tick()}${a.open ? '<span class="chip bk-late">Open now</span>' : `<span class="chip bk-open">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`),
     ...bp.ahead.map(r => { const l = link(r); const remind = r.by && r.by > now ? gcal(`Book: ${r.place.name}`, r.by, '09:30', 20, r.why.join(' ')) : '';
-      return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${when(r)}${whyChip(r.why)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}${remind ? `<a class="ghost sm" href="${esc(remind)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`; })
+      return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${tick()}${when(r)}${whyChip(r.why)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}${remind ? `<a class="ghost sm" href="${esc(remind)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`; })
   ];
   const later = bp.onDay.map(r => `<li><span>${esc(r.place.name)}</span> <span class="chip">${esc(LEVELS[r.level].short)}</span>${whyChip(r.why)}</li>`);
-  return { n: ahead.length, trains: trains.length, html: `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card bookcard">
+  return { n: ahead.length, done, keys, trains: trains.length, html: `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card bookcard">
     <p class="small mute">Sorted by how early each one must be booked ${whyChip(['Raahi sorts every stop by how early it must be booked: permits and limited seats first, then tours and classes, then shows and dinner tables. Everything else is paid on the day or free.', 'Rules are general, except where an official sales window has been checked (Ranthambore). Always confirm on the official site.'])}</p>
     <div class="bkgrid">
       <div><h4><span class="dot bk-open"></span>Book ahead <span class="mute">(${ahead.length})</span></h4>${ahead.length ? `<ul class="clean bklist">${ahead.join('')}</ul>` : '<p class="small mute">Nothing in this plan needs booking ahead.</p>'}</div>
