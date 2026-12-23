@@ -731,7 +731,7 @@ body.is-live .top{box-shadow:inset 0 -3px 0 #3355ff}
 .lv-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 6px 20px rgba(14,23,54,.06);animation:rise .35s ease-out both}
 .lv-card h3{display:flex;align-items:center;gap:8px;margin:0 0 8px}
 .lv-card h3 .ic{width:18px;height:18px;color:var(--acct,#2a4bf0)}
-.lv-next{border:0;background:linear-gradient(150deg,#eef1ff,#dfe6fb);color:#ffffff;grid-column:1/-1}
+.lv-next{border:0;background:linear-gradient(150deg,#eef1ff,#dfe6fb);color:#0e1736;grid-column:1/-1}
 .lv-next h2{font:600 30px/1.1 'Cormorant Garamond',Georgia,serif;margin:2px 0 4px;color:#0e1736}
 .lv-label{margin:0;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#2a4bf0}
 .lv-when{margin:0 0 4px;font-size:16px}
@@ -761,7 +761,7 @@ body.is-live .top{box-shadow:inset 0 -3px 0 #3355ff}
 .lv-phr .en{font-size:11.5px;color:var(--mute);font-weight:600}
 .lv-phr .nat{font-size:18px;font-weight:600;color:var(--ink);line-height:1.3}
 .lv-phr .say{font-size:12.5px;color:var(--acct,#2a4bf0);font-style:italic}
-.lv-show{position:fixed;inset:0;z-index:2000;background:#0e1736;color:#fff;display:grid;place-content:center;text-align:center;padding:30px;gap:10px}
+.lv-show{position:fixed;inset:0;z-index:4000;background:#0e1736;color:#fff;display:grid;place-content:center;text-align:center;padding:30px;gap:10px}
 .lv-show[hidden]{display:none}
 .lv-big{font-size:clamp(40px,11vw,88px);line-height:1.2;margin:0;font-weight:600}
 .lv-say2{font-size:22px;color:#8fa6ff;font-style:italic;margin:0}
@@ -1510,3 +1510,23 @@ h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
 .switch.sm input:checked + .track::after{transform:translateX(18px)}
 .icbtn.up svg{transform:rotate(-90deg)}
 .icbtn.up:disabled{opacity:.25}
+
+/* Live: the next stop first, everything around it as tiles that open sheets */
+.lv-or{margin:10px 0 0;font-size:14px;color:var(--mute)}
+.lv-or a{color:inherit;font-weight:600}
+.lv-tiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.lv-tile{display:grid;gap:2px;justify-items:start;text-align:left;padding:16px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;cursor:pointer;min-height:112px;transition:transform .15s ease}
+.lv-tile:active{transform:scale(.97)}
+.lv-ti{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:light-dark(#eef1ff,#1b2140);color:var(--acc);margin-bottom:8px}
+.lv-ti svg{width:20px;height:20px}
+.lv-tile b{font-size:16px}
+.lv-ts{font-size:13px;color:var(--mute)}
+.lv-tile.sos .lv-ti{background:light-dark(#fdecec,#2a1416);color:#d92d20}
+.lv-hold .lv-pan{display:grid;gap:12px}
+.lv-hold .lv-phr{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lv-tile{align-content:start}
+.lv-tile.sos{grid-column:1/-1;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;min-height:0}
+.lv-tile.sos .lv-ti{grid-row:span 2;margin:0}
+@media (min-width:900px){.lv-tiles{grid-template-columns:repeat(5,1fr)}.lv-tile.sos{grid-column:auto;grid-template-columns:none;align-items:start;min-height:112px}.lv-tile.sos .lv-ti{grid-row:auto;margin-bottom:8px}}
+@media (max-width:899px){.lv-tiles{grid-template-columns:1fr 1fr}}
+.lv-next .lv-when{color:#2a3a8f;font-weight:600}
