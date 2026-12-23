@@ -275,6 +275,7 @@ function itinerary(el, trip, pack, r) {
   <section class="band pane" data-pane="book"${tab === 'book' ? '' : ' hidden'}><div class="wrap narrow">
     <h2>What to book</h2>
     <p class="mute" id="bk-sum">${bk.n ? `${bkLine(bk)}${bk.trains && bk.done < bk.n ? '. Trains open 60 days before' : ''}` : 'Nothing needs booking ahead'}</p>
+    ${bk.n ? `<div class="bkprog" role="progressbar" aria-label="Booked" aria-valuemin="0" aria-valuemax="${bk.n}" aria-valuenow="${bk.done}"><i style="width:${Math.round(bk.done / bk.n * 100)}%"></i></div>` : ''}
     ${bk.html || ''}
   </div></section>
 
@@ -467,6 +468,9 @@ function itinerary(el, trip, pack, r) {
     const now = { ...bk, done: Object.keys(trip.booked).filter(k => bk.keys.includes(k)).length };
     const st = $('#bk-step'); if (st) { const n = Math.max(0, bk.n - now.done); st.textContent = String(n); st.hidden = !n; st.className = n ? 'tb-n' : ''; }
     if ($('#bk-sum')) $('#bk-sum').textContent = bkLine(now);
+    const bar = $('.bkprog'); if (bar) { bar.setAttribute('aria-valuenow', String(now.done)); bar.querySelector('i').style.width = `${Math.round(now.done / bk.n * 100)}%`; bar.classList.toggle('full', now.done >= bk.n); }
+    // A small tap you can feel on phones that support it.
+    if (on) { b.classList.add('pop'); b.addEventListener('animationend', () => b.classList.remove('pop'), { once: true }); try { navigator.vibrate?.(12); } catch { /* not supported */ } }
   });
 }
 
