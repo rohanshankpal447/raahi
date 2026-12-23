@@ -1555,3 +1555,11 @@ h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
 .filt .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .filt .seg::-webkit-scrollbar{display:none}
 button.pill{font:inherit;cursor:pointer}
+/* Booking sites as one row of pills everywhere (flights, trains, tours); the first is the main action */
+.grid:has(> .card.prov){display:flex;flex-wrap:wrap;gap:8px;grid-template-columns:none}
+.card.prov{display:inline-flex;align-items:center;min-height:40px;padding:8px 16px;border-radius:999px;box-shadow:none;text-decoration:none}
+.card.prov h3{margin:0;font-size:14px;font-weight:600}
+.card.prov p{display:none}
+.card.prov:first-child{background:var(--ink,#0d1226);border-color:transparent}
+.card.prov:first-child h3{color:#fff}
+.card.prov:hover{transform:none}
