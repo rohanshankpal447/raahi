@@ -1424,3 +1424,10 @@ td.nw,td.num{white-space:nowrap}
 .msg.stream .w{opacity:0;animation:wordin .35s ease-out forwards;animation-delay:calc(var(--i) * 14ms)}
 @keyframes wordin{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:none}}
 @media(prefers-reduced-motion:reduce){.msg.stream .w{opacity:1;animation:none}}
+.dpicks:empty{display:none}
+.dpicks{background:none;border:0;padding:0}
+.mealpicks .dp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mealpicks .dp a{border-bottom:0;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.it.kd-meal time,.it.kd-travel time{color:color-mix(in srgb,var(--mute) 75%,transparent)}
+.day .dpicks{margin:6px 0 8px;padding:0;display:block}
+.mealpicks .dp{display:block!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 0 8px!important}.mealpicks .dp a{display:inline!important;padding:0!important;background:none!important;border:0!important;font-weight:600;color:var(--ink)}

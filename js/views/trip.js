@@ -669,7 +669,7 @@ function item(it, prof, date, trip = {}, di = 0, k = 0) {
   const badge = p ? (bookBadge(p, date) || (it.pinned ? '<span class="chip acc">Added by you</span>' : '') || (p.gem ? '<span class="chip gem">Hidden gem</span>' : '')) : '';
   // "Drive A to B (130 km, about 2.5 h)": the name says where, the small line says how far and how long.
   const kmIn = it.kind === 'travel' ? (it.title.match(/\((\d[\d,]*) km/) || [])[1] : '';
-  const meta = [kmIn ? `${kmIn} km` : '', it.e > it.s ? durText(it.e - it.s) : '', p?.rating ? `${p.rating}★` : ''].filter(Boolean).join(' · ');
+  const meta = [kmIn ? `${kmIn} km` : '', it.e > it.s && it.kind !== 'meal' ? durText(it.e - it.s) : '', p?.rating ? `${p.rating}★` : ''].filter(Boolean).join(' · ');
   return `<li class="it kd-${esc(it.kind)}"><time>${toHM(it.s)}</time>
     <button type="button" class="it-b" data-it="${di}:${k}">
       ${p?.photo ? `<img class="it-img" src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
