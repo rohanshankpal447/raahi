@@ -196,3 +196,12 @@ test('reader: friends in text speak, bikes and road trips, budget said once', as
   const c = parseTripPrompt('mumbai to ranthambore 4 days, leaving 12 feb by train', '2026-12-23');
   assert.equal(c.retMode, '');
 });
+
+test('a Wikipedia article that says it is in another state is not a sight here', async () => {
+  const b = await import('../js/live/build.js');
+  assert.equal(b.elsewhere('Agasthyavanam Biological Park is a protected area in the Western Ghats in Kerala State, India.', 'Rajasthan, India'), true);
+  assert.equal(b.elsewhere('Chittorgarh Fort was captured by Alauddin Khalji, the Sultan of Delhi, in 1303.', 'Rajasthan, India'), false);
+  assert.equal(b.elsewhere('The temple lies in Madhya Pradesh and Rajasthan border region.', 'Rajasthan, India'), false);
+  assert.equal(b.elsewhere('Fort Kochi is a region in the city of Kochi in Kerala, India.', 'Kerala, India'), false);
+  assert.equal(b.wpIsSight('Diocese of Udaipur', 'Roman Catholic diocese in Rajasthan', 'Udaipur'), false);
+});

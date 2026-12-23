@@ -378,7 +378,9 @@ export function bindAgent(root, prof, startWith = '') {
         const near = hint ? { lat: hint.lat, lng: hint.lng } : anchor ? { lat: anchor.lat, lng: anchor.lng } : null;
         const a = x.search ? await findPlace(x.search, { near }).catch(() => null) : null;
         if (a && (!near || km(a, near) < 150)) return a;
-        const p = await findPlace(name, { near, radius: hint ? 400 : radius, region: s.dest && s.dest !== name ? s.dest : '', ai: aiTask, hint }).catch(() => null);
+        // The destination narrows the search only when it is an area (Rajasthan), never another stop: "Kumbhalgarh, Udaipur" finds the wildlife sanctuary, not the town.
+        const area = s.dest && s.dest !== name && !(s.places || []).includes(s.dest) ? s.dest : '';
+        const p = await findPlace(name, { near, radius: hint ? 400 : radius, region: area, ai: aiTask, hint }).catch(() => null);
         // The map may answer with something next door (a pass, a hotel): keep the traveller's name for the stop.
         const stem = v => String(v || '').toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1').replace(/h/g, '').slice(0, 3);
         return p && stem(p.name) !== stem(name) && !/^(city|town|village|hamlet|locality|suburb)$/i.test(p.type || '') ? { ...p, name: name.replace(/\b\w/g, c => c.toUpperCase()), fixed: '' } : p;

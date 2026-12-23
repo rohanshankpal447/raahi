@@ -101,9 +101,22 @@ const WP_DROP = /\b(village|census town|city in|town in|city of|district|tehsil|
 const WP_KEEP = /\b(fort|palace|mahal|haveli|temple|mandir|mosque|masjid|church|cathedral|basilica|gurdwara|dargah|monastery|gompa|stupa|tomb|mausoleum|cenotaph|chhatri|memorial|monument|stepwell|baori|baoli|kund|lake|reservoir|sagar|garden|park|sanctuary|reserve|waterfall|falls|cave|beach|museum|gallery|zoo|hill|peak|viewpoint|ghat|market|bazaar|heritage|archaeolog|ruins|gate|darwaza|observatory|astronomical|national park|island|dam|castle|square|landmark|tourist attraction|old town|shrine)\b/i;
 export function wpIsSight(title, desc, townName) {
   if (norm(title) === norm(townName)) return false;
+  if (/\b(diocese|archdiocese|eparchy|deanery|parish of|bishopric)\b/i.test(title)) return false;
   if (/^(list of|hill forts of|history of|culture of|tourism in|geography of|economy of|siege of|battle of|sack of|treaty of|massacre)\b/i.test(title) || /world heritage site.*(group|serial)|group of/i.test(desc)) return false;
   if (WP_DROP.test(desc)) return false;
   return WP_KEEP.test(`${title} ${desc}`);
+}
+// Wikipedia sometimes has an article's coordinates wrong (a Kerala park pinned inside Udaipur): an article that says it is in another Indian state is not here.
+const STATES = ['Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Andaman and Nicobar', 'Chandigarh', 'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry', 'Sri Lanka', 'Nepal', 'Bangladesh', 'Pakistan', 'Bhutan'];
+const STATE_RX = new RegExp(`\\b(?:in|state of)\\s+(?:the\\s+)?(?:Indian\\s+)?(?:state\\s+of\\s+)?(${STATES.join('|')})\\b|\\b(${STATES.join('|')})(?:\\s+[Ss]tate|,\\s*India)\\b`, 'g');
+export function elsewhere(intro, townRegion) {
+  if (!intro || !townRegion) return false;
+  const named = new Set([...String(intro).matchAll(STATE_RX)].map(m => m[1] || m[2]));
+  if (!named.size) return false;
+  const home = STATES.filter(st => String(townRegion).includes(st));
+  if (!home.length && !/india/i.test(townRegion)) return false;
+  if (home.some(st => String(intro).includes(st))) return false;
+  return ![...named].some(st => home.includes(st));
 }
 // Wikipedia adds a place after a comma to tell articles apart (Taragarh Fort, Bundi): drop it for display.
 const cleanTitle = (title) => title.replace(/\s*\([^)]*\)$/, '').replace(/,\s*[^,]+$/, '').trim();
@@ -169,6 +182,14 @@ export async function buildTown(town, onStep = () => {}) {
     if (m) { m.links = x.links; m.photo ||= x.photo; m.desc ||= x.desc; return; }
     cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, links: x.links, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
   });
+  // Check what the articles say about where they are; drop the ones that say another state.
+  {
+    const titles = cands.filter(c => c.wikipedia && c.src.length === 1 && c.src[0] === 'Wikipedia').map(c => c.wikipedia);
+    if (titles.length && /india/i.test(town.region || town.label || '')) {
+      const said = await budget(wiki.intros(titles), 6000).catch(() => ({}));
+      for (let i = cands.length - 1; i >= 0; i--) if (cands[i].wikipedia && elsewhere(said[cands[i].wikipedia], town.region || town.label)) cands.splice(i, 1);
+    }
+  }
   const osmOk = o.status === 'fulfilled' && o.value.length > 0;
   if (o.status === 'fulfilled') o.value.forEach(e => {
     const t = e.tags, name = t['name:en'] || t.name;
