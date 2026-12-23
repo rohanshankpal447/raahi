@@ -1583,7 +1583,7 @@ button.pill{font:inherit;cursor:pointer}
 .wk[hidden]{display:none}
 .wk-all{margin:12px 0}
 /* About: questions that open, like a help page */
-.faqs{max-width:760px}
+.faqs>*{max-width:760px}
 .faq{border-top:1px solid var(--line);padding:4px 0}
 .faq:last-of-type{border-bottom:1px solid var(--line);margin-bottom:14px}
 .faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 2px;font-weight:600;font-size:17px}
