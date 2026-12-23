@@ -1228,3 +1228,4 @@ td.nw,td.num{white-space:nowrap}
 .bkrow .row .bkdone{order:9;margin-left:auto}
 .vseg{background:light-dark(rgba(20,26,58,.07),rgba(255,255,255,.08))}.vseg .on{background:light-dark(#fff,#e9edf8);color:#0d1226}
 .hero .search .btn{background:#0d1226;color:#fff}.pk{background:var(--card);color:light-dark(var(--ink),#e9edf8)}
+.composer textarea{field-sizing:content;min-height:3lh}@media(min-width:700px){.composer textarea{min-height:2lh}}
