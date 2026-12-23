@@ -275,7 +275,7 @@ export function bindAgent(root, prof, startWith = '') {
         } catch (e) {
           t.remove(); aiFails++;
           console.warn('chat AI:', e.message);
-          if (!toldLocal) { toldLocal = true; bubble('My AI helper is busy, so I am reading this with my own rules for now.', 'bot', 'note'); }
+          if (!toldLocal) { toldLocal = true; bubble(/used up|allowance|daily cap/i.test(e.message) ? 'My AI helper is out for today (back after midnight), so I am reading this with my own rules.' : 'My AI helper is busy, so I am reading this with my own rules for now.', 'bot', 'note'); }
         }
       }
       readLocal(text, fromChip);

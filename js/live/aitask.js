@@ -20,7 +20,7 @@ export async function aiWhyNot() {
   if (!chatWanted()) return 'The AI is off in Settings';
   if (Date.now() - failedAt < 120e3 && lastErr) return lastErr;
   const st = await chatStatus();
-  if (st.capped?.tasks) return 'Raahi\'s free AI allowance for today is used up; it is back tomorrow';
+  if (st.capped?.tasks) return 'Raahi\'s free AI allowance for today is used up; it is back after midnight, India time';
   return st.enabled ? '' : 'The AI is off for this site';
 }
 

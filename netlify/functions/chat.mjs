@@ -72,7 +72,7 @@ async function run(list, attempt, kind = 'task') {
       tried.push(`${p.id}: ${e.status || e.name || 'error'} ${String(e.detail || '').replace(/\s+/g, ' ').slice(0, 160)}`.trim());
     } finally { clearTimeout(timer); }
   }
-  if (tried.length && tried.every(t => /daily cap/.test(t))) return { error: 'Raahi\'s free AI allowance for today is used up. It is back tomorrow; plans still work with Raahi\'s own rules.', capped: true, tried };
+  if (tried.length && tried.every(t => /daily cap/.test(t))) return { error: 'Raahi\'s free AI allowance for today is used up. It is back after midnight, India time; plans still work with Raahi\'s own rules.', capped: true, tried };
   return { error: 'The AI is busy right now. Raahi uses its own rules for now.', tried };
 }
 

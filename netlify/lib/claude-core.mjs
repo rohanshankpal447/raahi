@@ -236,7 +236,8 @@ export function originOk(origin, allowed = ['raahi-sai7.netlify.app']) {
 export const memoryStore = () => { const m = new Map(); return { get: async k => m.get(k) ?? null, setJSON: async (k, v) => { m.set(k, v); } }; };
 export class DayBudget {
   constructor({ store, perDay = 400, usdPerDay = 1, now = () => Date.now() }) { Object.assign(this, { store, perDay, usdPerDay, now }); }
-  key() { return 'day-' + new Date(this.now()).toISOString().slice(0, 10); }
+  // The day turns at midnight in India (most travellers here), not at 05:30 IST when UTC does.
+  key() { return 'day-' + new Date(this.now() + 5.5 * 3600e3).toISOString().slice(0, 10); }
   // Reserves one request, or says why not. Counting before the call keeps bursts from overshooting much.
   async take() {
     const k = this.key();
