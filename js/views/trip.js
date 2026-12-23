@@ -388,9 +388,15 @@ function itinerary(el, trip, pack, r) {
       ...(document.getElementById('ai') ? [{ value: 'refine', label: trip.ai ? 'Refine again with AI' : 'Refine with AI', sub: 'Better durations, best times and tips', icon: icon('spark') }] : []),
       { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Bookings, SIM, money, checklist', icon: icon('ticket') },
       { href: `#/split?trip=${id}`, label: 'Split costs', sub: 'Who paid what, settle by UPI', icon: icon('wallet') },
+      { value: 'dup', label: 'Make a copy', sub: 'Try another version, keep this one', icon: icon('plus') },
       { value: 'del', label: 'Delete trip', danger: true, icon: icon('close') }
     ] });
     if (v === 'refine') { toast('The AI is reviewing durations, best times and tips'); document.getElementById('ai')?.click(); return; }
+    if (v === 'dup') {
+      const c = JSON.parse(JSON.stringify(trip)); c.id = S.uid(); c.created = Date.now(); c.title = `${trip.title} (copy)`;
+      S.saveTrip(c); go(`#/trip/${c.id}`); toast('A copy to play with: the original is unchanged');
+      return;
+    }
     if (v === 'ics') {
       // Google Calendar, Apple Calendar and Outlook all open this file; times are the destination's local time.
       const days = plan.days.map(d => ({ date: d.date, stops: d.items.filter(x => x.s != null && (x.place || x.kind === 'event' || x.kind === 'travel')).map(x => ({ name: x.place?.name || x.title || x.label || 'Stop', at: x.s, end: x.e, kind: x.kind === 'meal' ? 'meal' : x.place?.kind || x.kind, lat: x.place?.lat, lng: x.place?.lng, note: (x.why || []).slice(0, 2).join('. ') })) }));

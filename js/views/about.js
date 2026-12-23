@@ -39,6 +39,15 @@ export async function render(el) {
         <li><b>Booking inside Raahi.</b> Every booking completes on the partner's site, which keeps payment and cancellation safe.</li>
       </ul>
     </details>
+    <details class="faq"><summary>Shortcuts and power tools</summary>
+      <ul>
+        <li><b>Search everything:</b> Ctrl K, Cmd K or / opens one box for your trips, their days, every page and any place on the map. Type a whole trip there to start planning.</li>
+        <li><b>On a trip:</b> 1, 2 and 3 switch between Plan, Book and Essentials; J and K jump a day; A asks the AI; M opens the map; ? lists them all.</li>
+        <li><b>Undo:</b> removing a stop or deleting a trip shows Undo for a few seconds.</li>
+        <li><b>Take it anywhere:</b> add every stop to your calendar, copy a day or the whole plan as text for a group chat, or make a copy to try another version.</li>
+        <li><b>From Explore:</b> any place in a town your trip visits can go straight onto one of its days.</li>
+      </ul>
+    </details>
     <details class="faq"><summary>Limits worth knowing</summary>
       <ul>
         <li>Opening hours are often missing for smaller places. When Raahi assumes hours, the stop says so when you tap it.</li>

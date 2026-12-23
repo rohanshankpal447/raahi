@@ -23,7 +23,7 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Explore**: Tripadvisor-style pages with top sights, hidden gems, things to do, food, a map and how to get there.
 - **Flights, trains and buses**: nearest airports and stations found automatically, one search opened on your flight sites (Skyscanner, Google Flights, MakeMyTrip, ixigo, Cleartrip), redBus for buses, recent fares inside the app with a Travelpayouts token, IRCTC booking windows, and a time, cost and daylight comparison of every mode.
 - **Stays**: live list and map of hotels and guesthouses, sortable, with one tap to price each on Agoda, Booking.com, MakeMyTrip, Airbnb or Google Hotels.
-- **Connectors**: pick which sites Raahi uses, their order, your keys and your affiliate IDs.
+- **Settings**: pick which sites Raahi uses, their order, your keys and your affiliate IDs.
 - **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. Stops you remove teach the next plan.
 - **Trip map**: numbered pins in visiting order, animated arrows sized by ride time and coloured by cost, Uber, Ola and Google directions for each leg, weather with sunrise and sunset, a Play button, and edits right on the map.
 - **Map my own itinerary**: paste any plan (notes, an agent's mail, a chat) and get the same map; Shortest route reorders a day without moving timed stops or meals; Ask Claude suggests stops to add or drop.
@@ -36,7 +36,11 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Offline maps you have opened**: the app, the map library and every map tile you have looked at stay on the phone, so a day's map still works in a fort with no signal.
 - **Air quality**: the day's worst daytime AQI beside the weather, about 5 days ahead (Open-Meteo, no key).
 - **Packing list**: built from each day's weather and the places on the plan, ticked off as you pack; Claude can tailor it.
-- **Take it with you**: add every stop to your calendar (.ics), copy the plan for WhatsApp, or send it to Google My Maps.
+- **Take it with you**: add every stop to your calendar (.ics), share through the phone's share sheet, copy the plan or one day as text for WhatsApp, or send it to Google My Maps.
+- **Search everything**: Ctrl K, Cmd K or / opens one box for trips, days, pages and any place on the map; type a whole trip there to start planning.
+- **Keyboard shortcuts**: on a trip, 1, 2 and 3 switch Plan, Book and Essentials; J and K jump a day; A asks the AI; M opens the map; ? lists them.
+- **Undo everywhere**: removing a stop or deleting a trip, itinerary, group or profile shows Undo instead of an "Are you sure?" dialog.
+- **Make a copy**: duplicate a trip to try another version; add any explored place onto a day of a trip in that town.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
 - **Long weekends**: holidays plus your own, with the fewest leave days to join them.
 - Works offline once opened, and installs to the home screen.
