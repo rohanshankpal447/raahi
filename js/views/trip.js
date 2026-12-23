@@ -477,6 +477,10 @@ function homeLeg(trip, pack, dir) {
       ? `Leave ${fmtDay(trip.outDate)} ${trip.outTime ? `at ${trip.outTime}` : 'evening'}${['car', 'bike'].includes(trip.outMode) ? ', a night on the way' : ''}, arrive ${fmtDay(trip.start.date)} by ${trip.start.time}`
       : `Leave ${fmtDay(trip.start.date)} ${trip.outTime ? `at ${trip.outTime}` : 'morning'}, arrive by ${trip.start.time}`)
     : `Leave ${fmtDay(trip.end.date)} at ${trip.end.time}`;
+  // By your own car or bike, over about 11 hours of driving is two days, not one.
+  const ownWheels = said === 'car' || said === 'bike' || (!said && road != null && road < 500);
+  const hrsOnRoad = road != null ? road / ((hilly(town) ? 32 : road > 250 ? 45 : 50) - (said === 'bike' ? 4 : 0)) + Math.floor(road / 200) * 0.5 : 0;
+  const long = dir === 'back' && ownWheels && hrsOnRoad > 11 ? hrsOnRoad : 0;
   const ll = p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}`;
   const g = mode => a.lat != null && b.lat != null ? `https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=${mode}&hl=en` : '';
   const links = [
@@ -490,6 +494,7 @@ function homeLeg(trip, pack, dir) {
     ${(dir === 'out' ? trip.outTrain : trip.retTrain) ? (() => { const x = dir === 'out' ? trip.outTrain : trip.retTrain; return `<p class="small hl-pick">${icon('train')}<b>${esc([x.number, x.name].filter(Boolean).join(' '))}</b> ${esc(x.from)} ${esc(x.dep)} to ${esc(x.to)} ${esc(x.arr)}${x.days ? ` (+${x.days} day)` : ''} <span class="mute">your pick; times from the AI, check on IRCTC</span></p>`; })() : ''}
     <p class="hl-links">${links.map(([u, l]) => `<a class="ghost sm" href="${esc(u)}"${/^https?:/.test(u) ? ' target="_blank" rel="noopener"' : ''}>${esc(l)}</a>`).join('')}${g('transit') ? `<a class="ghost sm" href="${esc(g('transit'))}" target="_blank" rel="noopener">${icon('bus')}Public transport</a>` : ''}${g('driving') ? `<a class="ghost sm" href="${esc(g('driving'))}" target="_blank" rel="noopener">Drive</a>` : ''}</p>
     ${road != null && road >= 150 && said !== 'car' && said !== 'bike' ? `<div class="legopts noprint" data-legdir="${dir}"></div>` : ''}
+    ${long ? `<p class="small hl-warn">${icon('info')}About ${Math.round(long)} h on the road (an estimate): too long for one day. Plan a night on the way${dir === 'back' ? `, so you are home on ${esc(fmtDay(addDays(trip.end.date, 1)))}` : ''}.</p>` : ''}
   </div></article>`;
 }
 
