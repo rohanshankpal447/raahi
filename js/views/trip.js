@@ -369,7 +369,9 @@ async function fillPicks(el, trip, pack, plan, prof) {
     // Lunch ideas sit under the lunch slot; dinner ideas and tonight's stay close the day.
     const lunchBox = box.closest('.day')?.querySelector('[data-meal]');
     const whyFood = list => whyChip([...why, ...list.flatMap(f => f.why.slice(0, 1).map(w => `${f.name}: ${w}`))]);
-    const lunch = lunchBox ? food.slice(0, 3) : [], dinner = lunchBox ? food.slice(3, 6) : food.slice(0, 3);
+    // The last day ends at departure: no dinner ideas when you leave before dinner time.
+    const leaves = i === plan.days.length - 1 && trip.end?.time && toMin(trip.end.time) < 19 * 60;
+    const lunch = lunchBox ? food.slice(0, 3) : [], dinner = leaves ? [] : lunchBox ? food.slice(3, 6) : food.slice(0, 3);
     if (lunchBox && lunch.length) lunchBox.innerHTML = `<p class="dp"><span class="dp-k">Try</span>${lunch.map(chip).join('')} ${whyFood(lunch)}</p>`;
     // The brief asked for something (Indian, pure veg) that the map does not show here: say so, kindly.
     const fits = f => f.matched || lookWords.some(w => `${f.name} ${f.tag || ''}`.toLowerCase().includes(w));

@@ -163,3 +163,11 @@ test('one real place listed under two towns is planned once', () => {
   const n = plan.days.flatMap(d => d.items).filter(x => x.place?.name === orig.name).length;
   assert.ok(n <= 1, `${orig.name} planned ${n} times`);
 });
+
+test('last day: no dinner after you leave, and stops start on five-minute marks', () => {
+  const t = trip(); t.events = []; t.end.time = '17:00'; t.nights = suggestRoute(pack, t, prof).nights;
+  const plan = buildPlan(pack, t, prof);
+  const last = plan.days[plan.days.length - 1];
+  assert.ok(last.items.filter(x => x.place).every(x => x.e <= 17 * 60), 'a stop after departure');
+  for (const d of plan.days) for (const x of d.items) if (x.place && !x.place.slots) assert.equal(x.s % 5, 0, `${x.title} at ${x.s}`);
+});

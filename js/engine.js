@@ -108,7 +108,8 @@ export function closedDays(p) {
 }
 
 function firstGap(busy, lo, hi, dur) {
-  for (let s = lo; s + dur <= hi; s += 5) if (free(busy, s, s + dur)) return s;
+  // Start on a five-minute mark: 17:05 reads better than 17:02.
+  for (let s = Math.ceil(lo / 5) * 5; s + dur <= hi; s += 5) if (free(busy, s, s + dur)) return s;
   return null;
 }
 
@@ -174,7 +175,8 @@ export function buildPlan(pack, trip, prof) {
     const evening = p.kind === 'meal' || p.kind === 'show';
     // Only sunrise spots start in the dark: everything else waits for daylight.
     const dawn = p.best === 'sunrise' ? 0 : rise;
-    const bound = ([a, b]) => [Math.max(ws, a, dawn), Math.min(evening ? Math.max(we, t('22:30')) : we, b)];
+    // Dinner and shows may run past the sightseeing day, never past leaving town.
+    const bound = ([a, b]) => [Math.max(ws, a, dawn), Math.min(evening ? Math.min(dayCtx.hardEnd ?? 1440, Math.max(we, t('22:30'))) : we, b)];
     let s = null;
     if (pref) for (const w of sessions) {
       const [lo, hi] = bound(w);
@@ -321,6 +323,7 @@ export function buildPlan(pack, trip, prof) {
       // Your own car leaves when you are ready; a train or bus needs time at the station.
       // A station outside town (reach: minutes to get there) needs that ride plus 30 minutes there.
       const reach = +trip.end.reach || 0;
+      ctx.hardEnd = endT - (reach ? reach + 30 : trip.retMode === 'car' ? 15 : STATION_BUF);
       const STATION_BUFFER = reach ? reach + 30 : trip.retMode === 'car' ? 15 : STATION_BUF;
       const leg = legBetween(pack, from, to);
       ctx.items.push({ s: endT, e: endT, kind: 'travel', title: `Depart ${trip.end.label || nameOf(pack, to)}`, why: [trip.retTrain ? `${[trip.retTrain.number, trip.retTrain.name].filter(Boolean).join(' ')}, the train you picked` : 'Fixed by you'] });
