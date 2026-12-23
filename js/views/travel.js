@@ -122,7 +122,7 @@ async function flights(below, c) {
       <div class="grid g4">${provs.map(s => `<a class="card prov" href="${esc(s.url(f))}" target="_blank" rel="noopener"><h3>${esc(s.name)}</h3><p class="small mute">Open this search</p></a>`).join('')}</div>
       <p class="small mute" style="margin-top:10px">Compare the final payable amount after convenience fees, not the first listed fare.</p>`;
     const live = $('#fl-live');
-    if (!C.cfg().keys.travelpayouts || !C.isOn('flights', 'travelpayouts')) { live.innerHTML = `<p class="small mute" style="margin-top:14px">Want fares inside Raahi? Add a free Travelpayouts token in <a href="#/settings">Connectors</a>.</p>`; return; }
+    if (!C.cfg().keys.travelpayouts || !C.isOn('flights', 'travelpayouts')) { live.innerHTML = `<p class="small mute" style="margin-top:14px">Want fares inside Raahi? Add a free Travelpayouts token in <a href="#/settings">Settings</a>.</p>`; return; }
     live.innerHTML = '<div class="card loading">Loading recent fares.</div>';
     try {
       let fares = await cheapFares(f.from, f.to, f.dep, f.ret);

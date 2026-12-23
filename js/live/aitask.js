@@ -1,6 +1,6 @@
 // One-shot AI tasks (see netlify/lib/ai-tasks.mjs): fix a place name, a local guide's list for a
 // remote town, a brief fitted to one trip. Answers are kept on this device so a trip never asks twice,
-// and the server keeps a shared copy too. Off when the traveller turned the AI off in Connectors.
+// and the server keeps a shared copy too. Off when the traveller turned the AI off in Settings.
 import { chatWanted, chatStatus } from './chat.js';
 
 const KEY = 'raahi.ai';
@@ -17,7 +17,7 @@ export async function aiReady() {
 
 // Why the AI cannot answer right now, in words for the traveller.
 export async function aiWhyNot() {
-  if (!chatWanted()) return 'The AI is off in Connectors';
+  if (!chatWanted()) return 'The AI is off in Settings';
   if (Date.now() - failedAt < 120e3 && lastErr) return lastErr;
   const st = await chatStatus();
   if (st.capped?.tasks) return 'Raahi\'s free AI allowance for today is used up; it is back tomorrow';

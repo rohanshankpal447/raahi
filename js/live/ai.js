@@ -26,7 +26,7 @@ export async function serverStatus() {
 // A request that the site answers with "not switched on" is remembered for this browser session.
 const NO = 'raahi.noClaude';
 const said = () => { try { return sessionStorage.getItem(NO) === '1'; } catch { return false; } };
-// The device switch in Connectors. Off until this person turns it on, so no Claude tokens are used by default.
+// The device switch in Settings. Off until this person turns it on, so no Claude tokens are used by default.
 export const aiWanted = () => S.settings().ai === true;
 export function setAiWanted(on) { const s = S.settings(); s.ai = !!on; S.saveSettings(s); st = null; }
 // Claude when its switch is on and the site (or this browser's key) has it; otherwise the free AI
@@ -54,7 +54,7 @@ async function freeTask(task, input) {
   return { result: j.result, cached: !!j.cached, free: true, usage: { usd: 0 }, model: j.model || j.provider };
 }
 
-// Running total of what Claude answers cost on this device, shown in Connectors.
+// Running total of what Claude answers cost on this device, shown in Settings.
 function tally(usage) {
   if (!usage) return;
   const s = S.settings();
@@ -66,7 +66,7 @@ function tally(usage) {
 export async function claude(task, input) {
   if (!(await claudeOn())) {
     if (await freeOn()) return freeTask(task, input);
-    throw new Error('The AI is off on this device: turn it on in Connectors');
+    throw new Error('The AI is off on this device: turn it on in Settings');
   }
   const r = await fetch('/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task, input }) });
   let j;
@@ -87,7 +87,7 @@ const hoursOf = p => p.sessions ? p.sessions.map(s => s.join('-')).join(', ') : 
 
 export async function refine(dest, places, prof) {
   if (!(await claudeOn())) {
-    if (!(await freeOn())) throw new Error('The AI is off on this device: turn it on in Connectors');
+    if (!(await freeOn())) throw new Error('The AI is off on this device: turn it on in Settings');
     const list = places.slice(0, 40).map(p => ({ id: p.id, name: p.name, cat: p.cat, hours: hoursOf(p) }));
     return (await freeTask('refine', { dest, places: list, profile: profileFor(prof) })).result;
   }

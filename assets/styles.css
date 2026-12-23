@@ -1582,3 +1582,12 @@ button.pill{font:inherit;cursor:pointer}
 .pc-tags b.open{color:#067647;font-weight:600}
 .wk[hidden]{display:none}
 .wk-all{margin:12px 0}
+/* About: questions that open, like a help page */
+.faqs{max-width:760px}
+.faq{border-top:1px solid var(--line);padding:4px 0}
+.faq:last-of-type{border-bottom:1px solid var(--line);margin-bottom:14px}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 2px;font-weight:600;font-size:17px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:22px;font-weight:400;color:var(--mute);transition:transform .2s}
+.faq[open] summary::after{transform:rotate(45deg)}
+.faq>ol,.faq>ul,.faq>p{margin-top:0}

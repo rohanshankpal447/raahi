@@ -146,7 +146,7 @@ async function doTab(body, sights, town) {
   const ids = C.cfg().ids;
   body.innerHTML = `
     <h2>Tours, tickets and experiences</h2>
-    <p class="mute">Searches open on each site with ${esc(town.name)} filled in, in the order you set in <a href="#/settings">Connectors</a>.</p>
+    <p class="mute">Searches open on each site with ${esc(town.name)} filled in, in the order you set in <a href="#/settings">Settings</a>.</p>
     <div class="grid g4">${provs.map(pv => `<a class="card prov" href="${esc(pv.url({ query: town.name }))}" target="_blank" rel="noopener"><h3>${esc(pv.name)}</h3><p class="small mute">Things to do in ${esc(town.name)}</p></a>`).join('')}</div>
     <div id="viator"></div>
     ${ids.gyg ? `<div style="margin-top:18px" data-gyg-widget="activities" data-gyg-partner-id="${esc(ids.gyg)}" data-gyg-q="${esc(town.name)}" data-gyg-number-of-items="6" data-gyg-locale-code="en-IN" data-gyg-currency="${esc(C.cfg().currency)}"></div>` : ''}

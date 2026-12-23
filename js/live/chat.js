@@ -3,7 +3,7 @@
 import * as S from '../store.js';
 import { today } from '../ui.js';
 
-// The device switch in Connectors. On unless this person turns it off.
+// The device switch in Settings. On unless this person turns it off.
 export const chatWanted = () => S.settings().chatAi !== false;
 export function setChatWanted(on) { const s = S.settings(); s.chatAi = !!on; S.saveSettings(s); st = null; }
 

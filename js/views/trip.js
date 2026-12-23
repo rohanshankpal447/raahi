@@ -259,7 +259,7 @@ function itinerary(el, trip, pack, r) {
 
   <section class="band pane" data-pane="more"${tab === 'more' ? '' : ' hidden'}><div class="wrap narrow">
     <div class="ess"><h2>Weather and what to pack</h2><p class="mute" id="wx-sum">For your towns and dates</p><div id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></div>
-    <div class="ess" id="bf-fold"><h2>Food, stays and SIM</h2><p class="mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Connectors for a plan fitted to you'}</p><div id="bf-body"></div><h3>Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div></div>
+    <div class="ess" id="bf-fold"><h2>Food, stays and SIM</h2><p class="mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Settings for a plan fitted to you'}</p><div id="bf-body"></div><h3>Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div></div>
     <div class="ess"><h2>Budget</h2><p class="mute">${(() => { const c = costLines(trip, pack, plan, prof); return c ? `About ${esc(inr(c.total))} each` : 'Estimate and currency converter'; })()}</p>${costCard(trip, pack, plan, prof)}</div>
     <div class="ess"><h2>Good to know</h2><ul class="clean">${[...(pack.tips || []), ...(pack.notes || [])].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="small mute">Live data fetched ${esc(pack.updated || '')}. Sources: ${esc((pack.sources || []).join('; '))}. ${(pack.links || []).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</p></div>
@@ -380,7 +380,7 @@ function itinerary(el, trip, pack, r) {
         trip.pace = (c === 'slower' ? PACE_PREV : PACE_NEXT)[trip.pace || prof.pace || 'medium']; rerender(`Pace is now ${trip.pace}: every day was planned again`);
       } else if (c === 'ask') {
         const fab = document.getElementById('ask-jump');
-        if (fab) setTimeout(() => fab.click(), 200); else toast('Turn on the AI in Connectors to ask in your own words');
+        if (fab) setTimeout(() => fab.click(), 200); else toast('Turn on the AI in Settings to ask in your own words');
       }
       return;
     }
@@ -503,7 +503,7 @@ async function loadBrief(el, trip, pack, plan, prof) {
   let b = had;
   if (!b) { try { b = await getBrief(trip, pack, prof); } catch { b = null; } }
   if (!sum.isConnected) return;
-  if (!b) { const why = chatWanted() ? await aiWhyNot().catch(() => '') : ''; sum.textContent = !chatWanted() ? 'Turn on the AI in Connectors for a plan fitted to you' : /allowance/.test(why) ? `${why}. Open the trip again then for food, stays and SIM tips.` : 'The AI travel agent is busy: try again in a few minutes'; tr.innerHTML = ''; return; }
+  if (!b) { const why = chatWanted() ? await aiWhyNot().catch(() => '') : ''; sum.textContent = !chatWanted() ? 'Turn on the AI in Settings for a plan fitted to you' : /allowance/.test(why) ? `${why}. Open the trip again then for food, stays and SIM tips.` : 'The AI travel agent is busy: try again in a few minutes'; tr.innerHTML = ''; return; }
   sum.textContent = briefLine(b) || 'Ready';
   body.innerHTML = briefHtml(b, { compact: true });
   fillTransit(tr, b, pack.towns);
@@ -750,7 +750,7 @@ function myMapsCsv(plan, pack) {
 // Claude: refine once per trip automatically, a button to refine again, and a question box.
 async function setupClaude(trip, pack, prof, plan, rerender) {
   const slot = document.getElementById('ai-slot'); if (!slot) return;
-  // Off: nothing on the page. The switch lives in Connectors.
+  // Off: nothing on the page. The switch lives in Settings.
   if (!(await aiOn())) { slot.innerHTML = ''; return; }
   const who = await aiLabel(), kind = await aiKind();
   // One AI entry: a floating Ask button. Refining lives in the trip menu.

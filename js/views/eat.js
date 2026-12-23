@@ -145,7 +145,7 @@ async function results(box, ctx, prof, q) {
   let picks = null;
   const ai = await aiOn();
 
-  box.innerHTML = `${head.replace('</h2>', ` ${whyChip(['Places, cuisine, vegetarian and hours tags come from OpenStreetMap, where locals map them; many small places have no tags yet.', data.google ? 'Ratings, review counts and price levels come from Google.' : 'Add a Google Maps key in Connectors for ratings, prices and better hours.', ...data.notes])}</h2>`)}
+  box.innerHTML = `${head.replace('</h2>', ` ${whyChip(['Places, cuisine, vegetarian and hours tags come from OpenStreetMap, where locals map them; many small places have no tags yet.', data.google ? 'Ratings, review counts and price levels come from Google.' : 'Add a Google Maps key in Settings for ratings, prices and better hours.', ...data.notes])}</h2>`)}
     <div class="eat-bar"><button type="button" class="sortbtn" id="ff-btn">${icon('more')}<span id="ff-t">Filters</span></button>${ai ? `<button type="button" class="sortbtn ai" id="ai-go">${icon('spark')}<span>Let the AI pick three</span></button>` : ''}</div>
     <div id="ff-hold" hidden><div class="filt ff-pan">
       <label class="f">Cuisine<select id="fc"><option value="">Any</option>${cuisines.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
