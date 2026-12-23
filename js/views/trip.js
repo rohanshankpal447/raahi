@@ -337,8 +337,10 @@ function itinerary(el, trip, pack, r) {
         { href: `#/map/${trip.id}?day=${i}`, label: 'Map of the day', icon: icon('map') },
         ...(dm.dataset.route ? [{ href: dm.dataset.route, label: 'Route in Google Maps', icon: icon('route') }] : []),
         { href: `#/eat?trip=${trip.id}&day=${i}`, label: 'Food nearby', icon: icon('food') },
+        { value: 'copy', label: 'Copy this day', sub: 'Times and map links for a chat', icon: icon('chat') },
         { value: 'rest', label: dm.dataset.restOn ? 'Plan this day again' : 'Make it a rest day', sub: dm.dataset.restOn ? '' : 'Only fixed things stay', icon: icon('bed') }
       ] });
+      if (v === 'copy') { const all = planText(trip, plan).split('\n'); const at = all.findIndex(x => x.startsWith(`*Day ${i + 1},`)); const end = all.findIndex((x, k) => k > at && x === ''); copy(all.slice(at, end > at ? end : undefined).join('\n')); toast(`Day ${i + 1} copied`); return; }
       if (v === 'rest') { const set = new Set(trip.rest || []); set.has(d.date) ? set.delete(d.date) : set.add(d.date); trip.rest = [...set]; rerender(set.has(d.date) ? 'Rest day: the plan moved around it' : 'Day planned again'); }
       return;
     }

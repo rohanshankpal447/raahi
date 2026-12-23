@@ -1,7 +1,7 @@
 // Tripadvisor-style destination page, built live: sights, things to do, food, stays, map, getting there.
 import * as S from '../store.js';
 import { needLeaflet } from '../lazy.js';
-import { esc, $, $$, toast, whyChip, addDays, today, fresh, sheet } from '../ui.js';
+import { esc, $, $$, toast, whyChip, addDays, today, fresh, sheet, fmtDay } from '../ui.js';
 import { buildTown, slug } from '../live/build.js';
 import { tripPack } from '../live/trip.js';
 import { fromParam, toParam, searchPlaces } from '../live/geo.js';
@@ -101,6 +101,34 @@ function card(p, prof, town) {
       <span class="pc-m">${esc(meta)}${hrs ? ` · ${p.slots ? 'drives' : 'open'} ${esc(hrs)}` : ''}</span></span></button></article>`;
 }
 
+// Your trips that stay in this town: a place found here can go straight onto one of their days.
+function tripsHere(town) {
+  const tid = slug(town.name);
+  return S.trips().filter(t => !t.custom && (t.towns || []).includes(tid) && t.end?.date >= today());
+}
+function townDays(t, tid) {
+  const out = [];
+  const n = (t.nights || []).length;
+  for (let i = 0; i <= n; i++) {
+    const d = addDays(t.start.date, i);
+    if (d > t.end.date) break;
+    if ((t.nights || [])[i] === tid || (t.nights || [])[i - 1] === tid || (!n && t.towns[0] === tid)) out.push([i, d]);
+  }
+  return out;
+}
+async function openPlace(p, prof, town) {
+  const mine = tripsHere(town);
+  const v = await sheet({ ...placeSheet(p, prof, town), cols: 1, items: mine.map(t => ({ value: t.id, label: `Add to ${t.title}`, sub: 'Pick the day next', icon: icon('plus') })) });
+  const t = v && mine.find(x => x.id === v); if (!t) return;
+  const tid = slug(town.name), days = townDays(t, tid);
+  const d = days.length === 1 ? days[0][1] : await sheet({ title: `Add ${p.name} to`, cols: 2, items: (days.length ? days : [[0, t.start.date]]).map(([i, date]) => ({ value: date, label: `Day ${i + 1}`, sub: fmtDay(date), icon: icon('calendar') })) });
+  if (!d) return;
+  t.pins = { ...(t.pins || {}), [p.id]: d };
+  t.skip = (t.skip || []).filter(x => x !== p.id);
+  S.saveTrip(t);
+  toast(`${p.name} added to ${t.title}`, { label: 'Open', fn: () => go(`#/trip/${t.id}`) });
+}
+
 function placeSheet(p, prof, town) {
   const tours = C.list('activities', 'link').slice(0, 2);
   const hrs = p.sessions ? p.sessions.map(s => s.join(' to ')).join(', ') : p.slots ? p.slots.map(s => s.join(' to ')).join(', ') : p.open ? `${p.open} to ${p.close}` : '';
@@ -135,7 +163,7 @@ function sightsTab(body, sights, prof, town) {
   bindHearts(body, on => toast(on ? 'Saved. Find it under Saved places.' : 'Removed from saved places'));
   body.addEventListener('click', e => {
     const c = e.target.closest('[data-pc]'); if (!c) return;
-    const p = sights.find(x => x.id === c.dataset.pc); if (p) sheet(placeSheet(p, prof, town));
+    const p = sights.find(x => x.id === c.dataset.pc); if (p) openPlace(p, prof, town);
   });
   draw();
 }
