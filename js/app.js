@@ -115,7 +115,7 @@ function init() {
   });
   addEventListener('raahi-live', liveSync);
   liveSync();
-  if (S.settings().live?.on && !location.hash.replace(/^#\/?/, '')) location.hash = '#/live';
+  if (S.settings().live?.on && !location.hash) location.hash = '#/live';
   addEventListener('raahi:profiles', renderWho);
   initWhy();
   render();
