@@ -529,11 +529,12 @@ function legOptions(box, trip, pack, dir, res, rerender) {
   }, { once: false });
 }
 async function fillLegs(el, trip, pack, rerender) {
+  let said = false;
   for (const box of el.querySelectorAll('[data-legdir]')) {
     const dir = box.dataset.legdir, input = legInput(trip, pack, dir);
     const hit = aiCached('transport', input);
     if (hit) { legOptions(box, trip, pack, dir, hit, rerender); continue; }
-    if (!(await aiReady())) { const why = await aiWhyNot(); box.innerHTML = /allowance/.test(why) ? `<p class="small mute">${esc(why)}: use the Trains button above for times.</p>` : ''; continue; }
+    if (!(await aiReady())) { const why = await aiWhyNot(); box.innerHTML = /allowance/.test(why) && !said ? '<p class="small mute">Real train times need the AI, and today\'s free allowance is used up. They are back tomorrow; for now, use the Trains button.</p>' : ''; said = true; continue; }
     box.innerHTML = `<button type="button" class="ghost sm" data-findlg>${icon('train')}Find real ${input.mode === 'flight' ? 'flights' : 'trains'} and times</button>`;
     box.querySelector('[data-findlg]').addEventListener('click', async ev => {
       ev.target.disabled = true; ev.target.textContent = 'Looking up timetables';
