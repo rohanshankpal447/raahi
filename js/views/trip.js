@@ -655,7 +655,10 @@ function bookBadge(p, date) {
 }
 
 // What to book ahead and what can wait until the day, with deadlines, links and reminders.
-function bookCard(trip, pack, plan, alarms) {
+// Everything to book ahead, one list for the trip page and the PDF so their counts always agree:
+// tickets for fixed events, a bed for each base, trains when a leg may be by train, and places
+// with limited seats.
+export function bookAheadData(trip, pack, plan, alarms = bookingAlarms(trip, pack, plan)) {
   const bp = bookingPlan(plan);
   const trains = alarms.filter(a => /^Train/.test(a.what));
   // Fixed events that need tickets or permits (a safari, a show, a match), and a bed for each base.
@@ -663,6 +666,24 @@ function bookCard(trip, pack, plan, alarms) {
   const stays = [];
   (trip.nights || []).forEach((t, i) => { const d = addDays(trip.start.date, i); const last = stays[stays.length - 1];
     if (last && last.town === t && last.out === d) last.out = addDays(d, 1); else if (!(trip.events || []).some(e => e.hosted && d >= e.startDate && d < e.endDate)) stays.push({ town: t, in: d, out: addDays(d, 1) }); });
+  return { bp, trains, evs, stays, n: evs.length + stays.length + trains.length + bp.ahead.length };
+}
+
+// The same list as plain rows for the PDF.
+export function bookAheadRows(trip, pack, plan) {
+  const { bp, trains, evs, stays } = bookAheadData(trip, pack, plan);
+  const tours = C.list('activities', 'link')[0], st = C.list('stays', 'link')[0];
+  return [
+    ...evs.map(e => ({ what: e.title, when: `${fmtDay(e.startDate)} ${e.startTime}`, by: addDays(e.startDate, /safari|permit/i.test(e.title) ? -90 : -21), url: `https://www.google.com/search?q=${encodeURIComponent(`${e.title} ${e.place || townName(pack, e.town)} official booking`)}`, label: 'Find official booking' })),
+    ...stays.map(x => { const t = pack.towns.find(y => y.id === x.town); const n = diffDays(x.in, x.out);
+      return { what: `Stay in ${townName(pack, x.town)}`, when: `${n} night${n > 1 ? 's' : ''} from ${fmtDay(x.in)}`, by: addDays(x.in, -14), url: t && st ? st.url({ city: t.name, inD: x.in, outD: x.out, adults: trip.travellers || 2, rooms: Math.max(1, Math.ceil((trip.travellers || 2) / 2)) }) : '', label: st?.name || '' }; }),
+    ...trains.map(a => ({ what: a.what, when: a.when, by: '', url: 'https://www.irctc.co.in/nget/train-search', label: 'IRCTC' })),
+    ...bp.ahead.map(r => ({ what: r.place.name, when: r.dates.map(fmtDay).join(', '), by: r.by, opensLater: r.opensLater, url: r.url || (r.level === 'week' && tours ? tours.url({ query: `${r.place.name} ${townName(pack, r.place.town)}` }) : ''), label: r.url ? (r.site || 'Official site') : r.level === 'week' && tours ? tours.name : '' }))
+  ];
+}
+
+function bookCard(trip, pack, plan, alarms) {
+  const { bp, trains, evs, stays } = bookAheadData(trip, pack, plan, alarms);
   if (!bp.rows.length && !trains.length && !evs.length && !stays.length) return { html: '', n: 0, trains: 0 };
   const now = today();
   const tours = C.list('activities', 'link')[0];

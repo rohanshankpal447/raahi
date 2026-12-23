@@ -10,7 +10,7 @@ import * as C from '../connectors.js';
 import { maps } from '../links.js';
 import { langForRegion, langFor, phraseList, hearIt, sosFor } from '../phrases.js';
 import { shown, loadRates, CURRENCIES, rateInfo } from '../fx.js';
-import { costLines, travellerProfile } from './trip.js';
+import { costLines, travellerProfile, bookAheadRows } from './trip.js';
 import { roadRoute, footRoute } from '../live/route.js';
 import { kmBetween } from '../tripgeo.js';
 import { whereIs } from '../live/where.js';
@@ -156,9 +156,9 @@ function page(trip, M, places, r) {
       <p class="d-small">Estimates for planning, not quotes.${cur !== 'INR' && ri ? ` ${esc(CURRENCIES[cur][1])} at today's rate from ${esc(ri.source)}.` : ''}</p></section>`
     : rides ? `<section class="d-sec"><h2>Budget</h2><p>Local rides between stops: about <b>${esc(inr(rides))}</b> for the trip, from typical fares.${cur !== 'INR' && ri ? ` ${esc(CURRENCIES[cur][1])} at today's rate from ${esc(ri.source)}.` : ''}</p></section>` : '';
 
-  // Book ahead.
-  const ahead = bp.ahead;
-  const bookHtml = ahead.length ? `<section class="d-sec"><h2>What to book, and where</h2><table class="d-tab"><thead><tr><th>What</th><th>When you go</th><th>Book by</th><th>Where</th></tr></thead><tbody>${ahead.map(x => `<tr><td>${esc(x.place.name)}</td><td>${esc(x.dates.map(fmtDay).join(', '))}</td><td>${x.by ? esc(fmtDay(x.by)) : ''}${x.opensLater ? ' (sales open)' : ''}</td><td>${x.url ? `<a href="${esc(x.url)}">${esc(x.site || 'Official site')}</a>` : tours[0] ? `<a href="${esc(tours[0].url({ query: x.place.name }))}">${esc(tours[0].name)}</a>` : ''}</td></tr>`).join('')}</tbody></table>
+  // Book ahead: the same list as the trip page (beds, trains, tickets, limited seats).
+  const ahead = M.plan && M.pack && !M.custom ? bookAheadRows(trip, M.pack, M.plan) : bp.ahead.map(x => ({ what: x.place.name, when: x.dates.map(fmtDay).join(', '), by: x.by, opensLater: x.opensLater, url: x.url || '', label: x.site || (x.url ? 'Official site' : '') }));
+  const bookHtml = ahead.length ? `<section class="d-sec"><h2>What to book, and where</h2><table class="d-tab"><thead><tr><th>What</th><th>When</th><th>Book by</th><th>Where</th></tr></thead><tbody>${ahead.map(x => `<tr><td>${esc(x.what)}</td><td>${esc(x.when)}</td><td>${x.by ? esc(fmtDay(x.by)) : ''}${x.opensLater ? ' (sales open)' : ''}</td><td>${x.url ? `<a href="${esc(x.url)}">${esc(x.label || 'Book')}</a>` : ''}</td></tr>`).join('')}</tbody></table>
       <p class="d-small">Everything else on the plan is bought at the gate or needs no ticket.</p></section>` : '';
 
   // Phrases for each language the trip passes through.
@@ -203,7 +203,7 @@ function page(trip, M, places, r) {
     ${homeLine(trip, M, 'out')}
     <section class="d-sec"><h2>Day by day</h2><table class="d-tab"><thead><tr><th>Day</th><th>Date</th><th>Base</th><th>Highlights</th></tr></thead><tbody>${glance}</tbody></table></section>
     ${homeLine(trip, M, 'back')}
-    ${ahead.length ? `<section class="d-sec"><h2>Book these ahead</h2><p>${ahead.slice(0, 6).map(x => `<b>${esc(x.place.name)}</b>${x.by ? ` by ${esc(fmtDay(x.by))}` : ''}${x.url ? ` (<a href="${esc(x.url)}">${esc(x.site || 'official site')}</a>)` : ''}`).join(' · ')}${ahead.length > 6 ? ` and ${ahead.length - 6} more` : ''}</p></section>` : ''}
+    ${ahead.length ? `<section class="d-sec"><h2>Book these ahead</h2><p>${ahead.slice(0, 6).map(x => `<b>${esc(x.what)}</b>${x.by ? ` by ${esc(fmtDay(x.by))}` : ''}${x.url ? ` (<a href="${esc(x.url)}">${esc(x.label || 'book')}</a>)` : ''}`).join(' · ')}${ahead.length > 6 ? ` and ${ahead.length - 6} more` : ''}</p></section>` : ''}
     <p class="d-small d-next">The detailed plan starts on the next page: every stop with times, rides and links.</p>
     <h2 class="d-detail">Detailed itinerary</h2>
     ${bookHtml}

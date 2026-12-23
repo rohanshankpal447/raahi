@@ -48,7 +48,7 @@ export async function render(el, r = { query: {} }) {
     <p class="mute">Raahi uses this to decide pace, what to include and where to stay. Removing a stop from a plan nudges these numbers, so the next plan fits better.</p>
   </div></section>
   ${(st => st.trips ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card footprint"><h3>Your travel footprint</h3>
-    <div class="fp-n">${[[st.trips, 'trips'], [st.days, 'days on the road'], [st.towns.length, 'towns'], [st.states.length, 'states'], [st.countries.length, st.countries.length === 1 ? 'country' : 'countries'], [st.km.toLocaleString('en-IN'), 'km between towns']].map(([n, l]) => `<span><b>${esc(n)}</b>${esc(l)}</span>`).join('')}</div>
+    <div class="fp-n">${[[st.trips, st.trips === 1 ? 'trip' : 'trips'], [st.days, st.days === 1 ? 'day on the road' : 'days on the road'], [st.towns.length, st.towns.length === 1 ? 'town' : 'towns'], [st.states.length, st.states.length === 1 ? 'state' : 'states'], [st.countries.length, st.countries.length === 1 ? 'country' : 'countries'], [st.km.toLocaleString('en-IN'), 'km between towns']].map(([n, l]) => `<span><b>${esc(n)}</b>${esc(l)}</span>`).join('')}</div>
     ${st.states.length ? `<p class="small mute">States: ${esc(st.states.join(', '))}</p>` : ''}${st.towns.length ? `<p class="small mute">Towns: ${esc(st.towns.slice(0, 30).join(', '))}</p>` : ''}</div></div></section>` : '')(travelStats(S.trips()))}
   <section class="band"><div class="wrap grid g2">
     <form class="card grid" id="pf">
