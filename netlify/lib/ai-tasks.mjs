@@ -82,7 +82,7 @@ Up to 5 options, the best fits first: for an outward trip, arriving at a sensibl
  "money":{"plan":"cash, cards, UPI, ATMs, tipping, in 1 to 2 sentences"},
  "transit":[{"city":"","has":true or false,"system":"official name of the metro, tram or bus network, or empty","hours":"","fares":"typical fares in local currency","card":"travel card or app to buy, or empty","tips":"under 25 words"}],
  "alerts":[{"title":"","text":"under 30 words"}]}
-transit: one entry per destination city where public transport is useful to a visitor; has false for towns where autos, cabs or walking are the way. alerts: altitude, permits (Inner Line, protected areas), closures, scams, network dead zones, festival crowds, weather risks for the dates. Up to 6 carry items, 5 chains, 5 phrases, 5 alerts.`,
+transit: one entry per destination city where public transport is useful to a visitor; system must run inside that city itself (never a network of a different, bigger city); has false for towns where autos, cabs or walking are the way, which is most towns under a million people. alerts: altitude, permits (Inner Line, protected areas), closures, scams, network dead zones, festival crowds, weather risks for the dates. Up to 6 carry items, 5 chains, 5 phrases, 5 alerts.`,
     build(i) {
       const t = i.trip || {};
       const dests = arr(t.dests, 8).map(d => `${str(d?.name, 60)} (${str(d?.region, 60)})`).filter(x => x.length > 4);

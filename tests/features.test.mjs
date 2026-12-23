@@ -713,3 +713,23 @@ test('budget: a bike trip pays fuel, not a cab', async () => {
   const c = T.costLines(trip, pack, plan, { budget: 'mid' });
   assert.ok(c.lines.some(l => /Fuel for the bikes/.test(l[0])) && !c.lines.some(l => /Cab/.test(l[0])));
 });
+
+test('a transit network far from its town is dropped (an AI gave Bundi the Delhi Metro)', async () => {
+  const { fillTransit } = await import('../js/live/transit.js');
+  const realFetch = globalThis.fetch;
+  const at = { 'Delhi Metro': [28.61, 77.21], 'Jaipur Metro': [26.91, 75.79] };
+  globalThis.fetch = async u => {
+    u = decodeURIComponent(String(u));
+    const sys = Object.keys(at).find(k => u.includes(k));
+    const id = u.match(/entity=(Q\w+)/)?.[1];
+    const body = u.includes('wbsearchentities') ? { search: [{ id: sys === 'Delhi Metro' ? 'Q1' : 'Q2' }] }
+      : { claims: { P625: [{ mainsnak: { datavalue: { value: { latitude: id === 'Q1' ? 28.61 : 26.91, longitude: id === 'Q1' ? 77.21 : 75.79 } } } }] } };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const towns = [{ name: 'Bundi', lat: 25.44, lng: 75.64 }, { name: 'Jaipur', lat: 26.92, lng: 75.79 }];
+  const box = { innerHTML: '' };
+  await fillTransit(box, { transit: [{ city: 'Bundi', has: true, system: 'Delhi Metro' }, { city: 'Jaipur', has: true, system: 'Jaipur Metro' }] }, towns);
+  globalThis.fetch = realFetch;
+  assert.ok(!box.innerHTML.includes('Delhi Metro'), 'Delhi Metro dropped for Bundi');
+  assert.ok(box.innerHTML.includes('Jaipur Metro'), 'Jaipur Metro kept');
+});

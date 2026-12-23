@@ -17,7 +17,11 @@ export function networkInfo(system) {
     const c = await wd(`action=wbgetclaims&entity=${id}`);
     const file = val(c, 'P15') || val(c, 'P242');
     const site = val(c, 'P856') || '';
-    return file ? { map: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=900`, mapPage: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}`, site } : { site };
+    // Where the network runs: its own coordinates, or those of the city it is located in.
+    let at = val(c, 'P625');
+    if (!at?.latitude) { const city = val(c, 'P131')?.id; if (city) { try { at = val(await wd(`action=wbgetclaims&entity=${city}&property=P625`), 'P625'); } catch { /* no place */ } } }
+    const where = at?.latitude != null ? { lat: at.latitude, lng: at.longitude } : null;
+    return file ? { map: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=900`, mapPage: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}`, site, where } : { site, where };
   })().catch(() => ({})));
   return cache.get(system);
 }
@@ -41,5 +45,9 @@ export async function fillTransit(box, brief, towns) {
   const townOf = t => towns.find(x => x.name.toLowerCase().includes(t.city.toLowerCase().split(' ')[0])) || null;
   box.innerHTML = `<div class="grid g2">${list.map(t => transitCard(t, {}, townOf(t))).join('')}</div>`;
   const infos = await Promise.all(list.map(t => networkInfo(t.system)));
-  box.innerHTML = `<div class="grid g2">${list.map((t, i) => transitCard(t, infos[i], townOf(t))).join('')}</div><p class="small mute">Network maps from Wikimedia Commons; hours and fares written by an AI travel agent, so check the official site.</p>`;
+  // An AI can hand a small town a big city's metro: drop a network whose home is far from the town it was given for.
+  const far = (t, i) => { const a = townOf(t), b = infos[i]?.where; if (!a || !b) return false; const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) * r / 2), y = (b.lat - a.lat) * r; return Math.hypot(x, y) * 6371 > 80; };
+  const keep = list.map((t, i) => [t, infos[i]]).filter((_, i) => !far(list[i], i));
+  if (!keep.length) { box.innerHTML = '<p class="small mute">No metro or city buses worth planning around in these towns: autos, cabs and walking are the way.</p>'; return; }
+  box.innerHTML = `<div class="grid g2">${keep.map(([t, info]) => transitCard(t, info, townOf(t))).join('')}</div><p class="small mute">Network maps from Wikimedia Commons; hours and fares written by an AI travel agent, so check the official site.</p>`;
 }
