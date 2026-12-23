@@ -116,7 +116,8 @@ export function bindAgent(root, prof, startWith = '') {
     if (s.places.some(n => s.info[n]?.note || other(n, s.info[n]))) s.places.forEach((n, i) => { const x = s.info[n] || {}; out.push(`<li><b>${i + 1}</b><span>${esc(n)}${other(n, x) ? ` (stay near ${esc(x.search.split(',')[0])})` : ''}${x.note ? `: ${esc(x.note)}` : ''}</span></li>`); });
     s.events.forEach(e => out.push(`<li>${icon('clock')}<span>${esc(fmtDay(e.date))} ${esc(e.start)}${e.end && (e.endDate || e.date) === e.date ? ` to ${esc(e.end)}` : ''}: ${esc(e.title)}${e.place ? `, ${esc(e.place)}` : ''}</span></li>`));
     s.notes.forEach(n => out.push(`<li>${icon('info')}<span>${esc(n)}</span></li>`));
-    return out.length ? `<ul class="rv small">${out.join('')}</ul>` : '';
+    // The summary chips say the trip; the rest of what Raahi understood folds away, one tap to check.
+    return out.length ? `<details class="rv-more"><summary>${out.length} detail${out.length > 1 ? 's' : ''} Raahi understood</summary><ul class="rv small">${out.join('')}</ul></details>` : '';
   };
 
   const ask = async (step, o = {}) => {

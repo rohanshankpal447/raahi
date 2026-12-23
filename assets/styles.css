@@ -1563,3 +1563,8 @@ button.pill{font:inherit;cursor:pointer}
 .card.prov:first-child{background:var(--ink,#0d1226);border-color:transparent}
 .card.prov:first-child h3{color:#fff}
 .card.prov:hover{transform:none}
+.rv-more{margin:4px 0 2px}
+.rv-more summary{cursor:pointer;list-style:none;font-size:13.5px;font-weight:600;color:var(--acc);padding:6px 0}
+.rv-more summary::-webkit-details-marker{display:none}
+.rv-more summary::after{content:" +"}
+.rv-more[open] summary::after{content:" -"}
