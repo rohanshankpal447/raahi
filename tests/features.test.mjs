@@ -756,3 +756,16 @@ test('what someone says they love becomes planner interests, and the trip leans 
   assert.deepEqual(A.parseTripPrompt('Rajasthan 5 days, forts, street food and a safari', '2026-12-23').interests.sort(), ['food', 'heritage', 'wildlife']);
   assert.deepEqual(A.likesOf('Kerala with kids'), []);
 });
+
+test('everyday phrasings: honeymoon in X, Hinglish days, weekday ranges, a bare month', async () => {
+  const A = await import('../js/agent.js');
+  const p = q => A.parseTripPrompt(q, '2026-12-24');
+  assert.equal(p('Plan a honeymoon in Kerala for 6 days in March').dest, 'Kerala');
+  assert.equal(p('manali kasol 5 din').days, 5);
+  assert.equal(p('darjeeling gangtok 7 days dec').month, 12);
+  const h = p('Hampi from Bengaluru this Friday to Sunday');
+  assert.deepEqual([h.dest, h.home, h.start, h.end], ['Hampi', 'Bengaluru', '2026-12-25', '2026-12-27']);
+  const c = p('Coorg next fri to mon with friends');
+  assert.deepEqual([c.dest, c.start, c.end], ['Coorg', '2027-01-01', '2027-01-04']);
+  assert.equal(p('udaipur sat to mon').dest, 'Udaipur');
+});

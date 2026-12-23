@@ -365,6 +365,25 @@ export function bindAgent(root, prof, startWith = '') {
     if (busy) return; busy = true; btn.disabled = true;
     const t = typing();
     try {
+      // "manali kasol" or "darjeeling gangtok": towns typed side by side. When the whole phrase is not one place on the map
+      // and each word is a place within a day's drive of the others, they are separate stops.
+      if (s.places?.length) {
+        const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '');
+        const out = [];
+        for (const n of s.places) {
+          const w = n.split(/\s+/).filter(x => x.length >= 4);
+          if (w.length >= 2 && w.length <= 3 && w.length === n.split(/\s+/).length && !s.info?.[n]) {
+            const whole = await searchPlaces(n, 3).catch(() => []);
+            const ws = norm(n).split(' ');
+            if (!whole.some(p => ws.every(x => norm(p.name).includes(x)))) {
+              const each = await Promise.all(w.map(x => searchPlaces(x, 3).then(r => rankPlaces(r, x)[0] || null).catch(() => null)));
+              if (each.every(p => p && norm(p.name).startsWith(norm(w[each.indexOf(p)]).slice(0, 4))) && each.every(p => km(p, each[0]) < 400)) { out.push(...w.map(x => x[0].toUpperCase() + x.slice(1))); continue; }
+            }
+          }
+          out.push(n);
+        }
+        if (out.length !== s.places.length) { s.places = out; if (s.dest && !out.includes(s.dest)) s.dest = out[0]; }
+      }
       // Typos, local spellings and remote places: map search, then Wikipedia, then the AI, checked against the map.
       // Where the trip is, on the map, so "Kaza" is found in Spiti and not as Kazakhstan.
       const isStop = n => s.places.some(x => String(x).toLowerCase() === String(n).toLowerCase());

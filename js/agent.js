@@ -54,7 +54,7 @@ export function parseTripPrompt(raw, now = today()) {
   if (home) out.home = cap(home[1]);
   // Destination: "to Rajasthan", "trip to Kerala", "visit Japan", "go to Goa".
   const dest = clean.match(new RegExp(`\\b(?:to|visit|visiting|explore|exploring|holiday in|vacation in|trip in|travel(?:ling)? in)\\s+${PLACE}${STOP}`, 'i'));
-  if (dest && !/^(see|visit|go|do|be|the|a)$/i.test(dest[1].trim()) && !NOT_PLACE.test(dest[1].trim().split(' ')[0])) out.dest = cap(dest[1]);
+  if (dest && !/^(see|visit|go|do|be|the|a|mon|tues?|wed|thur?s?|fri|sat|sun)$/i.test(dest[1].trim()) && !NOT_PLACE.test(dest[1].trim().split(' ')[0])) out.dest = cap(dest[1]);
   // "rajasthan trip - feb 19 ... to sawai madhopur": the region leads, the "to" place is the first stop.
   const leadLow = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/i);
   let firstStop = '';
@@ -65,12 +65,12 @@ export function parseTripPrompt(raw, now = today()) {
   }
   // "Kerala trip ...", "Japan 8 days ...", "Udaipur 20 to 24 Feb": the place leads the sentence.
   if (!out.dest) {
-    const lead = clean.match(/^\s*([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|\d)/) || clean.match(/\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/);
+    const lead = clean.match(/^\s*([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|\d|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?:to|till|-))/) || clean.match(/\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/);
     if (lead && !/^(I|We|My|Our|A|The|Weekend|Family|Solo|Honeymoon|Long|Plan|Trip)$/.test(lead[1])) out.dest = cap(lead[1]);
   }
   // "4 days in munnar", "a week in Ladakh".
   if (!out.dest) {
-    const din = clean.match(new RegExp(`\\b(?:days?|nights?|week|weekend|time)\\s+in\\s+${PLACE}${STOP}`, 'i'));
+    const din = clean.match(new RegExp(`\\b(?:days?|nights?|week|weekend|time|honeymoon|vacation|holiday|trip|getaway|tour|break|babymoon|workation)\\s+(?:in|to)\\s+${PLACE}${STOP}`, 'i'));
     if (din && !NOT_PLACE.test(din[1].split(' ')[0]) && !MON[din[1].toLowerCase().slice(0, 3)]) out.dest = cap(din[1]);
   }
   // A list leads the sentence: "bundi, chittorgarh and udaipur for 6 days".
@@ -82,7 +82,7 @@ export function parseTripPrompt(raw, now = today()) {
   }
   // Typed in lower case on a phone: "jageswar dham 3 days from delhi", "kasol for a week".
   if (!out.dest) {
-    const low = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2}?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|from|with|\d)\b/i);
+    const low = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2}?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|from|with|\d|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?:to|till|-))\b/i);
     const w = low?.[1].toLowerCase().split(' ')[0];
     if (low && !NOT_PLACE.test(w) && !/^(i|we|my|our|plan|planning|want|wanna|need|going|go|visit|weekend|family|solo|honeymoon|long|trip|this|next|one|two|three|a|an|the|me|us|budget|cheap|luxury)$/.test(w) && !MON[w.slice(0, 3)] && !/^\d/.test(w)) out.dest = cap(low[1]);
   }
@@ -115,8 +115,9 @@ export function parseTripPrompt(raw, now = today()) {
   }
 
   // Length: "5 days", "4 nights", "a week", "long weekend", "weekend".
-  const dd = t.match(/\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen)\s*(?:-|\s)?(days?|nights?|weeks?)\b/);
-  if (dd) { const n = num(dd[1]); out.days = Math.min(60, /night/.test(dd[2]) ? n + 1 : /week/.test(dd[2]) ? n * 7 : n); }
+  // Hinglish too: "5 din", "4 raat".
+  const dd = t.match(/\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen)\s*(?:-|\s)?(days?|nights?|weeks?|din|raat|raatein)\b/);
+  if (dd) { const n = num(dd[1]); out.days = Math.min(60, /night|raat/.test(dd[2]) ? n + 1 : /week/.test(dd[2]) ? n * 7 : n); }
   else if (/\blong weekend\b/.test(t)) out.days = 3;
   else if (/\bweekend\b/.test(t)) out.days = 2;
 
@@ -200,10 +201,16 @@ export function parseTripPrompt(raw, now = today()) {
     const long = /\blong weekend\b/.test(t);
     if (/\bthis (?:long )?weekend\b/.test(t)) out.start = long ? (weekday(now) >= 5 || weekday(now) === 0 ? now : nextFriday(now)) : sat(now);
     else if (/\bnext (?:long )?weekend\b/.test(t)) out.start = long ? addDays(nextFriday(now), 7) : addDays(sat(weekday(now) === 0 ? addDays(now, 1) : now), 7);
+    else if ((m = t.match(/\b(?:(this|next|coming)\s+)?(mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?:to|till|until|-)\s+(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/))) {
+      // "this Friday to Sunday", "next fri to mon": the first such weekday from today (a week later for "next").
+      const first = onOrAfter(addDays(now, m[1] === 'next' ? 7 : 0), wdIndex(m[2]));
+      out.start = first; out.end = onOrAfter(addDays(first, 1), wdIndex(m[3]));
+    }
     else if (/\btomorrow\b/.test(t)) out.start = addDays(now, 1);
     else if (/\bnext week\b/.test(t)) { let d = addDays(now, 1); while (weekday(d) !== 1) d = addDays(d, 1); out.start = d; }
     else if (/\bnext month\b/.test(t)) { const y = +now.slice(0, 4), mo = +now.slice(5, 7); out.month = mo === 12 ? 1 : mo + 1; void y; }
-    const mm = t.match(/\b(?:in|during|this|next|for)\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b/);
+    const mm = t.match(/\b(?:in|during|this|next|for)\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b/)
+      || t.match(/\b(?:days?|nights?|weeks?|din|weekend)\s+(january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b/);
     if (mm && !out.month) out.month = MON[mm[1].slice(0, 3)];
   }
   if (out.start && !out.end && out.days) out.end = addDays(out.start, out.days - 1);
