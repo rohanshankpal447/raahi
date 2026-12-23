@@ -86,7 +86,7 @@ function card(p, prof, town) {
   const tours = C.list('activities', 'link').slice(0, 2);
   const hrs = p.sessions ? p.sessions.map(s => s.join(' to ')).join(', ') : p.slots ? p.slots.map(s => s.join(' to ')).join(', ') : p.open ? `${p.open} to ${p.close}` : '';
   return `<article class="pcard">${heart({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, town: town.name, region: town.region || '', url: p.gUrl || C.mapsSearch(p.q), photo: p.photo, kind: p.cat?.[0] || '' })}
-    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noph c-${esc(p.cat?.[0] || 'place')}">${icon(catIcon(p.cat?.[0]))}</div>`}
+    ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer"><div class="noph c-${esc(p.cat?.[0] || 'place')} if-broken" hidden>${icon(catIcon(p.cat?.[0]))}</div>` : `<div class="noph c-${esc(p.cat?.[0] || 'place')}">${icon(catIcon(p.cat?.[0]))}</div>`}
     <div class="pc-b">
       <h3><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">${esc(p.name)}</a> ${whyChip([p.why, `Raahi score for you: ${fit(p, prof).toFixed(1)}`])}</h3>
       <div class="row" style="gap:6px">${p.prio === 3 ? '<span class="chip acc">Must-see</span>' : ''}${p.gem ? '<span class="chip gem">Hidden gem</span>' : ''}${(n => n && ['open', 'week', 'day'].includes(n.level) ? `<span class="chip bk bk-${n.level}" title="${esc(n.why.join(' '))}">${esc(LEVELS[n.level].short)}</span>` : n ? `<span class="chip">${esc(LEVELS[n.level].short)}</span>` : '')(bookingNeed(p, addDays(today(), 30)))}${(p.cat || []).slice(0, 2).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>

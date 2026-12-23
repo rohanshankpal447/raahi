@@ -105,6 +105,7 @@ function init() {
   document.addEventListener('error', e => {
     const im = e.target; if (im?.tagName !== 'IMG') return;
     im.closest('.it-ph')?.classList.remove('it-ph'); im.style.display = 'none';
+    const alt = im.nextElementSibling; if (alt?.classList.contains('if-broken')) alt.hidden = false;
   }, true);
   // Live travel mode: a switch in the header. On, the brand opens the live view and the page wears a live accent.
   const liveSync = () => { const on = !!S.settings().live?.on; document.body.classList.toggle('is-live', on); const b = $('#live-sw'); if (b) b.setAttribute('aria-pressed', String(on)); $('.brand')?.setAttribute('href', on ? '#/live' : '#/'); };
