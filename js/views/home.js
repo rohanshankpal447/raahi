@@ -23,15 +23,15 @@ export async function render(el, r) {
   try { recent = Object.values(JSON.parse(localStorage.getItem('raahi.cache') || '{}')).map(x => x.v?.town).filter(Boolean).slice(0, 6); } catch {}
 
   el.innerHTML = `
-  <section class="hero has-art"><div class="hero-art" aria-hidden="true">
+  <section class="hero has-art${agent && !trips.length ? " solo" : ""}"><div class="hero-art" aria-hidden="true">
       <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(0,194,255,.55)" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
         <circle cx="20" cy="210" r="6" fill="#00c2ff"/><circle cx="360" cy="120" r="4" fill="#bfeaff"/><circle cx="590" cy="70" r="6" fill="#00c2ff"/>
         <g class="hero-plane"><path d="M-9 0l7-2 4-7h2l-1 7 7 2v2l-7 2 1 7h-2l-4-7-7-2z" fill="#fff"/><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#hr"/></animateMotion></g></svg>
     </div><div class="wrap">
-    ${agent ? `<h1>Where to next?</h1>
-    <p>Tell me your trip the way you would tell a travel agent. Type it or tap the mic.</p>
+    ${agent ? `<div class="hero-c"><h1>Where to next?</h1>
+    <p class="hero-sub">Say it like you would to a travel agent. Raahi plans every day.</p>
     ${agentHero(prof)}
-    <p class="small hero-alt"><button class="linkish" id="sample" type="button">See a sample trip</button> · <a href="#/reels">Plan from saved reels</a> · <a href="#/import">Map an itinerary you have</a> · <a href="#/?tab=form">Use a form instead</a></p>` : `<h1>${esc(TITLES[tab])}</h1>
+    <p class="hero-alt"><button class="linkish" id="sample" type="button">See a sample trip</button><button class="linkish" id="ways" type="button">More ways to start</button></p></div>` : `<h1>${esc(TITLES[tab])}</h1>
     <form class="search" id="sf" autocomplete="off" data-mode="${tab}">
       <label class="m-where">${tab === 'plan' ? 'Places, in visiting order' : 'Where to?'}<input id="s-where" placeholder="${tab === 'plan' ? 'Add a place: Bundi, Hampi, Kyoto' : 'Bundi, Hampi, Kyoto, Lisbon'}"></label>
       <label class="m-from">From<input id="s-from" value="${esc(prof.home || '')}" placeholder="Your city"></label>
@@ -70,10 +70,6 @@ export async function render(el, r) {
 
   ${S.settings().live?.on ? `<section class="band" style="padding-bottom:0"><div class="wrap"><a class="card livebanner" href="#/live"><span class="ldot"></span><b>Live travel mode is on.</b> <span class="mute">Open your live view: next stop, food that fits, words to use and help nearby.</span></a></div></section>` : ''}
   ${todayCard(trips)}
-  ${agent && !trips.length ? `<section class="band" style="padding-bottom:0"><div class="wrap starts two">
-    <a href="#/weekends">${icon('calendar', 'tile')}<b>Not sure when?</b><span class="small mute">Find a long weekend that needs the fewest leave days.</span></a>
-    <a href="#/reels">${icon('reel', 'tile')}<b>Saved travel reels?</b><span class="small mute">Paste them here and Raahi turns the places into a trip.</span></a>
-  </div></section>` : ''}
 
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
@@ -88,6 +84,15 @@ export async function render(el, r) {
 `;
 
   $('#sample')?.addEventListener('click', () => sample(prof));
+  $('#ways')?.addEventListener('click', async () => {
+    const v = await sheet({ title: 'More ways to start', cols: 2, items: [
+      { href: '#/reels', label: 'From saved reels', sub: 'Paste Instagram links', icon: icon('reel') },
+      { href: '#/import', label: 'Map my itinerary', sub: 'Paste a plan you have', icon: icon('route') },
+      { href: '#/weekends', label: 'Long weekends', sub: 'Fewest leave days', icon: icon('calendar') },
+      { href: '#/?tab=form', label: 'Use a form', sub: 'Fields instead of chat', icon: icon('ticket') }
+    ] });
+    if (v) go(v);
+  });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-tripmore]'); if (!b) return;
     const id = b.dataset.tripmore;

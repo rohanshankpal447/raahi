@@ -45,7 +45,7 @@ function renderWho() {
   b.querySelector('.who-n').textContent = act.name;
 }
 const avatar = name => `<b class="av">${esc((name || '?').trim().charAt(0).toUpperCase())}</b>`;
-const NAV_ICON = { travel: 'train', stays: 'bed', eat: 'food', saved: 'pin', weekends: 'calendar', import: 'route', split: 'wallet', profile: 'user', settings: 'plug', about: 'info', feedback: 'mic' };
+const NAV_ICON = { live: 'clock',  travel: 'train', stays: 'bed', eat: 'food', saved: 'pin', weekends: 'calendar', import: 'route', split: 'wallet', profile: 'user', settings: 'plug', about: 'info', feedback: 'mic' };
 
 async function render(keep = false) {
   hidePop();
@@ -98,7 +98,7 @@ function init() {
     const sm = e.target.closest('nav.main details.more > summary'); if (!sm) return;
     e.preventDefault();
     const links = [...sm.parentElement.querySelectorAll('.menu a')];
-    await sheet({ title: 'More in Raahi', items: links.map(a => ({ href: a.getAttribute('href'), label: a.textContent, icon: icon(NAV_ICON[a.dataset.r] || 'spark'), on: a.classList.contains('on') })) });
+    await sheet({ title: 'More', cols: 2, items: links.map(a => ({ href: a.getAttribute('href'), label: a.textContent, icon: icon(NAV_ICON[a.dataset.r] || 'spark'), on: a.classList.contains('on') })) });
   });
   addEventListener('hashchange', render);
   // A photo that fails to load leaves no empty grey box behind.

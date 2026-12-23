@@ -20,6 +20,7 @@ const EXAMPLES = [
   'Kerala for a family of 4 with kids, 6 nights in March, from Chennai',
   'Japan 8 days in April from Delhi, luxury, must visit Tokyo, Kyoto and Osaka'
 ];
+const EX_LABEL = ['Rajasthan, 5 days', 'A weekend in the hills', 'Kerala with kids', 'Japan in April'];
 const WEEKEND_FROM = ['Goa', 'Rajasthan', 'Kerala', 'Himachal Pradesh', 'Japan', 'Bali'];
 const MODE = { train: 'train', flight: 'flight', bus: 'bus', car: 'road', bike: 'motorbike' };
 // Wikivoyage lists that are not towns to stay in.
@@ -33,11 +34,11 @@ export function agentHero(prof) {
     <div class="chat" id="chat" aria-live="polite"></div>
     <form class="composer" id="ask" autocomplete="off">
       <label class="sr" for="ask-in">Describe your trip</label>
-      <textarea id="ask-in" rows="2" placeholder="From ${esc(prof.home || 'Mumbai')} to Rajasthan for 5 days in February, comfortable budget, 2 of us, must see Bundi and Chittorgarh"></textarea>
+      <textarea id="ask-in" rows="1" placeholder="Describe your trip"></textarea>
       ${micButton('ask-in', 'Speak your trip')}
       <button class="send" type="submit" aria-label="Send">${icon('send')}</button>
     </form>
-    <div class="examples" id="examples"><span class="small">Try:</span>${EXAMPLES.map((x, i) => `<button type="button" class="ex" data-ex="${i}">${esc(x.length > 58 ? x.slice(0, 56) + '...' : x)}</button>`).join('')}</div>
+    <div class="examples" id="examples">${EXAMPLES.map((x, i) => `<button type="button" class="ex" data-ex="${i}">${esc(EX_LABEL[i])}</button>`).join('')}</div>
   </div>`;
 }
 
@@ -113,7 +114,7 @@ export function bindAgent(root, prof, startWith = '') {
     }
     const other = (n, x) => x?.search && !x.search.toLowerCase().startsWith(n.toLowerCase());
     if (s.places.some(n => s.info[n]?.note || other(n, s.info[n]))) s.places.forEach((n, i) => { const x = s.info[n] || {}; out.push(`<li><b>${i + 1}</b><span>${esc(n)}${other(n, x) ? ` (stay near ${esc(x.search.split(',')[0])})` : ''}${x.note ? `: ${esc(x.note)}` : ''}</span></li>`); });
-    s.events.forEach(e => out.push(`<li>${icon('clock')}<span>${esc(fmtDay(e.date))} ${esc(e.start)}${e.end && (e.endDate || e.date) === e.date ? ` to ${esc(e.end)}` : ''}: ${esc(e.title)}${e.place ? `, ${esc(e.place)}` : ''}${e.note ? ` <span class="mute">(${esc(e.note)})</span>` : ''}</span></li>`));
+    s.events.forEach(e => out.push(`<li>${icon('clock')}<span>${esc(fmtDay(e.date))} ${esc(e.start)}${e.end && (e.endDate || e.date) === e.date ? ` to ${esc(e.end)}` : ''}: ${esc(e.title)}${e.place ? `, ${esc(e.place)}` : ''}</span></li>`));
     s.notes.forEach(n => out.push(`<li>${icon('info')}<span>${esc(n)}</span></li>`));
     return out.length ? `<ul class="rv small">${out.join('')}</ul>` : '';
   };
@@ -140,10 +141,9 @@ export function bindAgent(root, prof, startWith = '') {
     else if (step === 'budget') bubble(`${esc(o.q || `${lead}What kind of budget?`)}${chips([['low', 'Easy on the wallet'], ['mid', 'Comfortable'], ['high', 'Luxury']])}`);
     else if (step === 'who') bubble(`${esc(o.q || `${lead}Who is coming?`)}${chips([['1', 'Just me'], ['2', 'Two of us'], ['family', 'Family with kids'], ['4', 'Friends, about 4']])}`);
     else if (step === 'review') {
-      bubble(`Here is your trip. Tap anything to change it, or just tell me.${summary()}${details()}
-        <p class="small mute">${s.home ? `It starts and ends in ${esc(s.home)}. ` : ''}${s.places.length > 1 ? `${s.places.length} places in this order; I will split the nights between them.` : ''}</p>
+      bubble(`<p class="rv-lead">Your trip, ready to plan. Tap anything to change it.</p>${summary()}${details()}
         <div class="quick"><button type="button" class="btn build" data-q="__build">${icon('route')}Build my plan</button></div>
-        <div class="quick tweaks"><span class="small mute">Or tweak:</span>${sayChips(['Relaxed pace', 'Packed days', 'Add a day', s.diet ? '' : 'I am vegetarian', s.kids ? '' : 'With kids', 'Hidden gems please'].filter(Boolean))}</div>`);
+        <div class="quick tweaks">${sayChips(['Relaxed pace', 'Add a day', s.diet ? 'Hidden gems please' : 'I am vegetarian'])}</div>`, 'bot', 'review');
     }
     input.placeholder = { dest: 'Type a place, or tap one', picks: 'Or type the places, separated by commas', home: 'Type your city', when: 'Or type: 4 days, or 20 to 24 Feb', start: 'Or type a date: 14 Feb', budget: 'Or type: under 40k', who: 'Or type: 3 of us', clarify: 'Type your answer', review: 'Anything to change? Like: make it 6 days' }[step] || input.placeholder;
   };
@@ -294,12 +294,7 @@ export function bindAgent(root, prof, startWith = '') {
   input.addEventListener('voice-done', () => $('#ask', root).requestSubmit());
   bindMics(root);
   // A friendly opening line, like a travel agent looking up from the desk.
-  if (!startWith) {
-    const hi = prof.name && prof.name !== 'Me' ? `Hi ${prof.name}! ` : 'Hi! ';
-    const d = document.createElement('div'); d.className = 'msg bot hello';
-    d.innerHTML = esc(`${hi}Where are you dreaming of going? Tell me like you would tell a friend: where from, where to, when, who is coming, and anything you must see or do. Spelling does not matter.`);
-    chat.append(d);
-  }
+  // No greeting bubble: the headline and the box already say what to do (as on ChatGPT and Mindtrip).
   if (startWith) { input.value = startWith; setTimeout(() => $('#ask', root).requestSubmit(), 50); }
 
   root.addEventListener('click', async e => {
