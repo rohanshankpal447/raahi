@@ -204,3 +204,19 @@ test('random trips keep the rules: no overlaps, nothing before arrival or after 
     });
   }
 });
+
+test('only the best park gets a second drive, and never two drives at one park on the same day', () => {
+  const t = trip(); t.nights = suggestRoute(pack, t, prof).nights;
+  const rnp = pack.places.find(p => p.id === 'rnp-safari');
+  // A second big park in Bundi, as the live data can return (Ramgarh Vishdhari between Bundi and Kota).
+  const extra = { ...rnp, id: 'ramgarh-safari', name: 'Ramgarh Vishdhari Tiger Reserve', town: 'bundi', prio: 2, repeat: 2, lat: 25.53, lng: 75.79 };
+  const p2 = { ...pack, places: [...pack.places, extra] };
+  const plan = buildPlan(p2, t, prof);
+  const all = plan.days.flatMap(d => d.items.filter(x => x.place).map(x => ({ d: d.date, n: x.place.name })));
+  const count = n => all.filter(x => x.n === n).length;
+  assert.ok(count('Ramgarh Vishdhari Tiger Reserve') <= 1, 'the lesser park gets one drive at most');
+  for (const d of plan.days) {
+    const names = d.items.filter(x => x.place?.kind === 'safari').map(x => x.place.name);
+    assert.equal(new Set(names).size, names.length, `two drives at one park on ${d.date}`);
+  }
+});

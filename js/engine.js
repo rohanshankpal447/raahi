@@ -146,8 +146,11 @@ export function buildPlan(pack, trip, prof) {
   };
   // One real place can sit in two towns' lists (a park between them): schedule it once.
   const nameKey = p => String(p.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const doneName = {};
-  const remaining = p => (done[p.id] || 0) < (p.repeat || 1) && (doneName[nameKey(p)] || 0) < (p.repeat || 1);
+  const doneName = {}, doneOn = {};
+  // A second safari drive is for the trip's best park only, and never on the same day as the first.
+  const twice = pack.places.filter(p => (p.repeat || 1) > 1).sort((a, b) => score(b, prof) - score(a, prof))[0] || null;
+  const reps = p => (p.repeat || 1) > 1 && twice && nameKey(p) !== nameKey(twice) ? 1 : (p.repeat || 1);
+  const remaining = p => (done[p.id] || 0) < reps(p) && (doneName[nameKey(p)] || 0) < reps(p);
 
   function place(dayCtx, p, ws, we) {
     const { busy, items, date } = dayCtx;
@@ -228,6 +231,7 @@ export function buildPlan(pack, trip, prof) {
     for (const { p, k } of cands) {
       hold(k === 'flex');
       if (!remaining(p)) continue;
+      if (doneOn[nameKey(p)] === dayCtx.date) continue;
       const mine = pins[p.id] === dayCtx.date;
       if (!mine && opts.morningOnly && !(p.slots || p.slotsByMonth || ['sunrise', 'morning'].includes(p.best) || p.prio >= 3)) continue;
       if (!mine && opts.morningOnly && p.prio < 2 && !(p.gem && prof.gems && p.best === 'sunrise')) continue;
@@ -240,7 +244,7 @@ export function buildPlan(pack, trip, prof) {
       if (!r && k === 'flex' && resv.length) { hold(false); r = place(dayCtx, p, ws, we); }
       if (!r) continue;
       if (!isMeal) dayCtx.used += r.e - r.s;
-      done[p.id] = (done[p.id] || 0) + 1; doneName[nameKey(p)] = (doneName[nameKey(p)] || 0) + 1;
+      done[p.id] = (done[p.id] || 0) + 1; doneName[nameKey(p)] = (doneName[nameKey(p)] || 0) + 1; doneOn[nameKey(p)] = dayCtx.date;
       const why = [mine ? 'You added this to this day' : '', interestReason(p, prof), p.prio === 3 ? `Must-see in ${nameOf(pack, town)}` : '', p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', ...r.why, p.why].filter(Boolean);
       dayCtx.items.push({ s: r.s, e: r.e, kind: p.kind === 'safari' ? 'safari' : p.kind === 'meal' ? 'meal' : 'place', title: p.name, place: p, why, pinned: mine });
     }
