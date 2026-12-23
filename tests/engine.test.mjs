@@ -178,3 +178,29 @@ test('mountain legs: winding roads take longer than the plains', () => {
   assert.ok(hill.hill && hill.hrs >= 5, `hill ${hill.km} km ${hill.hrs} h`);
   assert.ok(!flat.hill && flat.hrs <= 3.5, `flat ${flat.km} km ${flat.hrs} h`);
 });
+
+test('random trips keep the rules: no overlaps, nothing before arrival or after leaving, no repeats, no crash', () => {
+  const toM = s => +s.slice(0, 2) * 60 + +s.slice(3);
+  const add = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  for (let run = 0; run < 300; run++) {
+    const n = 1 + Math.floor(rnd() * 6), start = add('2027-02-15', Math.floor(rnd() * 10));
+    const tl = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(['swm', 'bundi', 'cor'])))];
+    const st = pick(['06:00', '09:20', '13:00', '17:30', '20:30']), et = pick(['07:00', '12:45', '17:00', '22:10']);
+    const t = { start: { date: start, time: st, town: tl[0] }, end: { date: add(start, n - 1), time: et, town: tl[tl.length - 1] }, towns: tl, events: [], retMode: pick(['', 'car', 'train']) };
+    const p2 = { ...prof, pace: pick(['light', 'medium', 'intense', 'relaxed', 'packed']) };
+    t.nights = suggestRoute(pack, t, p2).nights;
+    const plan = buildPlan(pack, t, p2);
+    const seen = {};
+    plan.days.forEach((d, i) => {
+      const stops = d.items.filter(x => x.place && !x.place.onRoute).sort((a, b) => a.s - b.s);
+      for (let k = 1; k < stops.length; k++) assert.ok(stops[k].s >= stops[k - 1].e, 'overlap');
+      for (const x of d.items) {
+        if (i === 0 && n > 1 && (x.kind === 'meal' || (x.place && !x.place.onRoute))) assert.ok(x.s >= toM(st), `before arrival: ${x.title}`);
+        if (i === plan.days.length - 1 && n > 1 && (x.kind === 'meal' || (x.place && !x.place.onRoute))) assert.ok(x.e <= toM(et), `after leaving: ${x.title}`);
+        if (x.place) { seen[x.place.name] = (seen[x.place.name] || 0) + 1; assert.ok(seen[x.place.name] <= (x.place.repeat || 1), `repeat: ${x.place.name}`); }
+      }
+    });
+  }
+});

@@ -1210,3 +1210,4 @@ td.nw,td.num{white-space:nowrap}
 .fold .brief .card.bf.alert{border-top:0;border-radius:12px;background:light-dark(#fff7e8,#1d1a10);padding:14px 16px;margin:8px 0}
 .fold .transitc{border-radius:14px}
 #bf-fold>:not(summary){margin-left:16px;margin-right:16px}#bf-fold[open]{padding-bottom:12px}
+.k-warn{background:#e5484d}li:has(.k-warn) .it-t{color:#b42318}
