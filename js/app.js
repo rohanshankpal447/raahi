@@ -165,6 +165,8 @@ document.addEventListener('keydown', e => {
   }
 });
 document.getElementById('cmdk')?.addEventListener('click', openSearch);
+// Mac keyboards say Cmd.
+if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) { const k = document.querySelector('.cmdk-k'); if (k) k.textContent = '⌘K'; }
 
 // Offline: a quiet pill, not an error. Saved trips and cached places keep working.
 const net = () => {
