@@ -1,5 +1,6 @@
 import * as S from '../store.js';
 import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toMin, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet } from '../ui.js';
+import { askRules } from '../askrules.js';
 import { tripWeather } from '../weather.js';
 import { tripPack, forget, aiRefine } from '../live/trip.js';
 import { attach, resolve } from '../live/ac.js';
@@ -776,15 +777,19 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
         const q = $('#ask-q').value.trim(); if (q.length < 3) { toast('Type a question first'); return; }
         const b = e.target; b.disabled = true; b.textContent = 'Thinking';
         const inPlan = new Set(plan.days.flatMap(d => d.items.map(x => x.place?.id).filter(Boolean)));
+        const opts = pack.places.filter(p => !inPlan.has(p.id) && !(trip.skip || []).includes(p.id) && p.kind !== 'meal');
+        // Plain commands ("skip X", "add Y") are answered at once by Raahi's own rules; questions go to the AI, with the rules as backup.
+        const local = askRules(q, { days: plan.days, options: opts, pace: trip.pace || prof.pace || 'medium', townName: id => townName(pack, id), fmtDay });
+        const command = local && (local.remove.length || local.add.length) && /^\s*(skip|remove|drop|cut|delete|add|include|no)\b/i.test(q);
         try {
-          const j = await claude('ask', {
+          const j = command ? { result: local } : await claude('ask', {
             question: q, dest: pack.name, profile: profileFor(prof),
             days: plan.days.map(d => ({ date: d.date, town: townName(pack, d.to), items: d.items.map(x => ({ id: x.place && !x.place.eat ? x.place.id : undefined, name: x.title, time: toHM(x.s) })) })),
-            options: pack.places.filter(p => !inPlan.has(p.id) && !(trip.skip || []).includes(p.id) && p.kind !== 'meal').sort((a, b) => b.prio - a.prio).slice(0, 60).map(p => ({ id: p.id, name: p.name, cat: p.cat }))
-          });
+            options: opts.slice().sort((a, b) => b.prio - a.prio).slice(0, 60).map(p => ({ id: p.id, name: p.name, cat: p.cat }))
+          }).catch(err => { if (local) return { result: local }; throw err; });
           const r = j.result, name = id => pack.places.find(p => p.id === id)?.name || id;
           const changes = [...r.remove.map(id => `Remove ${name(id)}`), ...r.add.map(a => `Add ${name(a.id)} on ${fmtDay(a.date)}`), ...(r.pace !== 'keep' && r.pace !== trip.pace ? [`Change pace to ${r.pace}`] : [])];
-          $('#ask-out').innerHTML = `<div class="ask-a"><p>${esc(r.answer)}</p>${changes.length ? `<ul class="clean">${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul><button class="btn" id="ask-apply" type="button">Apply ${changes.length} change${changes.length > 1 ? 's' : ''}</button>` : ''}<p class="small mute">${j.cached ? 'Saved answer' : j.free ? `Answered by ${esc(who)}` : `This answer cost about $${j.usage.usd.toFixed(4)}`}. From AI: check before you rely on it.</p></div>`;
+          $('#ask-out').innerHTML = `<div class="ask-a"><p>${esc(r.answer)}</p>${changes.length ? `<ul class="clean">${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul><button class="btn" id="ask-apply" type="button">Apply ${changes.length} change${changes.length > 1 ? 's' : ''}</button>` : ''}<p class="small mute">${r.rules ? 'Answered at once by Raahi\'s own rules.' : `${j.cached ? 'Saved answer' : j.free ? `Answered by ${esc(who)}` : `This answer cost about $${(j.usage?.usd || 0).toFixed(4)}`}. From AI: check before you rely on it.`}</p></div>`;
           $('#ask-apply')?.addEventListener('click', () => {
             trip.skip = [...new Set([...(trip.skip || []), ...r.remove])];
             r.add.forEach(a => { trip.pins = { ...(trip.pins || {}), [a.id]: a.date }; trip.skip = trip.skip.filter(x => x !== a.id); });

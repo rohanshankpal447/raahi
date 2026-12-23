@@ -220,3 +220,27 @@ test('only the best park gets a second drive, and never two drives at one park o
     assert.equal(new Set(names).size, names.length, `two drives at one park on ${d.date}`);
   }
 });
+
+test('Ask answers plain commands and common questions with its own rules', async () => {
+  const { askRules } = await import('../js/askrules.js');
+  const t = trip(); t.nights = suggestRoute(pack, t, prof).nights;
+  const plan = buildPlan(pack, t, prof);
+  const inPlan = new Set(plan.days.flatMap(d => d.items.map(x => x.place?.id).filter(Boolean)));
+  const options = pack.places.filter(p => !inPlan.has(p.id) && p.kind !== 'meal');
+  const ctx = { days: plan.days, options, pace: 'medium' };
+  const some = plan.days.flatMap(d => d.items).find(x => x.place && x.place.kind !== 'safari' && x.place.kind !== 'meal').place;
+  const r1 = askRules(`skip ${some.name}`, ctx);
+  assert.deepEqual(r1.remove, [some.id]);
+  if (options.length) {
+    const o = options[0];
+    const r2 = askRules(`add ${o.name}`, ctx);
+    assert.equal(r2.add[0].id, o.id);
+    assert.ok(plan.days.some(d => d.date === r2.add[0].date));
+  }
+  const r3 = askRules('My parents can\'t climb much', ctx);
+  assert.equal(r3.pace, 'light');
+  assert.ok(r3.remove.every(id => inPlan.has(id)));
+  const r4 = askRules('Is any day too packed?', ctx);
+  assert.ok(r4 && r4.answer.length > 10 && !/[\u2013\u2014]/.test(r4.answer));
+  assert.equal(askRules('What is the best street food in Bundi?', ctx), null);
+});
