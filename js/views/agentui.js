@@ -351,8 +351,10 @@ export function bindAgent(root, prof, startWith = '') {
     try {
       // Typos, local spellings and remote places: map search, then Wikipedia, then the AI, checked against the map.
       // Where the trip is, on the map, so "Kaza" is found in Spiti and not as Kazakhstan.
-      const anchorName = s.region?.title || s.dest;
-      const anchor = anchorName && !s.places.some(n => String(n).toLowerCase() === String(anchorName).toLowerCase()) ? await searchPlaces(anchorName, 3).then(r => rankPlaces(r, anchorName)[0] || null).catch(() => null) : null;
+      const isStop = n => s.places.some(x => String(x).toLowerCase() === String(n).toLowerCase());
+      const anchorOf = async n => n && !isStop(n) ? searchPlaces(n, 3).then(r => rankPlaces(r, n)[0] || null).catch(() => null) : null;
+      let anchorName = s.region?.title || s.dest, anchor = await anchorOf(anchorName);
+      if (!anchor && s.dest && s.dest !== anchorName) { anchorName = s.dest; anchor = await anchorOf(s.dest); }
       const radius = /country/i.test(anchor?.type || '') ? 1800 : /state|region|province|county|district/i.test(anchor?.type || '') ? 700 : 450;
       const find = async name => {
         const x = s.info[name] || {};
