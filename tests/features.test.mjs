@@ -534,7 +534,7 @@ test('the travel agent reads a whole trip from one sentence and asks only for wh
   assert.equal(p.days, 5); assert.equal(p.month, 2); assert.equal(A.budgetBand(p), 'mid'); assert.equal(p.travellers, 2);
   assert.deepEqual(A.missing({ ...p, budget: A.budgetBand(p) }), ['start']);
   const g = A.parseTripPrompt('I live in Pune and want to go to Goa this weekend with friends, cheap', '2026-12-23');
-  assert.equal(g.home, 'Pune'); assert.equal(g.dest, 'Goa'); assert.equal(g.start, '2026-12-25'); assert.equal(g.end, '2026-12-26'); assert.equal(g.budget, 'low');
+  assert.equal(g.home, 'Pune'); assert.equal(g.dest, 'Goa'); assert.equal(g.start, '2026-12-26'); assert.equal(g.end, '2026-12-27'); assert.equal(g.budget, 'low');
   const j = A.parseTripPrompt('Japan 8 days in April, budget 2 lakh for 2, must visit Tokyo, Kyoto, Osaka', '2026-12-23');
   assert.equal(j.dest, 'Japan'); assert.equal(j.amount, 200000); assert.equal(j.travellers, 2); assert.equal(A.budgetBand(j), 'high');
   const u = A.parseTripPrompt('Udaipur 20 to 24 Feb, honeymoon, high budget', '2026-12-23');

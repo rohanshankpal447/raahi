@@ -176,3 +176,13 @@ test('new connectors build working links', () => {
   assert.ok(by('weather', 'windy').url({ lat: 25.44, lng: 75.64, name: 'Bundi' }).endsWith('?25.440,75.640,10'));
   assert.ok(C.CAT_LABEL.cabs && C.CAT_LABEL.weather);
 });
+
+test('reader: leave words and travel mode around the date', async () => {
+  const { parseTripPrompt } = await import('../js/agent.js');
+  const a = parseTripPrompt('mumbai to ranthambore 4 days, leaving 12 feb by train', '2026-12-23');
+  assert.equal(a.outDate, '2027-02-12'); assert.equal(a.outMode, 'train');
+  const b = parseTripPrompt('mumbai to bundi, 4 days by train from 12 feb', '2026-12-23');
+  assert.equal(b.outDate, ''); assert.equal(b.outMode, 'train'); assert.equal(b.start, '2027-02-12');
+  const c = parseTripPrompt('delhi to jaipur by overnight train on 12 feb, 3 days', '2026-12-23');
+  assert.equal(c.outDate, '2027-02-12'); assert.equal(c.start, '2027-02-13');
+});

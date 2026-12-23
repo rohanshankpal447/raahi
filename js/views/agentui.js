@@ -230,7 +230,8 @@ export function bindAgent(root, prof, startWith = '') {
           if (loc.start) {
             const end = loc.end || (loc.days ? addDays(loc.start, loc.days - 1) : (s.end && s.end >= loc.start ? s.end : ''));
             Object.assign(s, { start: loc.start, end, days: 0 });
-            if (loc.outDate) s.outDate = loc.outDate; else if (s.outDate > loc.start) s.outDate = '';
+            // A leave date only when the traveller said one ("leaving 12 feb"): the AI often copies the start date.
+            if (loc.outDate) s.outDate = loc.outDate; else if (s.outDate >= loc.start) s.outDate = '';
             if (loc.retDate) s.retDate = loc.retDate; else if (s.retDate && end && s.retDate !== end) s.retDate = end;
             if (loc.events.length && end && s.events.some(e => e.date < loc.start || e.date > end)) s.events = loc.events;
           }
@@ -352,7 +353,7 @@ export function bindAgent(root, prof, startWith = '') {
       // Home is never searched near the destination ("Mumbai, Rajasthan" finds a highway). Prefer a town or city.
       const findHome = async name => { const r = await searchPlaces(name, 5).catch(() => []); return r.find(x => /city|town|village|locality|district|county|municipality|administrative/i.test(x.type || '')) || r[0] || findPlace(name, { ai: aiTask }).catch(() => null); };
       const home = s.homeGeo || (s.home ? await findHome(s.home) : null);
-      const days = Math.max(1, s.days || 3), start = s.start || addDays(today(), 30), end = s.end || addDays(start, days - 1);
+      const days = Math.max(1, s.days || 3), end0 = s.end; let start = s.start || addDays(today(), 30); const end = end0 || addDays(start, days - 1);
       const far = home ? km(home, dests[0]) : 0;
       // By road, the drive sets the day: about 45 km/h on Indian highways and hill roads, with a break
       // every 200 km (an estimate). Leave early; arrive when the drive ends, not at a fixed hour.
@@ -367,6 +368,14 @@ export function bindAgent(root, prof, startWith = '') {
         outTime ||= '06:00';
         arrive = hm(Math.min(20 * 60, Math.ceil((go + hrs * 60) / 15) * 15));
         driveNote = `About ${Math.round(hrs)} h by road (${Math.round(roadKm(dests[0]))} km at about 45 km/h with breaks, an estimate)`;
+      }
+      // A long train or bus that sets off on the first day gets in the next day: the plan starts there.
+      // About 55 km/h door to door for Indian express trains, an evening departure (an estimate).
+      if (home && s.outDate && s.outDate === start && start < end && !byRoad('out') && s.outMode !== 'flight' && roadKm(dests[0]) > 600 && !s.arriveTime) {
+        const hrs = roadKm(dests[0]) / 55;
+        start = addDays(start, 1);
+        arrive = hm(Math.max(6 * 60, Math.min(14 * 60, 17 * 60 + hrs * 60 - 24 * 60)));
+        driveNote = `You leave ${fmtDay(s.outDate)}: about ${Math.round(hrs)} h by ${s.outMode === 'bus' ? 'bus' : 'train'} for ${Math.round(roadKm(dests[0]))} km, so you reach ${dests[0].name.split(',')[0]} on ${fmtDay(start)} (an estimate; pick a real train on the trip page)`;
       }
       if (!leaveBack && home && byRoad('back') && roadKm(lastTown) > 120) leaveBack = hm(Math.max(7 * 60, Math.min(16 * 60, 21 * 60 - roadHrs(lastTown) * 60)));
       const ids = dests.map(d => slug(d.name));

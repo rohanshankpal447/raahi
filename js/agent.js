@@ -120,9 +120,10 @@ export function parseTripPrompt(raw, now = today()) {
   } else if ((m = t.match(/\b(?:on|from|starting)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\b/)) && MON[m[2].slice(0, 3)]) {
     out.start = nextDate(MON[m[2].slice(0, 3)], +m[1], now);
   }
+  const fromAt = m && out.start ? m.index + m[0].search(/\d/) : -1;
   // A lone date anywhere: "feb 19", "19th feb". An evening or night train or bus right after it
   // means leaving home that day and reaching the first stop the next morning.
-  let dateAt = -1;
+  let dateAt = fromAt;
   if (!out.start) {
     const found = [...t.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/g)].filter(x => MON[x[2].slice(0, 3)]).map(x => [nextDate(MON[x[2].slice(0, 3)], +x[1], now), x.index])
       .concat([...t.matchAll(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b/g)].filter(x => MON[x[1].slice(0, 3)] && /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/.test(x[1])).map(x => [nextDate(MON[x[1].slice(0, 3)], +x[2], now), x.index]))
@@ -130,9 +131,11 @@ export function parseTripPrompt(raw, now = today()) {
     if (found.length) { out.start = found[0][0]; dateAt = found[0][1]; }
   }
   if (out.start && dateAt >= 0) {
-    const near = t.slice(dateAt, dateAt + 50);
-    if (/\b(?:evening|night|overnight|late)\b/.test(near) && /\b(?:train|bus|flight|fly)\b/.test(near)) { out.outDate = out.start; out.start = addDays(out.start, 1); }
-    out.outMode = modeOf(near);
+    const near = t.slice(dateAt, dateAt + 50), before = t.slice(Math.max(0, dateAt - 40), dateAt), around = before + near;
+    if (/\b(?:evening|night|overnight|late)\b/.test(around) && /\b(?:train|bus|flight|fly)\b/.test(around)) { out.outDate = out.start; out.start = addDays(out.start, 1); }
+    // "leaving 12 feb": that is the day you set off from home.
+    else if (/\b(?:leav(?:e|ing)|depart(?:ing|s)?|set(?:ting)? off|head(?:ing)? out)\b(?:\s+(?:on|from|home))?\s*$/.test(before)) out.outDate = out.start;
+    out.outMode = modeOf(near) || modeOf(before);
   }
   // Weekdays after the first date ("saturday safari", "back by wednesday") pin the last day.
   if (out.start && !out.end) {
@@ -171,8 +174,11 @@ export function parseTripPrompt(raw, now = today()) {
     }
   }
   if (!out.start) {
-    if (/\bthis weekend\b/.test(t)) out.start = weekday(now) === 5 || weekday(now) === 6 ? now : nextFriday(now);
-    else if (/\bnext weekend\b/.test(t)) out.start = addDays(nextFriday(now), 7);
+    // A two-day weekend is Saturday and Sunday; a long weekend starts on the Friday.
+    const sat = d => weekday(d) === 6 ? d : weekday(d) === 0 ? d : addDays(nextFriday(d), 1);
+    const long = /\blong weekend\b/.test(t);
+    if (/\bthis (?:long )?weekend\b/.test(t)) out.start = long ? (weekday(now) >= 5 || weekday(now) === 0 ? now : nextFriday(now)) : sat(now);
+    else if (/\bnext (?:long )?weekend\b/.test(t)) out.start = long ? addDays(nextFriday(now), 7) : addDays(sat(weekday(now) === 0 ? addDays(now, 1) : now), 7);
     else if (/\btomorrow\b/.test(t)) out.start = addDays(now, 1);
     else if (/\bnext week\b/.test(t)) { let d = addDays(now, 1); while (weekday(d) !== 1) d = addDays(d, 1); out.start = d; }
     else if (/\bnext month\b/.test(t)) { const y = +now.slice(0, 4), mo = +now.slice(5, 7); out.month = mo === 12 ? 1 : mo + 1; void y; }
