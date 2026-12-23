@@ -27,6 +27,9 @@ import { fxPicker, fxConverter, bindFx } from '../fxui.js';
 import { currencyOf } from '../fx.js';
 
 const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
+// The head of a list item: up to the first comma that is not inside brackets ("Neutral colours (khaki, olive)" stays whole).
+const headOf = t => { t = String(t || ''); let d = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(') d++; else if (c === ')') d = Math.max(0, d - 1); else if (c === ',' && !d) return t.slice(0, i); } return t; };
+
 export const travellerProfile = trip => {
   const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
   const base = S.blend(list.length ? list : [S.active()]);
@@ -522,7 +525,7 @@ async function loadWeather(trip, pack, plan) {
       ${(() => { const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids });
         // The few things that matter: what to pack (top five) and the days the weather changes the plan.
         const notable = a.days.filter(d => d.lines.length && !/^Pleasant/i.test(d.lines[0]));
-        return `<h3>What to pack</h3><ul class="packlist">${a.pack.slice(0, 5).map(x => `<li><b>${esc(x.item.split(',')[0])}</b><span>${esc(x.why)}</span></li>`).join('')}</ul><a class="pill" href="#/pack/${esc(trip.id)}">Full packing list</a>
+        return `<h3>What to pack</h3><ul class="packlist">${a.pack.slice(0, 5).map(x => `<li><b>${esc(headOf(x.item))}</b><span>${esc(x.why)}</span></li>`).join('')}</ul><a class="pill" href="#/pack/${esc(trip.id)}">Full packing list</a>
         ${notable.length ? `<h3>Days the weather matters</h3><ul class="packlist">${notable.map(d => `<li><b>Day ${d.day}, ${esc(d.town)}</b><span>${esc(d.lines.join(' '))}</span></li>`).join('')}</ul>` : ''}`; })()}`;
     const sum = $('#wx-sum');
     if (sum && w.rows.length) { const lo = Math.round(Math.min(...w.rows.map(x => x.min))), hi = Math.round(Math.max(...w.rows.map(x => x.max))); const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids }); sum.textContent = `${lo}° to ${hi}°${w.mode === 'forecast' ? ' in the forecast' : ' on these dates last year'}`; void a; }
