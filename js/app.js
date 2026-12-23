@@ -137,3 +137,31 @@ document.addEventListener('click', e => { const m = document.querySelector('nav.
   let q = 0;
   new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; const v = document.getElementById('view'); if (v) chipify(v); }); }).observe(document.body, { childList: true, subtree: true });
 }
+
+// Search everything (Ctrl K, Cmd K or /) and keyboard shortcuts. The palette loads the first time it is used.
+const palette = () => import('./palette.js');
+const openSearch = () => palette().then(m => m.openPalette());
+const showShortcuts = () => palette().then(m => sheet({ title: 'Keyboard shortcuts', html: `<dl class="keys">${m.SHORTCUTS.map(([k, v]) => `<dt>${k.split(/(, | and | or )/).map(x => /^(, | and | or )$/.test(x) ? esc(x) : `<kbd>${esc(x)}</kbd>`).join('')}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` }));
+const typingIn = el => el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey || typingIn(document.activeElement) || document.querySelector('.cmdk-bg, .sheet-bg, .lv-show:not([hidden])')) return;
+  if (e.key === '/') { e.preventDefault(); openSearch(); return; }
+  if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
+  if (!/^#\/trip\//.test(location.hash)) return;
+  const k = e.key.toLowerCase();
+  const tab = { 1: 'plan', 2: 'book', 3: 'more' }[k];
+  if (tab) { document.querySelector(`[data-tab=${tab}]`)?.click(); return; }
+  if (k === 'a') { document.querySelector('#ask-jump')?.click(); return; }
+  if (k === 'm') { const a = document.querySelector('.tabbar a[href*="#/map/"]'); if (a) location.hash = a.getAttribute('href').slice(1); return; }
+  if (k === 'j' || k === 'k') {
+    const days = [...document.querySelectorAll('[data-pane=plan] .day')]; if (!days.length) return;
+    // Below the sticky header and tab bar, whatever their height on this screen.
+    const bar = document.querySelector('.tabbar');
+    const line = (bar ? (parseFloat(getComputedStyle(bar).top) || 56) + bar.offsetHeight : 56) + 10;
+    const cur = days.reduce((c, d, i) => d.getBoundingClientRect().top <= line + 4 ? i : c, -1);
+    const i = k === 'j' ? Math.min(days.length - 1, cur + 1) : Math.max(0, cur - 1);
+    scrollTo({ top: days[i].getBoundingClientRect().top + scrollY - line, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+});
+document.getElementById('cmdk')?.addEventListener('click', openSearch);

@@ -1,5 +1,6 @@
 import * as S from '../store.js';
 import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toMin, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet } from '../ui.js';
+import { tripIcs } from '../ics.js';
 import { askRules } from '../askrules.js';
 import { tripWeather } from '../weather.js';
 import { tripPack, forget, aiRefine } from '../live/trip.js';
@@ -298,7 +299,16 @@ function itinerary(el, trip, pack, r) {
       const [di, k] = st.dataset.it.split(':').map(Number), d = plan.days[di], it = d?.items[k]; if (!it) return;
       const v = await sheet(itemSheet(it, d.date, trip, pack));
       const p = it.place;
-      if (v === 'skip' && p) { trip.skip = [...new Set([...(trip.skip || []), p.id])]; if (trip.pins) delete trip.pins[p.id]; try { S.learn(S.active(), p, 'skip'); } catch { /* profile store busy */ } rerender('Removed from this trip'); }
+      if (v === 'skip' && p) {
+        const pinned = trip.pins?.[p.id];
+        // The same place can sit in two nearby towns' lists: removing it removes it from the whole trip.
+        const key = x => String(x.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        const ids = pack.places.filter(x => x.id === p.id || key(x) === key(p)).map(x => x.id);
+        trip.skip = [...new Set([...(trip.skip || []), ...ids])]; if (trip.pins) delete trip.pins[p.id]; try { S.learn(S.active(), p, 'skip'); } catch { /* profile store busy */ }
+        S.saveTrip(trip); render(el, { ...r, query: { keepScroll: 1 } });
+        // Gmail-style undo: the stop and its pin come back exactly as they were.
+        toast(`${p.name} removed`, { label: 'Undo', fn: () => { const t = S.getTrip(trip.id); if (!t) return; t.skip = (t.skip || []).filter(x => !ids.includes(x)); try { S.unlearn(S.active(), p, 'skip'); } catch { /* profile store busy */ } if (pinned) t.pins = { ...(t.pins || {}), [p.id]: pinned }; S.saveTrip(t); if (location.hash.includes(trip.id)) render(document.getElementById('view'), { ...r, query: { keepScroll: 1 } }); toast(`${p.name} is back`); } });
+      }
       else if (v === 'unpin' && p) { delete trip.pins[p.id]; rerender('Back to the automatic plan'); }
       else if (v === 'uneat' && p) { trip.eats = (trip.eats || []).filter(x => !(x.id === p.id && x.date === d.date)); rerender('Restaurant removed from the day'); }
       return;
@@ -353,6 +363,7 @@ function itinerary(el, trip, pack, r) {
       { href: `#/trip/${id}/setup`, label: 'Edit trip', sub: 'Places, dates, pace', icon: icon('calendar') },
       { href: `#/doc/${id}?print=1`, label: 'PDF', sub: 'One page summary, then days', icon: icon('ticket') },
       { value: 'share', label: 'Share', sub: 'Copy a link to this plan', icon: icon('share') },
+      { value: 'ics', label: 'Add to calendar', sub: 'Every stop with its time', icon: icon('calendar') },
       { href: `#/live?trip=${id}`, label: 'Live mode', sub: 'Your companion on the day', icon: icon('clock') },
       { value: 'changed', label: 'Plans changed?', sub: 'Late arrival, rest day, slower pace', icon: icon('spark') },
       ...(document.getElementById('ai') ? [{ value: 'refine', label: trip.ai ? 'Refine again with AI' : 'Refine with AI', sub: 'Better durations, best times and tips', icon: icon('spark') }] : []),
@@ -361,6 +372,13 @@ function itinerary(el, trip, pack, r) {
       { value: 'del', label: 'Delete trip', danger: true, icon: icon('close') }
     ] });
     if (v === 'refine') { toast('The AI is reviewing durations, best times and tips'); document.getElementById('ai')?.click(); return; }
+    if (v === 'ics') {
+      // Google Calendar, Apple Calendar and Outlook all open this file; times are the destination's local time.
+      const days = plan.days.map(d => ({ date: d.date, stops: d.items.filter(x => x.s != null && (x.place || x.kind === 'event' || x.kind === 'travel')).map(x => ({ name: x.place?.name || x.title || x.label || 'Stop', at: x.s, end: x.e, kind: x.kind === 'meal' ? 'meal' : x.place?.kind || x.kind, lat: x.place?.lat, lng: x.place?.lng, note: (x.why || []).slice(0, 2).join('. ') })) }));
+      download(`${trip.title.replace(/[^\w ]+/g, '').trim() || 'Raahi trip'}.ics`, tripIcs(trip.title, days), 'text/calendar');
+      toast('Calendar file saved: open it to add every stop');
+      return;
+    }
     if (v === 'changed') {
       const PACE_NEXT = { light: 'medium', medium: 'intense', intense: 'intense' }, PACE_PREV = { intense: 'medium', medium: 'light', light: 'light' };
       const c = await sheet({ title: 'What changed?', cols: 2, items: [
