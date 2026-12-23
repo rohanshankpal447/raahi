@@ -16,7 +16,7 @@ import { chatWanted } from '../live/chat.js';
 import { mealPicks, stayPicks, stayLinks } from '../live/picks.js';
 import { briefCached, getBrief, briefHtml, briefLine, tripBudget } from '../live/brief.js';
 import { fillTransit } from '../live/transit.js';
-import { aiTask, aiCached, aiReady } from '../live/aitask.js';
+import { aiTask, aiCached, aiReady, aiWhyNot } from '../live/aitask.js';
 import { micButton, bindMics } from '../voice.js';
 import { wearAdvice } from '../wear.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
@@ -387,7 +387,7 @@ async function loadBrief(el, trip, pack, plan, prof) {
   let b = had;
   if (!b) { try { b = await getBrief(trip, pack, prof); } catch { b = null; } }
   if (!sum.isConnected) return;
-  if (!b) { sum.textContent = chatWanted() ? 'The AI travel agent is busy: try again later' : 'Turn on the AI in Connectors for a plan fitted to you'; tr.innerHTML = ''; return; }
+  if (!b) { const why = chatWanted() ? await aiWhyNot().catch(() => '') : ''; sum.textContent = !chatWanted() ? 'Turn on the AI in Connectors for a plan fitted to you' : /allowance/.test(why) ? `${why}. Open the trip again then for food, stays and SIM tips.` : 'The AI travel agent is busy: try again in a few minutes'; tr.innerHTML = ''; return; }
   sum.textContent = briefLine(b) || 'Ready';
   body.innerHTML = briefHtml(b, { compact: true });
   fillTransit(tr, b, pack.towns);
@@ -533,7 +533,7 @@ async function fillLegs(el, trip, pack, rerender) {
     const dir = box.dataset.legdir, input = legInput(trip, pack, dir);
     const hit = aiCached('transport', input);
     if (hit) { legOptions(box, trip, pack, dir, hit, rerender); continue; }
-    if (!(await aiReady())) { box.innerHTML = ''; continue; }
+    if (!(await aiReady())) { const why = await aiWhyNot(); box.innerHTML = /allowance/.test(why) ? `<p class="small mute">${esc(why)}: use the Trains button above for times.</p>` : ''; continue; }
     box.innerHTML = `<button type="button" class="ghost sm" data-findlg>${icon('train')}Find real ${input.mode === 'flight' ? 'flights' : 'trains'} and times</button>`;
     box.querySelector('[data-findlg]').addEventListener('click', async ev => {
       ev.target.disabled = true; ev.target.textContent = 'Looking up timetables';

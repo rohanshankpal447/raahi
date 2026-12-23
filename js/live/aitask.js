@@ -7,12 +7,21 @@ const KEY = 'raahi.ai';
 const DAYS = { resolve: 180, places: 30, brief: 7 };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
 const keyOf = (task, input) => task + ':' + JSON.stringify(input);
-let failedAt = 0;
+let failedAt = 0, lastErr = '';
 
 export async function aiReady() {
   if (!chatWanted() || Date.now() - failedAt < 120e3) return false;
   const st = await chatStatus();
-  return !!st.enabled;
+  return !!st.enabled && !st.capped?.tasks;
+}
+
+// Why the AI cannot answer right now, in words for the traveller.
+export async function aiWhyNot() {
+  if (!chatWanted()) return 'The AI is off in Connectors';
+  if (Date.now() - failedAt < 120e3 && lastErr) return lastErr;
+  const st = await chatStatus();
+  if (st.capped?.tasks) return 'Raahi\'s free AI allowance for today is used up; it is back tomorrow';
+  return st.enabled ? '' : 'The AI is off for this site';
 }
 
 export function aiCached(task, input) {
@@ -27,7 +36,7 @@ export async function aiTask(task, input, { timeout = 50000 } = {}) {
   if (hit) return hit;
   if (pending.has(k)) return pending.get(k);
   const p = (async () => {
-    if (!(await aiReady())) throw new Error('AI is off');
+    if (!(await aiReady())) throw new Error((await aiWhyNot()) || 'The AI is not available right now');
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
     try {
       const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task, input }), signal: ctl.signal });
@@ -41,7 +50,7 @@ export async function aiTask(task, input, { timeout = 50000 } = {}) {
       keys.slice(60).forEach(x => delete all[x]);
       try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage full: skip */ }
       return j.result;
-    } catch (e) { failedAt = Date.now(); throw e; } finally { clearTimeout(t); }
+    } catch (e) { failedAt = Date.now(); lastErr = e.name === 'AbortError' ? 'The AI took too long to answer' : e.message || ''; throw e; } finally { clearTimeout(t); }
   })();
   pending.set(k, p);
   try { return await p; } finally { pending.delete(k); }

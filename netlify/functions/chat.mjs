@@ -72,6 +72,7 @@ async function run(list, attempt, kind = 'task') {
       tried.push(`${p.id}: ${e.status || e.name || 'error'} ${String(e.detail || '').replace(/\s+/g, ' ').slice(0, 160)}`.trim());
     } finally { clearTimeout(timer); }
   }
+  if (tried.length && tried.every(t => /daily cap/.test(t))) return { error: 'Raahi\'s free AI allowance for today is used up. It is back tomorrow; plans still work with Raahi\'s own rules.', capped: true, tried };
   return { error: 'The AI is busy right now. Raahi uses its own rules for now.', tried };
 }
 
@@ -92,7 +93,12 @@ function streamed(work) {
 
 export default async (req, context) => {
   const list = providers(env);
-  if (req.method === 'GET') return json(200, { enabled: list.length > 0, providers: list.map(p => ({ id: p.id, model: p.model, free: p.free })), tasks: Object.keys(TASKS), at: new Date().toISOString() });
+  if (req.method === 'GET') {
+    // Only the paid gateway has a cap: with no free provider, say when today's allowance is gone.
+    const paidOnly = list.length > 0 && !list.some(p => p.free);
+    const capped = paidOnly ? { tasks: !(await gatewayBudget('task').left().catch(() => true)), chat: !(await gatewayBudget('chat').left().catch(() => true)) } : { tasks: false, chat: false };
+    return json(200, { enabled: list.length > 0, capped, providers: list.map(p => ({ id: p.id, model: p.model, free: p.free })), tasks: Object.keys(TASKS), at: new Date().toISOString() });
+  }
   if (req.method !== 'POST') return json(405, { error: 'Use POST' });
   if (!list.length) return json(503, { error: 'The AI is off for this site', off: true });
   const hosts = (env('CLAUDE_ALLOWED_HOSTS') || 'raahi-sai7.netlify.app').split(',').map(s => s.trim()).filter(Boolean);

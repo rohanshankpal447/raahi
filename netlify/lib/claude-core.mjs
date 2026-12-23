@@ -246,6 +246,11 @@ export class DayBudget {
     await this.store.setJSON(k, d);
     return null;
   }
+  // True while today's allowance has room, without taking any of it.
+  async left() {
+    const d = (await this.store.get(this.key(), { type: 'json' })) || { n: 0, usd: 0 };
+    return d.n < this.perDay && d.usd < this.usdPerDay;
+  }
   async spend(usd) {
     const k = this.key();
     const d = (await this.store.get(k, { type: 'json' })) || { n: 0, usd: 0 };

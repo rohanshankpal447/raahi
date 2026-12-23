@@ -694,3 +694,13 @@ test('timetables: transport task asks for real services and cleans times', async
   const c = T.TASKS.transport.clean({ hub: { name: 'Sawai Madhopur Jn', km: 2 }, options: [{ number: '12955', name: 'JP SF Exp', from: 'Mumbai Central', dep: '18:40', to: 'Sawai Madhopur', arr: '6:25', days: 1 }, { name: 'X', dep: 'evening', arr: '07:00' }] });
   assert.equal(c.options.length, 1); assert.equal(c.options[0].arr, '06:25'); assert.equal(c.options[0].days, 1); assert.equal(c.options[0].mode, 'train');
 });
+
+test('AI allowance: left() peeks without taking', async () => {
+  const mem = new Map();
+  const store = { get: async k => mem.get(k) ?? null, setJSON: async (k, v) => { mem.set(k, v); } };
+  const b = new K.DayBudget({ store, perDay: 2, usdPerDay: 1, now: () => Date.parse('2026-12-23T10:00:00Z') });
+  assert.equal(await b.left(), true);
+  assert.equal(await b.take(), null); assert.equal(await b.left(), true);
+  await b.spend(1.2); assert.equal(await b.left(), false);
+  assert.ok(await b.take());
+});
