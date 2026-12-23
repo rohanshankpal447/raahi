@@ -22,6 +22,8 @@ const EXAMPLES = [
 ];
 const WEEKEND_FROM = ['Goa', 'Rajasthan', 'Kerala', 'Himachal Pradesh', 'Japan', 'Bali'];
 const MODE = { train: 'train', flight: 'flight', bus: 'bus', car: 'road', bike: 'motorbike' };
+// Wikivoyage lists that are not towns to stay in.
+const NOT_TOWN = /^(the )?(himalayas?|mountains?|hills|coast|beaches|islands|desert|region|india|nepal)$|\b(range|district|division|state|province)$/i;
 const SCALARS = ['home', 'dest', 'start', 'end', 'budget', 'pace', 'outDate', 'outTime', 'outMode', 'arriveTime', 'retFrom', 'retDate', 'retTime', 'retMode', 'diet'];
 const DIET_WORD = { vegetarian: 'Vegetarian', vegan: 'Vegan', jain: 'Jain', eggetarian: 'Veg, eggs fine', halal: 'Halal', nonveg: 'Non-veg' };
 const NUMBERS = ['days', 'month', 'amount', 'travellers'];
@@ -123,7 +125,7 @@ export function bindAgent(root, prof, startWith = '') {
     const n = Math.max(1, Math.min(4, Math.round((s.days || 4) / 2)));
     if (step === 'clarify') bubble(`${esc(o.q)}${sayChips(o.opts || [])}<div class="quick"><button type="button" class="qr go" data-q="__review">Looks right, show the trip</button></div>`);
     else if (step === 'dest') bubble(`${esc(o.q || `${lead}Where would you like to go? A town, a state or a country is fine.`)}${chips(WEEKEND_FROM.map(x => [x, x]))}`);
-    else if (step === 'picks') bubble(`${esc(o.q || `${s.region.title} is big. Which places should I build around? For ${s.days || 'a few'} days I would pick about ${n}.`)}${chips([...new Set([...s.region.cities, ...s.region.other])].slice(0, 16).map(x => [x, x, s.places.includes(x)]), true)}<div class="quick"><button type="button" class="qr go" data-q="__done">Done</button><button type="button" class="qr" data-q="__auto">You choose</button></div><p class="small mute">Towns from <a href="${esc(s.region.url)}" target="_blank" rel="noopener">Wikivoyage</a>.</p>`);
+    else if (step === 'picks') bubble(`${esc(o.q || `${s.region.title} is big. Which places should I build around? For ${s.days || 'a few'} days I would pick about ${n}.`)}${chips([...new Set([...s.region.cities, ...s.region.other])].filter(x => !NOT_TOWN.test(x)).slice(0, 16).map(x => [x, x, s.places.includes(x)]), true)}<div class="quick"><button type="button" class="qr go" data-q="__done">Done</button><button type="button" class="qr" data-q="__auto">You choose</button></div><p class="small mute">Towns from <a href="${esc(s.region.url)}" target="_blank" rel="noopener">Wikivoyage</a>.</p>`);
     else if (step === 'home') bubble(`${esc(o.q || `${lead}Where does the journey start and end? Your home city or base.`)}${chips([...(prof.home ? [[prof.home, prof.home]] : []), ['__here', 'Use my location']])}`);
     else if (step === 'when' && again) bubble(`${esc(o.q || 'Sorry, I could not read the dates. Pick the first and last day here:')}<div class="quick"><label class="qdate"><span class="small">First day</span><input type="date" id="ag-d1" min="${today()}"></label><label class="qdate"><span class="small">Last day</span><input type="date" id="ag-d2" min="${today()}"></label><button type="button" class="qr go" data-q="__range">Use these dates</button></div>`);
     else if (step === 'when') bubble(`${esc(o.q || 'How many days? Or tell me the dates.')}${chips([['2', 'A weekend'], ['3', '3 days'], ['5', '5 days'], ['7', 'A week'], ['10', '10 days']])}`);
@@ -300,7 +302,19 @@ export function bindAgent(root, prof, startWith = '') {
     const v = q.dataset.q;
     if (s.step === 'picks' && !v.startsWith('__')) { q.classList.toggle('on'); const set = new Set(s.places); set.has(v) ? set.delete(v) : set.add(v); s.places = [...set]; return; }
     if (v === '__done') { if (!s.places.length) { toast('Tap a place or two first'); return; } said(s.places.join(', ')); return next(); }
-    if (v === '__auto') { s.places = s.region.cities.slice(0, Math.max(1, Math.min(4, Math.round((s.days || 4) / 2)))); said(`You choose. ${s.places.join(', ')}.`); return next(); }
+    if (v === '__auto') {
+      // Raahi's pick: the first few towns, then in an order you can travel, starting nearest home.
+      const n = Math.max(1, Math.min(4, Math.round((s.days || 4) / 2)));
+      const pool = s.region.cities.filter(c => !NOT_TOWN.test(c)).slice(0, n);
+      q.disabled = true;
+      const [homeAt, ...at] = await Promise.all([s.homeGeo || (s.home ? findPlace(s.home).catch(() => null) : null), ...pool.map(c => searchPlaces(`${c}, ${s.region.title}`, 1).then(r => r[0] || null).catch(() => null))]);
+      let order = pool;
+      if (homeAt && at.every(Boolean)) {
+        const left = pool.map((name, i) => ({ name, at: at[i] })); order = []; let cur = homeAt;
+        while (left.length) { left.sort((a, b) => km(cur, a.at) - km(cur, b.at)); const x = left.shift(); order.push(x.name); cur = x.at; }
+      }
+      s.places = order; said(`You choose. ${s.places.join(', ')}.`); return next();
+    }
     if (v === '__review') { clearAsk(); lastAsk = ''; return ask(missing(s)[0] || 'review'); }
     if (v === '__here') {
       if (!navigator.geolocation) { toast('This browser cannot share your location'); return; }
