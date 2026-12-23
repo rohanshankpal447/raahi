@@ -119,7 +119,8 @@ export function openPalette(prefill = '') {
   list.addEventListener('mousemove', e => { const li = e.target.closest('[data-i]'); if (li && +li.dataset.i !== at) { at = +li.dataset.i; draw(); } });
   back.addEventListener('click', e => { if (e.target === back) close(); });
   input.value = prefill; draw(); findPlaces();
-  requestAnimationFrame(() => input.focus());
+  // Focus at once, so keys typed right after Ctrl K land in the box.
+  input.focus(); requestAnimationFrame(() => { if (document.activeElement !== input) input.focus(); });
 }
 
 // The shortcuts, shown with "?".

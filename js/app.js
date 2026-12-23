@@ -140,7 +140,15 @@ document.addEventListener('click', e => { const m = document.querySelector('nav.
 
 // Search everything (Ctrl K, Cmd K or /) and keyboard shortcuts. The palette loads the first time it is used.
 const palette = () => import('./palette.js');
-const openSearch = () => palette().then(m => m.openPalette());
+// Keys typed while the palette loads are kept and land in its box, so a fast "Ctrl K, udaipur" loses nothing.
+let opening = null;
+const openSearch = () => {
+  if (opening) return opening;
+  let buf = '';
+  const grab = e => { if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { buf += e.key; e.preventDefault(); e.stopImmediatePropagation(); } };
+  document.addEventListener('keydown', grab, true);
+  return (opening = palette().then(m => { document.removeEventListener('keydown', grab, true); opening = null; m.openPalette(buf); }, () => { document.removeEventListener('keydown', grab, true); opening = null; }));
+};
 const showShortcuts = () => palette().then(m => sheet({ title: 'Keyboard shortcuts', html: `<dl class="keys">${m.SHORTCUTS.map(([k, v]) => `<dt>${k.split(/(, | and | or )/).map(x => /^(, | and | or )$/.test(x) ? esc(x) : `<kbd>${esc(x)}</kbd>`).join('')}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` }));
 const typingIn = el => el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 document.addEventListener('keydown', e => {
