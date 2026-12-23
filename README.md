@@ -6,7 +6,10 @@ A free, installable travel superapp: search any place, plan around your own styl
 
 - **Live, not preloaded**: type any town, city or park on earth. Places, opening hours, photos and traveller picks are fetched live from OpenStreetMap, Wikivoyage and Wikipedia, plus Google ratings and reviews when you add a key.
 - **Travel agent start**: type or say the whole trip in one sentence (home city, where to, how long, budget, who, must-see places). Raahi says what it understood, asks only for what is missing one step at a time, offers a region's towns from Wikivoyage, then builds the plan.
-- **Home and back**: the plan, map, PDF and live mode show the journey from your home to the first town and back, with trains, flights, buses and public transport links.
+- **Home and back**: the plan, map, PDF and live mode show the journey from your home to the first town and back, with trains, flights, buses and public transport links. A long overnight train starts the plan the day you arrive; a long drive or ride gets a night on the way; real trains (from the AI) set Day 1 to the actual arrival time and station, and the last day leaves time to reach an out-of-town station.
+- **Bookings you can tick off**: one list (beds for each base, trains when a leg may be by train, tickets for fixed events, limited-seat places) on the trip page and in the PDF, with a Mark booked toggle and a count of what is left.
+- **Weather, packing and what to wear**: last year's or the forecast weather per day, what to pack from it and the plan (layers for cold mornings, temple dress, safari colours), and a line per day on how it changes the day.
+- **Mountain roads**: real road distances between towns, stretched for hill driving, so Kalpa to Kaza reads about 8 hours, not 2.
 - **Reels**: paste the Instagram travel reels you saved (link and caption) or share them to Raahi from your phone; Raahi finds the places, groups them by area and plans a trip around them.
 - **Voice**: a mic on the trip box and the food boxes, using the browser's own speech recognition.
 - **Planner**: one form on the Plan tab (places in order, dates and times, travellers, pace, trains, a fixed event) builds a day-by-day itinerary from that live data and your profile. Every choice has a **Why** chip that explains it.
@@ -21,7 +24,7 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Flights, trains and buses**: nearest airports and stations found automatically, one search opened on your flight sites (Skyscanner, Google Flights, MakeMyTrip, ixigo, Cleartrip), redBus for buses, recent fares inside the app with a Travelpayouts token, IRCTC booking windows, and a time, cost and daylight comparison of every mode.
 - **Stays**: live list and map of hotels and guesthouses, sortable, with one tap to price each on Agoda, Booking.com, MakeMyTrip, Airbnb or Google Hotels.
 - **Connectors**: pick which sites Raahi uses, their order, your keys and your affiliate IDs.
-- **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. "Loved it" and "Not for me" adjust the next plan.
+- **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. Stops you remove teach the next plan.
 - **Trip map**: numbered pins in visiting order, animated arrows sized by ride time and coloured by cost, Uber, Ola and Google directions for each leg, weather with sunrise and sunset, a Play button, and edits right on the map.
 - **Map my own itinerary**: paste any plan (notes, an agent's mail, a chat) and get the same map; Shortest route reorders a day without moving timed stops or meals; Ask Claude suggests stops to add or drop.
 - **Eat**: say what you are in the mood for in your own words ("spicy laal maas with a lake view"); diet (non-veg first, halal, vegetarian, Jain, vegan, eggs fine), cuisine themes (Italian, Mexican, Mughlai and more) and allergies, restaurants near each day's stops or Near me now, filters, and Claude's picks; one tap makes a place lunch or dinner.
