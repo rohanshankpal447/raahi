@@ -164,7 +164,7 @@ function mapTab(body, places, town) {
   const pts = [];
   places.filter(p => !p.approx && p.lat).forEach(p => {
     pts.push([p.lat, p.lng]);
-    L.circleMarker([p.lat, p.lng], { radius: p.prio === 3 ? 9 : 6, color: '#0e1736', weight: 1.5, fillColor: p.gem ? '#1f9d55' : p.prio === 3 ? '#c6a15b' : '#2340a8', fillOpacity: .85 }).addTo(map)
+    L.circleMarker([p.lat, p.lng], { radius: p.prio === 3 ? 9 : 6, color: '#0e1736', weight: 1.5, fillColor: p.gem ? '#1f9d55' : p.prio === 3 ? '#3355ff' : '#2340a8', fillOpacity: .85 }).addTo(map)
       .bindPopup(`<b>${esc(p.name)}</b><br>${esc((p.cat || []).join(', '))}<br><a href="${esc(p.gUrl || C.mapsSearch(p.q))}" target="_blank" rel="noopener">Open in Google Maps</a>`);
   });
   if (pts.length > 1) map.fitBounds(pts, { padding: [24, 24], maxZoom: 14 });

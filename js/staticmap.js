@@ -35,7 +35,7 @@ export function staticMap(points, { w = 240, h = 160, pad = 22, maxZoom = 15, li
   const pins = pts.map((p, i) => {
     const [x, y] = loc[i];
     return p.home ? `<g><circle cx="${x}" cy="${y}" r="8" fill="#fff" stroke="#141a3a" stroke-width="2"/><path d="M${x - 4} ${y + 1}l4-4 4 4M${x - 2.6} ${y}v3.4h5.2V${y}" fill="none" stroke="#141a3a" stroke-width="1.5"/></g>`
-      : `<g><circle cx="${x}" cy="${y}" r="9" fill="#c79b3b" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 3.6}" text-anchor="middle" font-size="10" font-weight="700" fill="#1c1405" font-family="sans-serif">${String(p.n ?? i + 1).slice(0, 2)}</text></g>`;
+      : `<g><circle cx="${x}" cy="${y}" r="9" fill="#3355ff" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 3.6}" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff" font-family="sans-serif">${String(p.n ?? i + 1).slice(0, 2)}</text></g>`;
   }).join('');
   // Placed from the centre, so a narrower box (a phone) crops both sides evenly.
   return `<figure class="smap" style="width:${w}px;height:${h}px" role="img" aria-label="${String(title).replace(/"/g, '&quot;')}">${tiles.join('')}<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="left:calc(50% - ${w / 2}px);top:calc(50% - ${h / 2}px)">${path}${pins}</svg><figcaption>© OpenStreetMap, © CARTO</figcaption></figure>`;

@@ -24,8 +24,8 @@ export async function render(el, r) {
 
   el.innerHTML = `
   <section class="hero has-art"><div class="hero-art" aria-hidden="true">
-      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(217,184,116,.55)" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
-        <circle cx="20" cy="210" r="6" fill="#d9b874"/><circle cx="360" cy="120" r="4" fill="#f3e2b8"/><circle cx="590" cy="70" r="6" fill="#d9b874"/>
+      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(0,194,255,.55)" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+        <circle cx="20" cy="210" r="6" fill="#00c2ff"/><circle cx="360" cy="120" r="4" fill="#bfeaff"/><circle cx="590" cy="70" r="6" fill="#00c2ff"/>
         <g class="hero-plane"><path d="M-9 0l7-2 4-7h2l-1 7 7 2v2l-7 2 1 7h-2l-4-7-7-2z" fill="#fff"/><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#hr"/></animateMotion></g></svg>
     </div><div class="wrap">
     ${agent ? `<h1>Where to next?</h1>
