@@ -36,8 +36,8 @@ export async function render(el) {
 
   el.innerHTML = `
   <section class="band zone"><div class="wrap">
-    <h1>Connectors</h1>
-    <p class="mute">Choose the sites Raahi searches and their order. The first site in each list is the one shown first in plans and stays. Everything here is saved in this browser for ${esc(prof.name)}'s device only.</p>
+    <h1>Settings</h1>
+    <p class="mute">AI, and the sites Raahi opens for each kind of booking. Saved on this device only.</p>
     <div class="card aisw" id="aisw">
       <label class="switch"><input type="checkbox" id="ai-on" role="switch" ${aiWanted() ? 'checked' : ''}><span class="track" aria-hidden="true"></span>
         <span><b>Claude-powered planning: <span id="ai-word">${aiWanted() ? 'On' : 'Off'}</span></b><br><span class="small mute">When on, Claude tunes each plan, answers trip questions, picks restaurants and reads pasted itineraries. When off, Raahi uses its own rules and no Claude tokens or credits are used.</span></span></label>
