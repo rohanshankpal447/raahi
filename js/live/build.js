@@ -214,7 +214,8 @@ export async function buildTown(town, onStep = () => {}) {
     guide.sights.forEach((x, rank) => {
       const ok = x.lat != null && dist(x, town) < 70;
       const lat = ok ? x.lat : null, lng = ok ? x.lng : null;
-      const m = findMatch(x.name, lat, lng);
+      // The AI's spot is an estimate, so a place of the same name nearby is the same place.
+      const m = cands.find(c => same(c.name, x.name) && (c.lat == null || dist(c, town) < 70)) || findMatch(x.name, lat, lng);
       const add = { ai: true, aiRank: rank, aiKind: x.kind, aiTip: x.tip, aiDur: x.dur, aiBest: x.best };
       if (m) { Object.assign(m, add); m.blurb ||= x.why; m.hoursText ||= x.hours; m.price ||= x.fee; m.src.push('AI guide'); return; }
       const c = { name: x.name, lat, lng, approx: true, tags: {}, desc: x.kind, blurb: x.why, hoursText: x.hours, price: x.fee, ...add, src: ['AI guide'] };
@@ -226,6 +227,30 @@ export async function buildTown(town, onStep = () => {}) {
       const hit = r.find(y => dist(y, town) < 60 && norm(y.name).split(' ').some(w => w.length > 3 && norm(c.name).includes(w)));
       if (hit) { c.lat = hit.lat; c.lng = hit.lng; c.approx = false; c.src.push('OpenStreetMap'); }
     }));
+  }
+
+  // One entry per real place: same name, or one name inside the other ("Golu Devata" and
+  // "Golu Devata Temple of Chitai") close by or with an estimated spot. The richer entry stays.
+  {
+    const words = n => norm(n).split(' ').filter(w => w.length > 2 && !GENERIC.has(w));
+    const rich = c => (c.src?.length || 0) + (c.approx ? 0 : 1) + (c.wikipedia ? 1 : 0);
+    for (let i = cands.length - 1; i >= 0; i--) {
+      const a = cands[i], wa = words(a.name);
+      const j = cands.findIndex((b, k) => k !== i && (() => {
+        const wb = words(b.name); if (!wa.length || !wb.length) return false;
+        const sameName = norm(a.name) === norm(b.name);
+        const inside = Math.min(wa.length, wb.length) >= 2 && (wa.every(w => wb.includes(w)) || wb.every(w => wa.includes(w)));
+        if (!sameName && !inside) return false;
+        return a.approx || b.approx || a.lat == null || b.lat == null || dist(a, b) < (sameName ? 15 : 8);
+      })());
+      if (j < 0) continue;
+      const b = cands[j], [keep, drop] = rich(b) >= rich(a) ? [b, a] : [a, b];
+      keep.src = [...new Set([...(keep.src || []), ...(drop.src || [])])];
+      for (const k of ['blurb', 'hoursText', 'price', 'aiTip', 'wikipedia', 'photo', 'wiki']) keep[k] ||= drop[k];
+      if (drop.ai && !keep.ai) Object.assign(keep, { ai: true, aiRank: drop.aiRank, aiKind: drop.aiKind, aiDur: drop.aiDur, aiBest: drop.aiBest });
+      if (keep.approx && !drop.approx && drop.lat != null) Object.assign(keep, { lat: drop.lat, lng: drop.lng, approx: false });
+      cands.splice(cands.indexOf(drop), 1);
+    }
   }
 
   // Wikipedia photos and blurbs for the strongest candidates.

@@ -217,6 +217,14 @@ export function bindAgent(root, prof, startWith = '') {
           t.remove();
           aiFails = 0;
           merge(r.trip);
+          // Only what was said: the AI may invent a start date for "in April", or train and arrival times.
+          const said = hist.filter(m => m.role === 'user').map(m => m.content).join('. ');
+          const heard = parseTripPrompt(said);
+          if (!heard.start && !/\b(today|tomorrow|tonight|weekend|next week|this week|\d{1,2}(st|nd|rd|th)?\s+(of\s+)?[a-z]{3,9}|[a-z]{3,9}\s+\d{1,2}(st|nd|rd|th)?\b)/i.test(said)) {
+            const days = s.days || (s.start && s.end ? Math.round((Date.parse(s.end) - Date.parse(s.start)) / 864e5) + 1 : 0);
+            Object.assign(s, { start: '', end: '', outDate: '', retDate: '', days, month: s.month || +(r.trip.start || '').slice(5, 7) || 0 });
+          }
+          if (!/\b(\d{1,2}\s*(am|pm)|\d{1,2}:\d{2}|morning|evening|night|noon|afternoon|overnight|early|late)\b/i.test(said)) Object.assign(s, { outTime: '', arriveTime: '', retTime: '' });
           // Dates written in this message come from Raahi's own reader: calendar sums are where AI models slip.
           const loc = parseTripPrompt(text);
           if (loc.start) {
@@ -330,7 +338,8 @@ export function bindAgent(root, prof, startWith = '') {
       const dests = [], idOf = {};
       found.forEach((p, i) => {
         if (!p) return;
-        const same = dests.find(d => km(d, p) < 20);
+        // Two names for one spot: the same map result, or within a few km (Sawai Madhopur and its park gate).
+        const same = dests.find(d => km(d, p) < 6 || (s.info[s.places[i]]?.search && s.info[s.places[i]].search === s.info[s.places[found.indexOf(d)]]?.search));
         if (same) { idOf[s.places[i]] = slug(same.name); return; }
         dests.push(p); idOf[s.places[i]] = slug(p.name);
       });

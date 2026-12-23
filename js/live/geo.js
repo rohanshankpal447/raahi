@@ -125,11 +125,21 @@ export async function wikiFind(text) {
 
 // Find the place a traveller means, typos and all: map search, then Wikipedia, then the AI (which also
 // knows local spellings), whose answer is checked against the map. near: { lat, lng } to prefer close matches.
+// Map search can put a clinic, shop or bus stop named after a place first ("SubCentre, Jageshwar Dham").
+// Towns, villages, parks and sights win; amenities lose; names that match the words typed win.
+const GOOD = /^(city|town|village|hamlet|locality|suburb|neighbourhood|quarter|municipality|county|district|state|region|province|island|archipelago|administrative|national_park|nature_reserve|protected_area|park|attraction|place_of_worship|temple|monument|castle|fort|ruins|archaeological_site|lake|peak|mountain|volcano|beach|valley|glacier|waterfall|viewpoint|other)$/;
+const BAD = /^(clinic|hospital|doctors|dentist|pharmacy|bank|atm|school|college|university|kindergarten|office|government|shop|supermarket|restaurant|cafe|fast_food|fuel|bus_stop|platform|post_office|police|toilets|parking|house|residential|street|road|yes|company|hotel|guest_house)$/;
+export function rankPlaces(list, q) {
+  const want = String(q).toLowerCase().split(',')[0].split(/\s+/).filter(w => w.length > 3);
+  const score = p => (GOOD.test(p.type || '') ? 2 : 0) - (BAD.test(p.type || '') ? 3 : 0) + (want.some(w => String(p.name).toLowerCase().includes(w.slice(0, 5))) ? 1 : 0) - (/^(sub ?centre|phc|chc|po|post office|atm|school)\b/i.test(p.name) ? 3 : 0);
+  return list.map((p, i) => [p, score(p) - i * 0.01]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+
 export async function findPlace(name, { near = null, region = '', ai = null, hint = null } = {}) {
-  const close = (list, km0) => near ? list.filter(p => km(p, near) < km0).sort((a, b) => km(a, near) - km(b, near)) : list;
+  const close = (list, km0) => rankPlaces(near ? list.filter(p => km(p, near) < km0).sort((a, b) => km(a, near) - km(b, near)) : list, name);
   const q = region && !name.includes(',') ? `${name}, ${region}` : name;
   const first = await searchPlaces(q, 5).catch(() => []);
-  if (first.length) { const c = close(first, 400); if (c.length || !near) return c[0] || first[0]; }
+  if (first.length) { const c = close(first, 400); if (c.length || !near) return c[0] || rankPlaces(first, name)[0]; }
   const plain = q !== name ? await searchPlaces(name, 5).catch(() => []) : [];
   if (plain.length) { const c = close(plain, 400); if (c.length) return c[0]; }
   const wp = await wikiFind(q).catch(() => []);
