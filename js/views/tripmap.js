@@ -4,7 +4,7 @@
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
 import { needLeaflet } from '../lazy.js';
-import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON, sheet } from '../ui.js';
+import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON, sheet, removeWithUndo } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
@@ -253,7 +253,7 @@ function draw(el, trip, M, r) {
     if (t.id === 'indoor') { const mb = document.getElementById('miss'); if (!mb) return; if (missLayer) { map.removeLayer(missLayer); missLayer = null; } return showMissed(cur, M, mb, { indoor: true }); }
     const mz = t.closest('[data-missadd]');
     if (mz) { const m2 = missRows[+mz.dataset.missadd]; if (m2) { M.add(cur.i, { name: m2.title, lat: m2.lat, lng: m2.lng, found: m2.title }); return save(`${m2.title} added to Day ${cur.i + 1}. Shortest route can fit it in.`); } }
-    if (t.id === 'del' && confirm('Delete this itinerary?')) { S.deleteTrip(trip.id); location.hash = '#/'; return; }
+    if (t.id === 'del') { const keep = JSON.parse(JSON.stringify(trip)); removeWithUndo('Itinerary', () => { S.deleteTrip(trip.id); location.hash = '#/'; }, () => { S.saveTrip(keep); location.hash = `#/map/${keep.id}?day=0`; }); return; }
     if (t.id === 'mask') return askClaude(trip, M, cur, t, save);
     const ma = t.closest('[data-madd]');
     if (ma) {

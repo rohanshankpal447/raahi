@@ -1629,3 +1629,5 @@ button.pill{font:inherit;cursor:pointer}
 @media(max-width:760px){.top{overflow:hidden}}
 .top button.who{flex-shrink:0}
 @media(max-width:430px){.top{gap:6px;padding-inline:12px}.cmdk-btn{margin-right:2px}}
+.offline{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3000;margin:0;padding:8px 14px;border-radius:999px;background:#1d2340;color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(8,11,26,.25)}
+.offline::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#f79009;margin-right:8px;vertical-align:1px}

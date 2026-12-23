@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toMin, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet } from '../ui.js';
+import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toMin, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet, removeWithUndo } from '../ui.js';
 import { tripIcs } from '../ics.js';
 import { askRules } from '../askrules.js';
 import { tripWeather } from '../weather.js';
@@ -30,6 +30,23 @@ import { currencyOf } from '../fx.js';
 const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
 // The head of a list item: up to the first comma that is not inside brackets ("Neutral colours (khaki, olive)" stays whole).
 const headOf = t => { t = String(t || ''); let d = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(') d++; else if (c === ')') d = Math.max(0, d - 1); else if (c === ',' && !d) return t.slice(0, i); } return t; };
+
+// The plan as plain text for WhatsApp and other chats: bold days with *, a map link per stop.
+export function planText(trip, plan, { links = true } = {}) {
+  const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const lines = [`*${trip.title}*`, `${fmtDay(trip.start.date)} to ${fmtDay(trip.end.date)}`, ''];
+  plan.days.forEach((d, i) => {
+    lines.push(`*Day ${i + 1}, ${fmtDay(d.date)}*`);
+    d.items.filter(x => x.s != null && (x.place || x.kind === 'event' || (x.kind === 'travel' && /^(Arrive|Depart|Drive|Train|Bus|Fly)/.test(x.title || '')))).forEach(x => {
+      const name = x.place?.name || x.title;
+      const map = links && x.place?.lat != null ? ` https://maps.google.com/?q=${(+x.place.lat).toFixed(5)},${(+x.place.lng).toFixed(5)}` : '';
+      lines.push(`${hm(x.s)} ${name}${map}`);
+    });
+    lines.push('');
+  });
+  lines.push('Planned with Raahi');
+  return lines.join('\n');
+}
 
 export const travellerProfile = trip => {
   const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
@@ -406,17 +423,22 @@ function itinerary(el, trip, pack, r) {
       return;
     }
     if (v === 'share') {
+      const link = (() => { const t = { ...trip }; delete t.profileIds; return `${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`; })();
       const how = await sheet({ title: 'Share this trip', cols: 1, items: [
+        ...(navigator.share ? [{ value: 'native', label: 'Share', sub: 'WhatsApp, Messages, mail: your phone decides', icon: icon('share') }] : []),
+        { value: 'text', label: 'Copy the plan as text', sub: 'Day by day with map links, ready for a group chat', icon: icon('chat') },
         { value: 'link', label: 'Copy a link', sub: 'Anyone with it sees this plan', icon: icon('share') },
         { value: 'csv', label: 'Google My Maps file', sub: 'All stops as a CSV to import', icon: icon('pin') }
       ] });
-      if (how === 'link') { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); }
+      if (how === 'native') { try { await navigator.share({ title: trip.title, text: planText(trip, plan, { links: false }).split('\n').slice(0, 14).join('\n'), url: link }); } catch { /* closed the share sheet */ } }
+      else if (how === 'text') { copy(planText(trip, plan)); toast('Plan copied: paste it in your group chat'); }
+      else if (how === 'link') copy(link);
       else if (how === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
       return;
     }
     if (v === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
     else if (v === 'share') { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); }
-    else if (v === 'del' && confirm('Delete this trip?')) { S.deleteTrip(trip.id); go('#/'); }
+    else if (v === 'del') { const keep = JSON.parse(JSON.stringify(trip)); removeWithUndo('Trip', () => { S.deleteTrip(trip.id); go('#/'); }, () => { S.saveTrip(keep); go(`#/trip/${keep.id}`); }); }
   });
   setupClaude(trip, pack, prof, plan, rerender);
   bindFx(el, () => rerender(''));

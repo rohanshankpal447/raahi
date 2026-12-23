@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, $$, toast, download, chipify } from '../ui.js';
+import { esc, $, $$, toast, download, chipify, removeWithUndo } from '../ui.js';
 import { icon } from '../icons.js';
 import { DIET_LABEL } from '../crave.js';
 import { travelStats } from '../stats.js';
@@ -94,7 +94,7 @@ export async function render(el, r = { query: {} }) {
   // Changes save as they happen, like a phone's settings.
   let saveT = 0;
   $('#pf').addEventListener('change', () => { clearTimeout(saveT); saveT = setTimeout(() => { const ev = new Event('submit', { cancelable: true }); $('#pf').dispatchEvent(ev); }, 250); });
-  $('#p-del').addEventListener('click', () => { if (S.profiles().length < 2) { toast('Keep at least one profile'); return; } if (confirm(`Delete ${p.name}?`)) { S.deleteProfile(p.id); dispatchEvent(new Event('raahi:profiles')); render(el); } });
+  $('#p-del').addEventListener('click', () => { if (S.profiles().length < 2) { toast('Keep at least one profile'); return; } const keep = JSON.parse(JSON.stringify(p)); removeWithUndo(p.name, () => { S.deleteProfile(p.id); dispatchEvent(new Event('raahi:profiles')); render(document.getElementById('view')); }, () => { S.upsertProfile(keep); dispatchEvent(new Event('raahi:profiles')); render(document.getElementById('view')); }); });
   $('#bk').addEventListener('click', () => download('raahi-backup.json', S.exportAll(), 'application/json'));
   $('#rs').addEventListener('change', async e => { try { S.importAll(await e.target.files[0].text()); dispatchEvent(new Event('raahi:profiles')); toast('Restored'); render(el); } catch (err) { toast(err.message); } });
 }

@@ -1,6 +1,6 @@
 // Router and app shell. Hash routes keep hosting static (works on Netlify, GitHub Pages, any server).
 import * as S from './store.js';
-import { $, $$, esc, initWhy, hidePop, chipify, sheet } from './ui.js';
+import { $, $$, esc, initWhy, hidePop, chipify, sheet, toast } from './ui.js';
 import { icon } from './icons.js';
 import { setShown, shown } from './fx.js';
 
@@ -165,3 +165,13 @@ document.addEventListener('keydown', e => {
   }
 });
 document.getElementById('cmdk')?.addEventListener('click', openSearch);
+
+// Offline: a quiet pill, not an error. Saved trips and cached places keep working.
+const net = () => {
+  let pill = document.getElementById('offline');
+  if (navigator.onLine) { pill?.remove(); return; }
+  if (!pill) { pill = document.createElement('p'); pill.id = 'offline'; pill.className = 'offline'; pill.setAttribute('role', 'status'); pill.textContent = 'Offline: your saved trips still work'; document.body.append(pill); }
+};
+addEventListener('online', () => { net(); toast('Back online'); });
+addEventListener('offline', net);
+net();

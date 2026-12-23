@@ -40,6 +40,12 @@ export function toast(msg, action = null) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', action ? 9000 : 2600);
 }
 
+// Delete now, offer Undo for nine seconds (Gmail, Apple Photos): no "Are you sure?" dialog in the way.
+export function removeWithUndo(what, remove, restore) {
+  remove();
+  toast(`${what} deleted`, { label: 'Undo', fn: () => { restore(); toast(`${what} is back`); } });
+}
+
 // "Why" chips: <button class="why" data-why='["reason 1","reason 2"]'>Why</button>
 export function whyChip(reasons, label = 'Why') {
   const list = (Array.isArray(reasons) ? reasons : [reasons]).filter(Boolean);
