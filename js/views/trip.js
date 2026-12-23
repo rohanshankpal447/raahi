@@ -657,7 +657,7 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
         if (r.pace !== 'keep') trip.pace = r.pace;
         rerender('Changes applied. The plan was rebuilt around them.');
       });
-    } catch (err) { toast(err.message); }
+    } catch (err) { $('#ask-out').innerHTML = `<p class="small mute">${esc(err.message || 'No answer right now')}. Your plan is unchanged.</p>`; }
     b.disabled = false; b.textContent = 'Ask';
   });
 }
@@ -670,7 +670,6 @@ function bookBadge(p, date) {
   return `<span class="chip bk bk-${n.level}${late ? ' bk-late' : ''}" title="${esc(n.why.join(' '))}">${esc(late ? 'Book now' : LEVELS[n.level].short)}${!late && n.by ? ` by ${esc(fmtDay(n.by))}` : ''}</span>`;
 }
 
-// What to book ahead and what can wait until the day, with deadlines, links and reminders.
 // Everything to book ahead, one list for the trip page and the PDF so their counts always agree:
 // tickets for fixed events, a bed for each base, trains when a leg may be by train, and places
 // with limited seats.
