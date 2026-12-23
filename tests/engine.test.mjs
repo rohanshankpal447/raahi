@@ -110,3 +110,26 @@ test('Kutch: split opening hours, closed days and an early move to the departure
   const p2 = buildPlan(kp, thu, prof);
   assert.ok(!p2.days[0].items.some(x => x.place?.id === 'aina-mahal'));
 });
+
+test('late arrival: no lunch before you arrive; tip "Closed on Fridays" keeps a place off Friday', async () => {
+  const { closedDays } = await import('../js/engine.js');
+  assert.deepEqual(closedDays({ tip: 'Entry: ₹20. Closed on Fridays, check days before visiting.' }), [5]);
+  assert.deepEqual(closedDays({ closed: [1], tip: 'closed every Tuesday' }), [1, 2]);
+  const t = trip(); t.start.time = '14:45'; t.nights = suggestRoute(pack, t, prof).nights;
+  const p2 = JSON.parse(JSON.stringify(pack));
+  const fri = p2.places.find(p => p.town === 'swm' && !p.slots && !p.onRoute);
+  fri.tip = 'Closed on Saturdays.';
+  const plan = buildPlan(p2, t, prof);
+  const d1 = plan.days[0];
+  assert.ok(!d1.items.some(x => x.kind === 'meal' && x.s < 14 * 60 + 45), 'lunch before arrival');
+  assert.ok(!d1.items.some(x => x.place?.id === fri.id), 'scheduled on a closed Saturday');
+});
+
+test('booking: a temple reached by a trek is not a tour; a sanctuary is a gate ticket', async () => {
+  const { bookingNeed } = await import('../js/booking.js');
+  const temple = { name: 'Vridha Jageshwar', blurb: 'Requires a steep uphill trek of three kilometres through oak forests.', cat: ['spiritual'] };
+  assert.notEqual(bookingNeed(temple, '2027-04-03', '2026-12-23').level, 'week');
+  assert.equal(bookingNeed({ name: 'Binsar Wildlife Sanctuary', kind: 'safari', cat: ['wildlife'] }, '2027-04-03', '2026-12-23').level, 'gate');
+  assert.equal(bookingNeed({ name: 'Ranthambore National Park safari', kind: 'safari', cat: ['wildlife'] }, '2027-04-03', '2026-12-23').level, 'open');
+  assert.equal(bookingNeed({ name: 'Old city heritage walk', cat: ['heritage'] }, '2027-04-03', '2026-12-23').level, 'week');
+});

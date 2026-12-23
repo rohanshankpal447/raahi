@@ -99,6 +99,14 @@ export function suggestRoute(pack, trip, prof) {
 
 // Busy-interval helpers
 function free(busy, s, e) { return busy.every(b => e + BUFFER <= b.s || s >= b.e + BUFFER || (b.soft && (e <= b.s || s >= b.e))); }
+// Weekdays a place is shut: from its hours, or from a tip such as "Closed on Fridays".
+const WDX = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export function closedDays(p) {
+  const said = [...`${p.tip || ''} ${p.hoursText || ''}`.matchAll(/closed (?:on )?(?:every )?(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:days?)?\b/gi)]
+    .map(m => WDX.indexOf(m[1].toLowerCase().slice(0, 3))).filter(d => d >= 0);
+  return said.length ? [...new Set([...(p.closed || []), ...said])] : (p.closed || []);
+}
+
 function firstGap(busy, lo, hi, dur) {
   for (let s = lo; s + dur <= hi; s += 5) if (free(busy, s, s + dur)) return s;
   return null;
@@ -124,7 +132,7 @@ export function buildPlan(pack, trip, prof) {
     if (p.closedMonths?.includes(m)) return `Closed in ${['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m]}`;
     if (p.seasonMonths && !p.seasonMonths.includes(m)) return 'Out of season (worth it only in ' + p.seasonMonths.map(x => ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x]).join(', ') + ')';
     if (skips.has(p.id)) return 'You removed this from the trip';
-    if (p.closed?.includes(weekday(date))) return `Closed on ${WD[weekday(date)]}`;
+    if (closedDays(p).includes(weekday(date))) return `Closed on ${WD[weekday(date)]}`;
     if (visited.some(v => p.name.toLowerCase().includes(v) || v === p.town)) return 'You have been here before';
     if (prof.feedback?.[p.id] === 'skip') return 'You marked this "not for me" earlier';
     return '';
@@ -334,7 +342,10 @@ export function buildPlan(pack, trip, prof) {
 
     // Lunch where there is a gap around midday and the day is not on the road.
     const hadLunch = ctx.busy.some(b => b.id === 'lunch');
-    const lunch = hadLunch ? null : firstGap(ctx.busy.filter(b => b.id !== 'leg'), t('12:15'), t('15:00'), 45);
+    // Only inside the hours you are actually there: not before you arrive or after you leave.
+    const lunchBusy = ctx.busy.filter(b => b.id !== 'leg');
+    let lunch = hadLunch ? null : firstGap(lunchBusy, Math.max(t('12:15'), ws), Math.min(t('15:00'), we), 45);
+    if (lunch === null && !hadLunch && last && we >= t('12:00')) lunch = firstGap(lunchBusy, Math.max(t('11:15'), ws), we, 45);
     const onRoad = ctx.busy.some(b => b.id === 'leg' && b.s < t('14:00') && b.e > t('12:30'));
     const evAll = ctx.busy.some(b => b.id === 'event' && b.s <= t('12:00') && b.e >= t('15:00'));
     if (!rest && lunch !== null && !onRoad && !evAll && ctx.items.some(x => x.kind !== 'travel')) {

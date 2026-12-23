@@ -44,10 +44,11 @@ export function bookingNeed(p, date, now = today()) {
       why: [off ? off.rule : 'Parks sell a fixed number of drives and permits. In season they sell out within days of opening. Most open about 90 days ahead: check the official site for the exact day.',
         opens > now ? `Sales open ${opens}: set a reminder for that morning.` : 'Sales are already open: book now.'] };
   }
-  if (TOUR.test(name) || (p.cat || []).includes('adventure') && /tour|ride|class|safari/i.test(name)) {
+  const mustBook = /must be booked|book(ed)? in advance|advance booking|prior booking|reservation (is )?required|pre-?book/i.test(`${p.blurb || ''} ${p.tip || ''}`);
+  if (TOUR.test(p.name) || mustBook || (p.cat || []).includes('adventure') && /tour|ride|class|safari/i.test(p.name)) {
     return { level: 'week', by: addDays(date, -5), why: ['Guided tours, classes and rides run with small groups and fixed start times, so they fill up.', 'Booking 3 to 7 days ahead usually gets a slot; in December, January and long weekends go earlier.'] };
   }
-  if (p.kind === 'show' || SHOW.test(name)) {
+  if (p.kind === 'show' || SHOW.test(p.name) || /light and sound|sound and light/i.test(p.blurb || '')) {
     return { level: 'day', by: addDays(date, -1), why: ['Shows have one or two timed sittings a day. Counters sell on the day, but busy weeks sell out: buy a day ahead online or at the counter.'] };
   }
   if (p.kind === 'meal') {

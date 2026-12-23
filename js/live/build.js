@@ -285,7 +285,7 @@ export async function buildTown(town, onStep = () => {}) {
     const p = {
       id: `${tid}-${slug(c.name)}`, town: tid, name: c.name, cat: k.cat, dur: k.dur, best: k.best || undefined,
       lat: c.lat ?? town.lat, lng: c.lng ?? town.lng, approx: c.lat == null || undefined,
-      q: `${c.name}, ${town.name}`, tip: [c.price ? `Entry: ${c.price}` : (c.fee === 'yes' ? 'Ticketed entry' : ''), c.aiTip].filter(Boolean).join('. '),
+      q: `${c.name}, ${town.name}`, tip: [c.price && /\d|free|₹|rs\b|inr/i.test(c.price) ? `Entry: ${c.price}` : (c.fee === 'yes' ? 'Ticketed entry' : ''), c.aiTip].filter(Boolean).join('. '),
       blurb: (c.blurb || c.desc || '').slice(0, 280), photo: c.gPhoto || c.photo || '', wiki: c.wiki || '', web: c.web || '',
       rating: c.rating || null, reviews: c.reviews || 0, gUrl: c.gUrl || '', src: [...new Set(c.src)], score: Math.round((c.s0 || scoreCand(c)) * 10) / 10
     };

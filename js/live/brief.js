@@ -48,5 +48,7 @@ export function briefHtml(b, { compact = false } = {}) {
 // One line for a folded summary: "Pure veg and Indian food, hostels like Zostel, Airtel SIM".
 export function briefLine(b) {
   if (!b) return '';
-  return [b.food?.look_for?.slice(0, 2).join(' and '), b.stay?.chains?.[0]?.name ? `stays like ${b.stay.chains[0].name}` : b.stay?.types?.[0], b.sim?.needed && b.sim.options?.[0]?.name ? `${b.sim.options[0].name} SIM` : '', b.alerts?.length ? `${b.alerts.length} alert${b.alerts.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+  const look = [];
+  (b.food?.look_for || []).forEach(x => { const k = String(x).toLowerCase().replace(/vegeterian|vegetarian/g, 'veg').replace(/pure /g, '').replace(/restaurants?|eater(y|ies)|places?/g, '').trim(); if (!look.some(y => y.k === k || y.k.includes(k) || k.includes(y.k))) look.push({ x: String(x).replace(/vegeterian/gi, 'vegetarian'), k }); });
+  return [look.slice(0, 2).map(y => y.x).join(' and '), b.stay?.chains?.[0]?.name ? `stays like ${b.stay.chains[0].name}` : b.stay?.types?.[0], b.sim?.needed && b.sim.options?.[0]?.name ? `${b.sim.options[0].name} SIM` : '', b.alerts?.length ? `${b.alerts.length} alert${b.alerts.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
 }

@@ -570,11 +570,12 @@ function item(it, prof, date) {
 function bookingAlarms(trip, pack, plan) {
   const out = [], now = today();
   const status = (date, time) => ({ open: date <= now, when: date <= now ? 'Open now' : `Opens ${fmtDay(date)} ${time}` });
-  if (trip.outDate) {
+  const trainy = m => !m || m === 'train';
+  if (trip.outDate && trainy(trip.outMode)) {
     const w = trainWindows(trip.outDate);
     out.push({ what: `Train out, journey ${fmtDay(trip.outDate)}`, detail: `General quota opens ${fmtLong(w.general.date)} at 08:00 (Aadhaar-verified accounts only that day). Tatkal: ${fmtDay(w.tatkalAC.date)} 10:00 AC, 11:00 non-AC.`, ...status(w.general.date, '08:00'), cal: w.general.date > now ? gcal('IRCTC opens: outbound train', w.general.date, '07:55', 30, 'Book at irctc.co.in') : '', url: 'https://www.irctc.co.in/nget/train-search' });
   }
-  if (trip.retDate) {
+  if (trip.retDate && trainy(trip.retMode)) {
     const w = trainWindows(trip.retDate);
     out.push({ what: `Train back, journey ${fmtDay(trip.retDate)}`, detail: `General quota opens ${fmtLong(w.general.date)} at 08:00. Tatkal: ${fmtDay(w.tatkalAC.date)} 10:00 AC, 11:00 non-AC.`, ...status(w.general.date, '08:00'), cal: w.general.date > now ? gcal('IRCTC opens: return train', w.general.date, '07:55', 30, 'Book at irctc.co.in') : '', url: 'https://www.irctc.co.in/nget/train-search' });
   }
