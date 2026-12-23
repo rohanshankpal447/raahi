@@ -66,17 +66,20 @@ export async function render(el, r) {
     <p class="small hero-alt"><a href="#/">Back to the travel agent</a></p>`}
   </div></section>
 
-  ${!prof.quizDone && trips.length ? `<section class="band" style="padding-bottom:0"><div class="wrap"><p class="small mute">Plans fit better once Raahi knows your style: <a href="#/profile?quiz=1">seven quick questions</a>.</p></div></section>` : ''}
 
   ${S.settings().live?.on ? `<section class="band" style="padding-bottom:0"><div class="wrap"><a class="card livebanner" href="#/live"><span class="ldot"></span><b>Live travel mode is on.</b> <span class="mute">Open your live view: next stop, food that fits, words to use and help nearby.</span></a></div></section>` : ''}
   ${todayCard(trips)}
 
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
-    <div class="grid g3">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null; return `<div class="card tripcard">
-      <a class="tc-main" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}"><h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${esc(fmtDay(first))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p>${away != null && away >= 0 && away <= 120 ? `<span class="chip gem small">${away === 0 ? 'Starts today' : away === 1 ? 'Starts tomorrow' : `In ${away} days`}</span>` : ''}${(() => { const n = Object.values(t.booked || {}).filter(Boolean).length; return n ? ` <span class="chip small">${n} booked</span>` : ''; })()}</a>
-      <div class="row tc-acts"><a class="btn sm" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}">Open</a><button class="ghost sm" type="button" data-tripmore="${id}">More</button></div>
-    </div>`; }).join('')}</div>
+    <div class="tripgrid">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null;
+      const href = t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`;
+      const when = t.custom ? `${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${fmtDay(first)}` : ''}` : `${fmtDay(t.start.date)} to ${fmtDay(t.end.date)}`;
+      const soon = away != null && away >= 0 && away <= 120 ? (away === 0 ? 'Today' : away === 1 ? 'Tomorrow' : `In ${away} days`) : '';
+      // A cover photo and the name, like a trip in Airbnb or Apple Photos; everything else is one tap away.
+      return `<article class="tcard"><a class="tc-a" href="${href}"><span class="tc-fill" style="--h:${[...String(t.title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}"></span>${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        <span class="tc-txt">${soon ? `<span class="tc-soon">${esc(soon)}</span>` : ''}<b>${esc(t.title)}</b><span>${esc(when)}</span></span></a>
+        <button class="icbtn tc-more" type="button" data-tripmore="${id}" aria-label="More for ${esc(t.title)}">${icon('more')}</button></article>`; }).join('')}</div>
   </div></section>` : ''}
 
   ${!agent && recent.length ? `<section class="band zone"><div class="wrap"><p class="small mute">Recently explored: ${recent.map(t => `<a href="#/explore?p=${esc(encodeURIComponent(toParam({ ...t, region: t.region })))}">${esc(t.name)}</a>`).join(' · ')}</p></div></section>` : ''}

@@ -1462,3 +1462,17 @@ h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
 .ess .brief .card.bf:first-child{border-top:0}
 .ess .brief .card.bf.alert{border-top:0;border-radius:14px;background:light-dark(#fff7e8,#1d1a10);padding:14px 16px;margin:8px 0}
 .ess .brief{display:block}
+/* Trips as photo cards */
+.tripgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.tcard{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:4/3;background:#0d1226}
+.tc-a{position:absolute;inset:0;display:block;color:#fff;text-decoration:none}
+.tc-a img,.tc-fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tc-fill{background:radial-gradient(90% 80% at 85% 15%,hsl(var(--h,220) 85% 62% / .9),transparent 60%),radial-gradient(80% 70% at 10% 90%,hsl(calc(var(--h,220) + 50) 80% 50% / .7),transparent 65%),#141a3a}
+.tc-a::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,18,38,0) 35%,rgba(13,18,38,.82))}
+.tc-txt{position:absolute;left:18px;right:18px;bottom:16px;z-index:1;display:grid;gap:4px}
+.tc-txt b{font-size:21px;letter-spacing:-.02em;line-height:1.15}
+.tc-txt>span:last-child{font-size:14px;color:rgba(255,255,255,.82)}
+.tc-soon{justify-self:start;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.18);backdrop-filter:blur(8px);font-size:12px;font-weight:700}
+.tcard .tc-more{position:absolute;top:10px;right:10px;z-index:2;color:#fff;background:rgba(13,18,38,.35);backdrop-filter:blur(8px)}
+.tcard:hover img{transform:scale(1.03)}
+.tc-a img{transition:transform .5s ease}
