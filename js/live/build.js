@@ -11,6 +11,7 @@ import { sunTable, km as dist, searchPlaces } from './geo.js';
 import { aiTask } from './aitask.js';
 import { googleKey, isOn } from '../connectors.js';
 import { today, slug } from '../ui.js';
+import { BIG_PARK } from '../booking.js';
 
 const VERSION = 4;
 // If OpenStreetMap's servers fail, skip them for five minutes so other towns load fast.
@@ -320,7 +321,7 @@ export async function buildTown(town, onStep = () => {}) {
   // One wildlife park per area: the best known keeps its safari drives (two allowed), others nearby are the same forest.
   const parks = places.filter(p => p.kind === 'safari').sort((a, b) => b.score - a.score);
   parks.slice(1).forEach(p => { if (dist(p, parks[0]) < 40) places.splice(places.indexOf(p), 1); });
-  if (parks[0]) { parks[0].repeat = 2; parks[0].why += '. Up to two drives: each one is a separate chance to see wildlife'; }
+  if (parks[0] && BIG_PARK.test(`${parks[0].name} ${parks[0].q || ''}`)) { parks[0].repeat = 2; parks[0].why += '. Up to two drives: each one is a separate chance to see wildlife'; }
   // Priority: the clear leaders are must-sees, then good, then optional.
   const sorted = places.slice().sort((a, b) => b.score - a.score);
   const s3 = Math.max(2.4, sorted[Math.min(4, sorted.length - 1)]?.score ?? 0);
