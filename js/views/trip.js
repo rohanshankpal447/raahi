@@ -510,7 +510,7 @@ function legOptions(box, trip, pack, dir, res, rerender) {
       rerender(`Day 1 now starts when ${o.name || o.number} gets in${moved ? `, on ${fmtDay(arrive)}` : ''}`);
     } else {
       Object.assign(trip, { retDate: input.date, retTime: o.dep, retMode: o.mode, retTrain: pick });
-      trip.end = { ...trip.end, time: o.dep, label: o.from.replace(/\s*\(.*\)$/, '') };
+      trip.end = { ...trip.end, time: o.dep, label: o.from.replace(/\s*\(.*\)$/, ''), reach: x.hub?.km > 2 ? lastMile : 0 };
       rerender(`The last day now ends for the ${o.dep} ${o.name || o.number}`);
     }
   }, { once: false });

@@ -142,3 +142,14 @@ test('driving home at 12:45: an early lunch before you leave, no station wait', 
   assert.ok(meal && meal.e <= 12 * 60 + 45, 'lunch before leaving');
   assert.ok(meal.why.length);
 });
+
+test('train home from a station out of town: the ride there is planned', () => {
+  const t = trip(); t.events = []; t.end = { ...t.end, time: '17:30', label: 'Kota Junction', reach: 50 }; t.retMode = 'train';
+  t.retTrain = { number: '12904', name: 'Golden Temple Mail' }; t.nights = suggestRoute(pack, t, prof).nights;
+  const plan = buildPlan(pack, t, prof);
+  const last = plan.days[plan.days.length - 1];
+  const head = last.items.find(x => /Head to Kota Junction/.test(x.title));
+  assert.ok(head && head.s === 17 * 60 + 30 - 80, 'leave 80 min before');
+  assert.ok(last.items.filter(x => x.place).every(x => x.e <= head.s), 'nothing after you leave for the station');
+  assert.ok(last.items.some(x => /Golden Temple Mail/.test((x.why || []).join(' '))));
+});

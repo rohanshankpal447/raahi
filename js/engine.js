@@ -316,9 +316,15 @@ export function buildPlan(pack, trip, prof) {
     if (last && trip.end.time) {
       const endT = t(trip.end.time);
       // Your own car leaves when you are ready; a train or bus needs time at the station.
-      const STATION_BUFFER = trip.retMode === 'car' ? 15 : STATION_BUF;
+      // A station outside town (reach: minutes to get there) needs that ride plus 30 minutes there.
+      const reach = +trip.end.reach || 0;
+      const STATION_BUFFER = reach ? reach + 30 : trip.retMode === 'car' ? 15 : STATION_BUF;
       const leg = legBetween(pack, from, to);
-      ctx.items.push({ s: endT, e: endT, kind: 'travel', title: `Depart ${trip.end.label || nameOf(pack, to)}`, why: ['Fixed by you'] });
+      ctx.items.push({ s: endT, e: endT, kind: 'travel', title: `Depart ${trip.end.label || nameOf(pack, to)}`, why: [trip.retTrain ? `${[trip.retTrain.number, trip.retTrain.name].filter(Boolean).join(' ')}, the train you picked` : 'Fixed by you'] });
+      if (reach) {
+        ctx.items.push({ s: endT - STATION_BUFFER, e: endT - 30, kind: 'travel', title: `Head to ${trip.end.label || 'the station'}`, why: [`About ${reach} min away (an estimate), then 30 min at the station before the ${trip.end.time} departure`] });
+        ctx.busy.push({ s: endT - STATION_BUFFER, e: endT, id: 'station' });
+      }
       const toHasStuff = leg && !ctx.event && pack.places.some(p => p.town === to && !p.onRoute && remaining(p) && !usable(p, date));
       if (toHasStuff) {
         // Move to the departure town early and use the time there.
