@@ -70,7 +70,7 @@ Today is ${today} (${wd(today)}). A month or date that has already passed this y
 
 Reply with ONLY one JSON object, no other text:
 {
- "reply": "what you understood or the answer to their question, under 60 words",
+ "reply": "what you understood or the answer to their question, one or two short sentences, under 35 words",
  "trip": {
   "home": "home city where the journey starts and ends, or empty",
   "dest": "the region, state or country of the trip, or empty",
@@ -105,7 +105,7 @@ How to work:
 - Times you guessed (a train's departure, an arrival) are fine; leave a time empty rather than invent one when nothing suggests it.
 - places are the stops in visiting order. Each real place once, even if they return to it later. For a national park or a famous sight, search is its base town and state, like "Sawai Madhopur, Rajasthan" for Ranthambore.
 - For a road or motorbike trip, no day's drive should pass about 8 hours: when the first stop is further than that from home, or the trip is a mountain circuit, list the usual overnight stops in driving order (Spiti from Delhi on a bike: Narkanda, Sangla, Kalpa, Tabo, Kaza, Chandratal, Manali). Put what they asked for in that stop's note.
-- If they name only a big region or country and no stops, leave places empty and set ask to "picks".
+- If they name only a region or country and no stops, pick the classic stops yourself for their days, interests and season (about one stop for every two days, in a sensible route from home), put them in places with a short note each, and say in the reply which ones you picked so they can change them. Leave places empty and set ask to "picks" only when the area is too vague to choose (like "somewhere in Asia").
 - events are fixed times: safaris, a wedding, a show, a match, a flight within the trip. Ranthambore safaris run about 06:30 to 10:00 and 14:30 to 18:00 in winter, 06:00 to 09:30 and 15:00 to 18:30 in summer. For a wedding or party with no end given, end the next day at 12:00.
 - ready is true once places (or dest), home and dates are known, even with budget and travellers empty. Then question is empty, options are empty, ask is "none", and the reply recaps the trip in one sentence and says it is ready to build.
 - If they ask a travel question, answer it briefly in reply, then continue.

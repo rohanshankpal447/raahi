@@ -264,7 +264,8 @@ export function bindAgent(root, prof, startWith = '') {
           hist.push({ role: 'assistant', content: [r.reply, r.question].filter(Boolean).join(' ') });
           // The question gets its own bubble with answers to tap, so the reply drops any question of its own.
           const rep = String(r.reply || '').split(/(?<=[.!?])\s+/).filter(x => !/\?\s*$/.test(x)).join(' ').trim();
-          if (rep && rep !== r.question) bubble(esc(rep));
+          // The reply appears word by word, the way a person types (ChatGPT's streaming feel).
+          if (rep && rep !== r.question) bubble(String(rep).split(/(\s+)/).map((w, i) => (/\s/.test(w) ? w : `<span class="w" style="--i:${Math.min(i, 120)}">${esc(w)}</span>`)).join(''), 'bot', 'stream');
           busy = false;
           return next(r);
         } catch (e) {

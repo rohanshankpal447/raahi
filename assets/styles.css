@@ -1421,3 +1421,6 @@ td.nw,td.num{white-space:nowrap}
 .pcard{border-radius:20px;overflow:hidden}
 .xhero .icbtn.onph{color:#fff;background:rgba(255,255,255,.12)}
 .pc-tap .noph{display:grid;place-items:center}.pc-tap .noph .ic{width:44px;height:44px;opacity:.55}
+.msg.stream .w{opacity:0;animation:wordin .35s ease-out forwards;animation-delay:calc(var(--i) * 14ms)}
+@keyframes wordin{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:none}}
+@media(prefers-reduced-motion:reduce){.msg.stream .w{opacity:1;animation:none}}
