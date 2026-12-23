@@ -1444,3 +1444,21 @@ h1.h-mid{font-size:clamp(26px,4.4vw,38px);letter-spacing:-.03em;margin:0 0 12px}
 .bkrow .bkdone[aria-pressed="true"]{background:#12b76a;border-color:#12b76a}
 .bkrow .bkdone[aria-pressed="true"] .ic{opacity:1}
 .bkrow .row{gap:8px}
+/* Weather as day tiles (Apple Weather), packing as a short list */
+.wxrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:12px 0 6px;padding-bottom:2px}
+.wxrow::-webkit-scrollbar{display:none}
+.wxt{flex:none;min-width:92px;display:grid;gap:2px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.wx-d{font-size:12.5px;font-weight:700;color:var(--mute)}
+.wx-hi{font-size:26px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
+.wx-lo{font-size:13.5px;color:var(--mute)}
+.wx-t{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.wx-r{font-size:11.5px;font-weight:600;color:#1570ef}
+.packlist{list-style:none;margin:0 0 12px;padding:0;display:grid}
+.packlist li{display:grid;gap:2px;padding:10px 0;border-bottom:1px solid var(--line)}
+.packlist li:last-child{border-bottom:0}
+.packlist b{font-size:15px}
+.packlist span{font-size:13.5px;color:var(--mute)}
+.ess .brief .card.bf{border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:transparent;padding:16px 0;margin:0}
+.ess .brief .card.bf:first-child{border-top:0}
+.ess .brief .card.bf.alert{border-top:0;border-radius:14px;background:light-dark(#fff7e8,#1d1a10);padding:14px 16px;margin:8px 0}
+.ess .brief{display:block}

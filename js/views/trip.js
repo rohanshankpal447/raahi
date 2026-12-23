@@ -511,13 +511,15 @@ async function loadWeather(trip, pack, plan) {
     const w = await tripWeather(points);
     if (!$('#wx')) return;
     box.innerHTML = `<p class="small mute">${w.mode === 'forecast' ? 'Open-Meteo forecast for each night\'s town.' : 'Your dates are more than 16 days away, so this is the same dates last year (Open-Meteo archive): history, not a forecast.'}</p>
-      <div class="scroll"><table><thead><tr><th>Day</th><th>Town</th><th class="num">Low</th><th class="num">High</th><th class="num">${w.mode === 'forecast' ? 'Rain' : 'Rain mm'}</th></tr></thead><tbody>
-      ${w.rows.map(x => `<tr><td class="nw">${esc(fmtDay(x.date).replace(/\s+[A-Z][a-z]{2}$/, ''))}</td><td>${esc(x.town)}</td><td class="num">${Math.round(x.min)}°</td><td class="num">${Math.round(x.max)}°</td><td class="num">${x.rain == null ? '' : w.mode === 'forecast' ? Math.round(x.rain) + '%' : `${+x.rain < 0.5 ? 0 : (+x.rain).toFixed(+x.rain < 10 ? 1 : 0)}`}</td></tr>`).join('')}</tbody></table></div>
+      <div class="wxrow">${w.rows.map(x => { const rain = x.rain == null ? '' : w.mode === 'forecast' ? (x.rain >= 30 ? `${Math.round(x.rain)}% rain` : '') : (+x.rain >= 1 ? `${(+x.rain).toFixed(+x.rain < 10 ? 1 : 0)} mm rain` : '');
+        return `<div class="wxt"><span class="wx-d">${esc(fmtDay(x.date).replace(/\s+[A-Z][a-z]{2}$/, ''))}</span><span class="wx-hi">${Math.round(x.max)}°</span><span class="wx-lo">${Math.round(x.min)}°</span><span class="wx-t">${esc(x.town)}</span>${rain ? `<span class="wx-r">${esc(rain)}</span>` : ''}</div>`; }).join('')}</div>
       ${(() => { const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids });
-        return `<div class="wear"><div><h4>${icon('bag')}What to pack</h4><ul class="clean small">${a.pack.map(x => `<li><b>${esc(x.item)}</b> <span class="mute">${esc(x.why)}</span></li>`).join('')}</ul><a class="ghost sm" href="#/pack/${esc(trip.id)}">Full packing list</a></div>
-        <div><h4>${icon('sun')}Day by day</h4><ul class="clean small">${a.days.filter(d => d.lines.length).map(d => `<li><b>Day ${d.day}, ${esc(d.town)}</b> ${esc(d.lines.join(' '))}</li>`).join('') || '<li class="mute">No weather surprises for these plans.</li>'}</ul>${a.history ? '<p class="small mute">From last year\'s weather on these dates: check the forecast a week before you go.</p>' : ''}</div></div>`; })()}`;
+        // The few things that matter: what to pack (top five) and the days the weather changes the plan.
+        const notable = a.days.filter(d => d.lines.length && !/^Pleasant/i.test(d.lines[0]));
+        return `<h3>What to pack</h3><ul class="packlist">${a.pack.slice(0, 5).map(x => `<li><b>${esc(x.item.split(',')[0])}</b><span>${esc(x.why)}</span></li>`).join('')}</ul><a class="pill" href="#/pack/${esc(trip.id)}">Full packing list</a>
+        ${notable.length ? `<h3>Days the weather matters</h3><ul class="packlist">${notable.map(d => `<li><b>Day ${d.day}, ${esc(d.town)}</b><span>${esc(d.lines.join(' '))}</span></li>`).join('')}</ul>` : ''}`; })()}`;
     const sum = $('#wx-sum');
-    if (sum && w.rows.length) { const lo = Math.round(Math.min(...w.rows.map(x => x.min))), hi = Math.round(Math.max(...w.rows.map(x => x.max))); const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids }); sum.textContent = `${lo}° to ${hi}°${w.mode === 'forecast' ? '' : ', last year'}${a.pack[1] ? `. Pack: ${a.pack.slice(1, 3).map(x => x.item.split(',')[0].toLowerCase()).join(', ')}` : ''}`; }
+    if (sum && w.rows.length) { const lo = Math.round(Math.min(...w.rows.map(x => x.min))), hi = Math.round(Math.max(...w.rows.map(x => x.max))); const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids }); sum.textContent = `${lo}° to ${hi}°${w.mode === 'forecast' ? ' in the forecast' : ' on these dates last year'}`; void a; }
   } catch (e) {
     box.innerHTML = '<p class="small mute">Weather could not be loaded right now. Try again later.</p>';
   }
