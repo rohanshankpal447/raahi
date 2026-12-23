@@ -50,6 +50,29 @@ Up to 14 sights within about 40 km, best first; up to 6 places to eat; up to 6 s
     }
   },
 
+  transport: {
+    maxTokens: 1800, ground: true,
+    system: `You are an Indian Railways and travel timetable expert. List the real scheduled trains (or flights or buses when asked, or when no train fits) that take this traveller from one place to another on that date, with the real station or airport names and codes and the usual departure and arrival times. Prefer direct services; include the nearest railhead or airport to the destination and how to get from it to the town. Never invent a train: if unsure of a number or a time, leave it out. ${RULES}
+{"hub":{"name":"station or airport that serves the destination","code":"","kind":"station|airport|bus stand","km":distance to the town,"last_mile":"how to get to the town, time and rough cost"},
+ "options":[{"mode":"train|flight|bus","number":"","name":"","from":"departure station or airport with code","dep":"HH:MM","to":"arrival station or airport with code","arr":"HH:MM","days":"day offset of arrival: 0 same day, 1 next day","runs":"days it runs, like Daily or Mon Thu","duration":"like 11 h 40 m","classes":"like 3A 2A SL","fare":"rough fare range in rupees for one adult"}],
+ "note":"one line: how sure you are, and what to check"}
+Up to 5 options, the best fits first: for an outward trip, arriving at a sensible hour; for a return, leaving after the traveller's last plans.`,
+    build(i) {
+      const from = need(i.from, 'from', 80), to = need(i.to, 'to', 80);
+      const text = [`From: ${from}${i.fromRegion ? `, ${str(i.fromRegion, 60)}` : ''}`, `To: ${to}${i.toRegion ? `, ${str(i.toRegion, 60)}` : ''}`, `Date of travel: ${str(i.date, 10)} (${str(i.weekday, 10)})`, `Direction: ${i.dir === 'back' ? 'return home' : 'outward'}`, `Mode wanted: ${str(i.mode, 10) || 'train, else the best'}`, i.after ? `Leave after: ${str(i.after, 5)}` : '', i.before ? `Arrive before: ${str(i.before, 5)}` : '', `Travellers: ${num(i.travellers, 1, 40) || 2}`].filter(Boolean).join('\n');
+      return { text, key: text.toLowerCase() };
+    },
+    clean(o) {
+      const h = o?.hub || {};
+      const hm = v => /^\d{1,2}:\d{2}$/.test(str(v, 5)) ? str(v, 5).padStart(5, '0') : '';
+      return {
+        hub: { name: str(h.name, 80), code: str(h.code, 10), kind: str(h.kind, 20), km: num(h.km, 0, 500), last_mile: str(h.last_mile, 140) },
+        options: arr(o?.options, 5).map(x => ({ mode: oneOf(x?.mode, ['train', 'flight', 'bus'], 'train'), number: str(x?.number, 12), name: str(x?.name, 70), from: str(x?.from, 80), dep: hm(x?.dep), to: str(x?.to, 80), arr: hm(x?.arr), days: num(x?.days, 0, 3) || 0, runs: str(x?.runs, 40), duration: str(x?.duration, 20), classes: str(x?.classes, 40), fare: str(x?.fare, 50) })).filter(x => x.dep && x.arr && (x.name || x.number)),
+        note: str(o?.note, 200)
+      };
+    }
+  },
+
   brief: {
     maxTokens: 3000, ground: true,
     system: `You are an experienced travel agent preparing a short brief for one specific traveller and trip. Fit every line to their diet, budget, group, home country and destinations: a vegetarian Indian in Thailand needs Indian or vegetarian restaurants, words to say, and ready to eat packets with quantities; a solo budget traveller in India gets Zostel or goStops style hostels, elsewhere the hostel chains of that region; a family gets family rooms; luxury gets the right hotels. Skip what does not apply. ${RULES}

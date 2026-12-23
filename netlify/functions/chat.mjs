@@ -12,7 +12,7 @@ import { Limiter, DayBudget, memoryStore, originOk, TASKS as CLAUDE_TASKS, SYSTE
 const env = k => (globalThis.Netlify?.env?.get?.(k) ?? process.env[k]);
 const off = v => /^(off|no|false|0)$/i.test(String(v ?? '').trim());
 const limiter = new Limiter({ perIpHour: +env('RAAHI_AI_PER_DEVICE_HOUR') || 60, perDay: +env('RAAHI_AI_DAILY') || 800 });
-const TTL_DAYS = { resolve: 180, places: 60, brief: 14, 'claude:refine': 30, 'claude:pack': 7, 'claude:eats': 3 };
+const TTL_DAYS = { resolve: 180, places: 60, brief: 14, transport: 7, 'claude:refine': 30, 'claude:pack': 7, 'claude:eats': 3 };
 
 function store(name) {
   const mem = memoryStore();

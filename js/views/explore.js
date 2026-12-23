@@ -94,7 +94,7 @@ function card(p, prof, town) {
       ${p.blurb ? `<p class="small mute">${esc(p.blurb.length > 180 ? p.blurb.slice(0, 177) + '...' : p.blurb)}</p>` : ''}
       <p class="small">${hrs ? `${p.slots ? 'Drives' : 'Open'} ${esc(hrs)}${p.hoursGuess ? ' (assumed)' : ''} · ` : ''}about ${esc(p.dur)} h${p.best ? ` · best ${esc(p.best)}` : ''}</p>
       <div class="row" style="gap:6px">${tours.map(t => `<a class="ghost sm" href="${esc(t.url({ query: `${p.name} ${town.name}` }))}" target="_blank" rel="noopener">${esc(t.name)}</a>`).join('')}${p.wiki ? `<a class="ghost sm" href="${esc(p.wiki)}" target="_blank" rel="noopener">Wikipedia</a>` : ''}
-        <button class="ghost sm" data-fb="like" data-id="${esc(p.id)}" type="button">${prof.feedback?.[p.id] === 'like' ? 'Loved' : 'Love it'}</button><button class="ghost sm" data-fb="skip" data-id="${esc(p.id)}" type="button">Not for me</button></div>
+</div>
     </div></article>`;
 }
 

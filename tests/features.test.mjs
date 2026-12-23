@@ -670,3 +670,27 @@ test('Claude tasks run on the free AI with the same checks', async () => {
   const r = T.taskRequest({ kind: 'openai', base: 'https://x/v1', key: 'k', model: 'm' }, t, b.text);
   assert.equal(r.body.messages[0].content, t.system); assert.equal(r.body.response_format.type, 'json_object');
 });
+
+test('weather advice: what to pack and how each day changes', async () => {
+  const { wearAdvice } = await import('../js/wear.js');
+  const plan = { days: [
+    { date: '2027-02-20', items: [{ s: 870, kind: 'event', title: 'Afternoon safari', place: null }, { s: 600, place: { name: 'Bundi Palace', cat: ['heritage'] } }] },
+    { date: '2027-02-21', items: [{ s: 390, place: { name: 'Ranthambore safari', cat: ['wildlife'], kind: 'safari' } }, { s: 780, place: { name: 'Taragarh Fort', cat: ['heritage', 'adventure'] } }] }] };
+  const rows = [{ date: '2027-02-20', town: 'Bundi', min: 9, max: 27, rain: 10 }, { date: '2027-02-21', town: 'Sawai Madhopur', min: 8, max: 35, rain: 60 }];
+  const a = wearAdvice(rows, 'forecast', plan);
+  const items = a.pack.map(x => x.item).join(' | ');
+  assert.match(items, /3 tops, 2 bottoms, 3 sets/); assert.match(items, /fleece/); assert.match(items, /Neutral colours/); assert.match(items, /umbrella/); assert.match(items, /Walking shoes/);
+  assert.match(a.days[1].lines.join(' '), /Ranthambore safari at 06:30 in about 8°/);
+  assert.match(a.days[1].lines.join(' '), /Taragarh Fort falls in the heat \(35°\)/);
+  assert.match(a.days[1].lines.join(' '), /Rain likely/);
+  assert.equal(wearAdvice([], 'forecast', plan).pack.length, 0);
+});
+
+test('timetables: transport task asks for real services and cleans times', async () => {
+  const T = await import('../netlify/lib/ai-tasks.mjs');
+  assert.throws(() => T.TASKS.transport.build({ from: 'Mumbai' }), /Missing to/);
+  const b = T.TASKS.transport.build({ from: 'Mumbai', to: 'Sawai Madhopur', date: '2027-02-19', weekday: 'Friday', dir: 'out', after: '17:00' });
+  assert.match(b.text, /Leave after: 17:00/); assert.match(T.TASKS.transport.system, /Never invent a train/);
+  const c = T.TASKS.transport.clean({ hub: { name: 'Sawai Madhopur Jn', km: 2 }, options: [{ number: '12955', name: 'JP SF Exp', from: 'Mumbai Central', dep: '18:40', to: 'Sawai Madhopur', arr: '6:25', days: 1 }, { name: 'X', dep: 'evening', arr: '07:00' }] });
+  assert.equal(c.options.length, 1); assert.equal(c.options[0].arr, '06:25'); assert.equal(c.options[0].days, 1); assert.equal(c.options[0].mode, 'train');
+});

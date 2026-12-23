@@ -1,5 +1,5 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet } from '../ui.js';
+import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toMin, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet } from '../ui.js';
 import { tripWeather } from '../weather.js';
 import { tripPack, forget, aiRefine } from '../live/trip.js';
 import { attach, resolve } from '../live/ac.js';
@@ -16,7 +16,9 @@ import { chatWanted } from '../live/chat.js';
 import { mealPicks, stayPicks, stayLinks } from '../live/picks.js';
 import { briefCached, getBrief, briefHtml, briefLine, tripBudget } from '../live/brief.js';
 import { fillTransit } from '../live/transit.js';
+import { aiTask, aiCached, aiReady } from '../live/aitask.js';
 import { micButton, bindMics } from '../voice.js';
+import { wearAdvice } from '../wear.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
 import { currencyOf } from '../fx.js';
 
@@ -197,6 +199,8 @@ function itinerary(el, trip, pack, r) {
   }).join('');
 
   const alarms = bookingAlarms(trip, pack, plan);
+  // One list of what to book, so the step, the fold and the card always show the same number.
+  const bk = bookCard(trip, pack, plan, alarms);
   const dayLinks = plan.days.map((d, i) => `<button type="button" data-day="${i}"><b>Day ${i + 1}</b><span class="small mute">${esc(fmtDay(d.date))} · ${esc(townName(pack, d.to))}</span></button>`).join('');
 
   el.innerHTML = `
@@ -207,7 +211,7 @@ function itinerary(el, trip, pack, r) {
     <div class="nightbar">${nightsBar}</div>
     <ol class="steps noprint" aria-label="Your trip in four steps">
       <li class="on"><a href="#/trip/${esc(trip.id)}" data-scroll="day0"><b>1 Check the plan</b><span>Day by day, below</span></a></li>
-      <li><a href="#/kit/${esc(trip.id)}"><b>2 Book</b><span>${(() => { const n = bookingPlan(plan, today()).ahead.length + (trip.resv?.length ? 0 : 1); return n ? `${n} thing${n > 1 ? 's' : ''} to book` : 'Bookings and checklist'; })()}</span></a></li>
+      <li><a href="#/kit/${esc(trip.id)}"><b>2 Book</b><span>${bk.n ? `${bk.n} thing${bk.n > 1 ? 's' : ''} to book` : 'Bookings and checklist'}</span></a></li>
       <li><a href="#/pack/${esc(trip.id)}"><b>3 Pack</b><span>From the weather and places</span></a></li>
       <li><a href="#/live?trip=${esc(trip.id)}"><b>4 Go</b><span>Live mode on the day</span></a></li>
     </ol>
@@ -221,8 +225,8 @@ function itinerary(el, trip, pack, r) {
   </div></section>
 
   <section class="band" style="padding-bottom:0"><div class="wrap folds">
-    ${(() => { const b = bookCard(trip, pack, plan, alarms); return b ? `<details class="fold"><summary><b>What to book, and when</b><span class="small mute">${bookingPlan(plan, today()).ahead.length} to book ahead, trains open 60 days before</span></summary>${b}</details>` : ''; })()}
-    <details class="fold"><summary><b>Weather</b><span class="small mute" id="wx-sum">For your towns and dates</span></summary><div class="card" id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></details>
+    ${bk.html ? `<details class="fold"><summary><b>What to book, and when</b><span class="small mute">${bk.n ? `${bk.n} to book ahead${bk.trains ? ', trains open 60 days before' : ''}` : 'Nothing needs booking ahead'}</span></summary>${bk.html}</details>` : ''}
+    <details class="fold"><summary><b>Weather, packing and what to wear</b><span class="small mute" id="wx-sum">For your towns and dates</span></summary><div class="card" id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></details>
     <details class="fold" id="bf-fold"><summary><b>Food, stays and SIM for you</b><span class="small mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Connectors for a plan fitted to you'}</span></summary><div id="bf-body"><p class="small mute">Fitted to your diet, budget, group and where you are going.</p></div><h3 style="margin-top:16px">Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div><p><a class="ghost sm" href="#/kit/${esc(trip.id)}">Full trip kit</a></p></details>
     <details class="fold"><summary><b>Budget</b><span class="small mute">${(() => { const c = costLines(trip, pack, plan, prof); return c ? `About ${esc(inr(c.total))} each` : 'Estimate and currency converter'; })()}</span></summary>${costCard(trip, pack, plan, prof)}</details>
   </div></section>
@@ -258,7 +262,12 @@ function itinerary(el, trip, pack, r) {
     const rd = e.target.closest('[data-rest]');
     if (rd) { const d = rd.dataset.rest, set = new Set(trip.rest || []); set.has(d) ? set.delete(d) : set.add(d); trip.rest = [...set]; rerender(set.has(d) ? 'Rest day: the plan moved around it' : 'Day planned again'); return; }
     const sk = e.target.closest('[data-skip]');
-    if (sk) { trip.skip = [...new Set([...(trip.skip || []), sk.dataset.skip])]; if (trip.pins) delete trip.pins[sk.dataset.skip]; rerender('Removed from this trip'); return; }
+    if (sk) {
+      trip.skip = [...new Set([...(trip.skip || []), sk.dataset.skip])]; if (trip.pins) delete trip.pins[sk.dataset.skip];
+      // A removed stop also teaches the profile a little, so the next plan fits better.
+      const place = pack.places.find(p => p.id === sk.dataset.skip); if (place) { try { S.learn(S.active(), place, 'skip'); } catch { /* profile store busy */ } }
+      rerender('Removed from this trip'); return;
+    }
     const up = e.target.closest('[data-unpin]');
     if (up) { delete trip.pins[up.dataset.unpin]; rerender('Back to the automatic plan'); return; }
     const rs = e.target.closest('[data-restore]');
@@ -277,6 +286,7 @@ function itinerary(el, trip, pack, r) {
       { href: `#/stays?trip=${id}`, label: 'Stays', sub: 'Where to sleep each night', icon: icon('bed') },
       { href: `#/travel?trip=${id}`, label: 'Flights, trains, buses', sub: 'Getting there and back', icon: icon('train') },
       { value: 'changed', label: 'Plans changed?', sub: 'Late arrival, rest day, slower pace', icon: icon('spark') },
+      ...(document.getElementById('ai') ? [{ value: 'refine', label: trip.ai ? 'Refine again with AI' : 'Refine with AI', sub: 'Better durations, best times and tips', icon: icon('spark') }] : []),
       { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Bookings, SIM, money, checklist', icon: icon('ticket') },
       { href: `#/explore?trip=${id}`, label: 'Explore the area', sub: 'Tours and things to do', icon: icon('compass') },
       { href: `#/split?trip=${id}`, label: 'Split costs', sub: 'Who paid what, settle by UPI', icon: icon('wallet') },
@@ -284,6 +294,7 @@ function itinerary(el, trip, pack, r) {
       { value: 'share', label: 'Copy share link', sub: 'Anyone with it sees this plan', icon: icon('send') },
       { value: 'del', label: 'Delete trip', danger: true, icon: icon('close') }
     ] });
+    if (v === 'refine') { toast('The AI is reviewing durations, best times and tips'); document.getElementById('ai')?.click(); return; }
     if (v === 'changed') {
       const PACE_NEXT = { light: 'medium', medium: 'intense', intense: 'intense' }, PACE_PREV = { intense: 'medium', medium: 'light', light: 'light' };
       const c = await sheet({ title: 'What changed?', cols: 2, items: [
@@ -318,6 +329,7 @@ function itinerary(el, trip, pack, r) {
   bindFx(el, () => rerender(''));
   loadWeather(trip, pack, plan);
   fillPicks(el, trip, pack, plan, prof);
+  fillLegs(el, trip, pack, rerender);
   loadBrief(el, trip, pack, plan, prof);
 }
 
@@ -377,9 +389,11 @@ async function loadWeather(trip, pack, plan) {
       <p class="small mute">${w.mode === 'forecast' ? 'Forecast' : 'Same dates last year, for a feel of the season'}</p>
       <div class="scroll"><table><thead><tr><th>Day</th><th>Town</th><th class="num">Low</th><th class="num">High</th><th class="num">${w.mode === 'forecast' ? 'Rain chance' : 'Rain'}</th></tr></thead><tbody>
       ${w.rows.map(x => `<tr><td>${esc(fmtDay(x.date))}</td><td>${esc(x.town)}</td><td class="num">${Math.round(x.min)}°</td><td class="num">${Math.round(x.max)}°</td><td class="num">${x.rain == null ? '' : w.mode === 'forecast' ? Math.round(x.rain) + '%' : (+x.rain).toFixed(1) + ' mm'}</td></tr>`).join('')}</tbody></table></div>
-      ${w.rows.some(x => x.min < 12) ? '<p class="small">Cold mornings: pack a fleece for early starts and open vehicles.</p>' : ''}`;
+      ${(() => { const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids });
+        return `<div class="wear"><div><h4>${icon('bag')}What to pack</h4><ul class="clean small">${a.pack.map(x => `<li><b>${esc(x.item)}</b> <span class="mute">${esc(x.why)}</span></li>`).join('')}</ul><a class="ghost sm" href="#/pack/${esc(trip.id)}">Full packing list</a></div>
+        <div><h4>${icon('sun')}Day by day</h4><ul class="clean small">${a.days.filter(d => d.lines.length).map(d => `<li><b>Day ${d.day}, ${esc(d.town)}</b> ${esc(d.lines.join(' '))}</li>`).join('') || '<li class="mute">No weather surprises for these plans.</li>'}</ul>${a.history ? '<p class="small mute">From last year\'s weather on these dates: check the forecast a week before you go.</p>' : ''}</div></div>`; })()}`;
     const sum = $('#wx-sum');
-    if (sum && w.rows.length) { const lo = Math.round(Math.min(...w.rows.map(x => x.min))), hi = Math.round(Math.max(...w.rows.map(x => x.max))); sum.textContent = `${lo}° to ${hi}°${w.mode === 'forecast' ? '' : ', last year'}${w.rows.some(x => x.min < 12) ? ', cold mornings' : ''}`; }
+    if (sum && w.rows.length) { const lo = Math.round(Math.min(...w.rows.map(x => x.min))), hi = Math.round(Math.max(...w.rows.map(x => x.max))); const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids }); sum.textContent = `${lo}° to ${hi}°${w.mode === 'forecast' ? '' : ', last year'}${a.pack[1] ? `. Pack: ${a.pack.slice(1, 3).map(x => x.item.split(',')[0].toLowerCase()).join(', ')}` : ''}`; }
   } catch (e) {
     box.innerHTML = '<h3>Weather</h3><p class="small mute">Weather could not be loaded right now. Try again later.</p>';
   }
@@ -453,8 +467,65 @@ function homeLeg(trip, pack, dir) {
     <p class="hl-k">${dir === 'out' ? 'Getting there' : 'Back home'}</p>
     <h3>${esc(a.name)} to ${esc(b.name)}</h3>
     <p class="small">${esc(when)}${road ? ` · about ${road} km` : ''}${how ? ` · ${esc(how)}` : ''} ${whyChip(why)}</p>
+    ${(dir === 'out' ? trip.outTrain : trip.retTrain) ? (() => { const x = dir === 'out' ? trip.outTrain : trip.retTrain; return `<p class="small hl-pick">${icon('train')}<b>${esc([x.number, x.name].filter(Boolean).join(' '))}</b> ${esc(x.from)} ${esc(x.dep)} to ${esc(x.to)} ${esc(x.arr)}${x.days ? ` (+${x.days} day)` : ''} <span class="mute">your pick; times from the AI, check on IRCTC</span></p>`; })() : ''}
     <p class="hl-links">${links.map(([u, l]) => `<a class="ghost sm" href="${esc(u)}"${/^https?:/.test(u) ? ' target="_blank" rel="noopener"' : ''}>${esc(l)}</a>`).join('')}${g('transit') ? `<a class="ghost sm" href="${esc(g('transit'))}" target="_blank" rel="noopener">${icon('bus')}Public transport</a>` : ''}${g('driving') ? `<a class="ghost sm" href="${esc(g('driving'))}" target="_blank" rel="noopener">Drive</a>` : ''}</p>
+    ${road != null && road >= 150 && said !== 'car' ? `<div class="legopts noprint" data-legdir="${dir}"></div>` : ''}
   </div></article>`;
+}
+
+// Real trains (or flights and buses) for getting there and back, and the arrival time and station
+// they set for Day 1. Answers come from the AI (with Google Search on the owner's own Gemini key) and
+// are cached; nothing is asked until the traveller taps, unless an answer is already saved.
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function legInput(trip, pack, dir) {
+  const town = pack.towns.find(t => t.id === (dir === 'out' ? trip.start.town : trip.end.town)) || pack.towns[0];
+  const far = trip.home?.lat != null ? kmBetween(trip.home, town) : 0;
+  const date = dir === 'out' ? (trip.outDate || (far > 450 ? addDays(trip.start.date, -1) : trip.start.date)) : (trip.retDate || trip.end.date);
+  const first = (trip.events || []).filter(e => e.startDate === trip.start.date).sort((a, b) => a.startTime.localeCompare(b.startTime))[0];
+  return { from: dir === 'out' ? trip.home.name : town.name, fromRegion: dir === 'out' ? trip.home.region || '' : town.region || '', to: dir === 'out' ? town.name : trip.home.name, toRegion: dir === 'out' ? town.region || '' : trip.home.region || '',
+    date, weekday: WEEKDAY[new Date(`${date}T12:00:00`).getDay()], dir, mode: (dir === 'out' ? trip.outMode : trip.retMode) || '', travellers: trip.travellers || 2,
+    before: dir === 'out' && first ? toHM(Math.max(0, toMin(first.startTime) - 120)) : '', after: dir === 'back' && trip.retTime ? toHM(Math.max(0, toMin(trip.retTime) - 90)) : '' };
+}
+function legOptions(box, trip, pack, dir, res, rerender) {
+  const x = res, input = legInput(trip, pack, dir);
+  if (!x.options?.length) { box.innerHTML = `<p class="small mute">No timetable found for this route. Use the Trains or Flights buttons above.</p>`; return; }
+  const lastMile = (() => { const m = String(x.hub?.last_mile || '').match(/(\d+)\s*(?:min|minutes)/i); return m ? +m[1] : (x.hub?.km > 3 ? 30 : 15); })();
+  box.innerHTML = `<p class="small"><b>${dir === 'out' ? 'Trains and times that fit' : 'Trains home that fit'}</b>${x.hub?.name ? ` · arrives at ${esc(x.hub.name)}${x.hub.code ? ` (${esc(x.hub.code)})` : ''}${x.hub.last_mile ? `, then ${esc(x.hub.last_mile)}` : ''}` : ''}</p>
+    <ul class="clean legs">${x.options.map((o, i) => `<li><span class="lg-t"><b>${esc(o.dep)}</b> ${esc(o.from)}<br><b>${esc(o.arr)}</b>${o.days ? ` <small>+${o.days} day</small>` : ''} ${esc(o.to)}</span>
+      <span class="lg-n">${esc([o.number, o.name].filter(Boolean).join(' '))}<small>${esc([o.duration, o.runs, o.classes, o.fare].filter(Boolean).join(' · '))}</small></span>
+      <button type="button" class="ghost sm" data-uselg="${i}">Use this</button></li>`).join('')}</ul>
+    <p class="small mute">${esc(x.note || 'Times from the AI')}. Check on IRCTC or the airline before booking.</p>`;
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-uselg]'); if (!b) return;
+    const o = x.options[+b.dataset.uselg];
+    const pick = { number: o.number, name: o.name, from: o.from, dep: o.dep, to: o.to, arr: o.arr, days: o.days, mode: o.mode };
+    if (dir === 'out') {
+      const arrive = addDays(input.date, o.days || 0);
+      const t = toMin(o.arr) + lastMile;
+      Object.assign(trip, { outDate: input.date, outTime: o.dep, outMode: o.mode, outTrain: pick });
+      const moved = arrive !== trip.start.date;
+      trip.start = { ...trip.start, date: arrive > trip.end.date ? trip.start.date : arrive, time: toHM(Math.min(t, 22 * 60)), label: x.hub?.km > 2 ? '' : o.to.replace(/\s*\(.*\)$/, '') };
+      rerender(`Day 1 now starts when ${o.name || o.number} gets in${moved ? `, on ${fmtDay(arrive)}` : ''}`);
+    } else {
+      Object.assign(trip, { retDate: input.date, retTime: o.dep, retMode: o.mode, retTrain: pick });
+      trip.end = { ...trip.end, time: o.dep, label: o.from.replace(/\s*\(.*\)$/, '') };
+      rerender(`The last day now ends for the ${o.dep} ${o.name || o.number}`);
+    }
+  }, { once: false });
+}
+async function fillLegs(el, trip, pack, rerender) {
+  for (const box of el.querySelectorAll('[data-legdir]')) {
+    const dir = box.dataset.legdir, input = legInput(trip, pack, dir);
+    const hit = aiCached('transport', input);
+    if (hit) { legOptions(box, trip, pack, dir, hit, rerender); continue; }
+    if (!(await aiReady())) { box.innerHTML = ''; continue; }
+    box.innerHTML = `<button type="button" class="ghost sm" data-findlg>${icon('train')}Find real ${input.mode === 'flight' ? 'flights' : 'trains'} and times</button>`;
+    box.querySelector('[data-findlg]').addEventListener('click', async ev => {
+      ev.target.disabled = true; ev.target.textContent = 'Looking up timetables';
+      try { legOptions(box, trip, pack, dir, await aiTask('transport', input), rerender); }
+      catch (e) { box.innerHTML = `<p class="small mute">${esc(e.message || 'Timetables are not available right now')}. Use the Trains button above.</p>`; }
+    });
+  }
 }
 
 function dayCard(d, i, pack, prof, trip) {
@@ -492,7 +563,7 @@ function item(it, prof, date) {
     ${p?.tip ? `<p class="small mute">${esc(p.tip)}</p>` : ''}${p?.hoursGuess ? '<p class="small mute">Hours not published online: check before going.</p>' : ''}
     ${it.kind === 'meal' && !p ? '<div class="mealpicks noprint" data-meal></div>' : ''}
     ${it.kind === 'travel' && it.fromName && it.toName ? `<p class="small transit noprint">${icon('bus')}<a href="${esc(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(it.fromName)}&destination=${encodeURIComponent(it.toName)}&travelmode=transit&hl=en`)}" target="_blank" rel="noopener">Bus or train on Google Maps</a> · <a href="${esc(C.list('trains', 'link').find(x => x.id === 'redbus')?.url({ from: it.fromName, to: it.toName }) || '')}" target="_blank" rel="noopener">redBus</a> · <a href="${esc(`https://www.rome2rio.com/map/${encodeURIComponent(it.fromName)}/${encodeURIComponent(it.toName)}`)}" target="_blank" rel="noopener">Every way there</a></p>` : ''}
-    ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${p.lat && !p.approx ? C.list('cabs', 'link').slice(0, 2).map(c => `<a href="${esc(c.url({ lat: p.lat, lng: p.lng, name: p.name }))}" target="_blank" rel="noopener">${esc(c.name)} here</a>`).join('') : ''}${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-fb="like" data-id="${esc(p.id)}" class="${fb === 'like' ? 'on' : ''}">Loved it</button><button type="button" data-fb="skip" data-id="${esc(p.id)}" class="${fb === 'skip' ? 'on' : ''}">Not for me</button><button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
+    ${p?.eat ? `<div class="fb noprint"><a href="${esc(p.gUrl || maps(p.q || p.name))}" target="_blank" rel="noopener">Google Maps</a><button type="button" data-uneat="${esc(p.id)}" data-date="${esc(date)}">Remove</button></div>` : p ? `<details class="acts noprint"><summary aria-label="Options for ${esc(p.name)}">Options</summary><div class="fb">${p.lat && !p.approx ? C.list('cabs', 'link').slice(0, 2).map(c => `<a href="${esc(c.url({ lat: p.lat, lng: p.lng, name: p.name }))}" target="_blank" rel="noopener">${esc(c.name)} here</a>`).join('') : ''}${tours && (p.prio >= 3 || p.tip || p.fee || p.kind === 'safari' || p.cat?.includes('adventure')) ? `<a href="${esc(tours.url({ query: `${p.name} ${p.q.split(', ')[1] || ''}` }))}" target="_blank" rel="noopener">Tickets and tours on ${esc(tours.name)}</a>` : ''}<button type="button" data-skip="${esc(p.id)}">Remove from trip</button></div></details>` : ''}
   </div></div></li>`;
 }
 
@@ -530,7 +601,8 @@ async function setupClaude(trip, pack, prof, plan, rerender) {
   // Off: say nothing here. The switch lives in Connectors and Claude, so the trip page stays simple.
   if (!(await aiOn())) { slot.innerHTML = ''; return; }
   const who = await aiLabel(), kind = await aiKind();
-  slot.innerHTML = `<a class="ghost sm" href="#ask" id="ask-jump">${icon('spark')}Ask ${esc(who)}</a> <button class="ghost sm" id="ai" type="button">${trip.ai ? 'Refine again' : 'Refine with AI'}</button>`;
+  // One AI entry on the page: Ask. Refining lives in More tools, so the same choice never shows twice.
+  slot.innerHTML = `<a class="ghost sm" href="#ask" id="ask-jump">${icon('spark')}Ask ${esc(who)}</a><button hidden id="ai" type="button"></button>`;
   const head = document.querySelector('#ask h3'); if (head) head.firstChild.textContent = `Ask ${who} about this trip `;
   $('#ask-jump').addEventListener('click', e => { e.preventDefault(); document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#ask-q')?.focus(), 400); });
   const run = async btn => {
@@ -580,21 +652,31 @@ function bookBadge(p, date) {
 function bookCard(trip, pack, plan, alarms) {
   const bp = bookingPlan(plan);
   const trains = alarms.filter(a => /^Train/.test(a.what));
-  if (!bp.rows.length && !trains.length) return '';
+  // Fixed events that need tickets or permits (a safari, a show, a match), and a bed for each base.
+  const evs = (trip.events || []).filter(e => /safari|permit|show|concert|match|ticket|trek|cruise|flight|ferry|museum|tour/i.test(e.title));
+  const stays = [];
+  (trip.nights || []).forEach((t, i) => { const d = addDays(trip.start.date, i); const last = stays[stays.length - 1];
+    if (last && last.town === t && last.out === d) last.out = addDays(d, 1); else if (!(trip.events || []).some(e => e.hosted && d >= e.startDate && d < e.endDate)) stays.push({ town: t, in: d, out: addDays(d, 1) }); });
+  if (!bp.rows.length && !trains.length && !evs.length && !stays.length) return { html: '', n: 0, trains: 0 };
   const now = today();
   const tours = C.list('activities', 'link')[0];
   const link = r => r.url ? { href: r.url, label: r.site ? 'Official site' : 'Book' } : r.level === 'week' && tours ? { href: tours.url({ query: `${r.place.name} ${townName(pack, r.place.town)}` }), label: `Find on ${tours.name}` } : r.level === 'open' ? { href: `https://www.google.com/search?q=${encodeURIComponent(r.place.name + ' official booking')}`, label: 'Find official site' } : null;
   const when = r => r.by && r.by <= now ? '<span class="chip bk-late">Book now</span>' : r.opensLater ? `<span class="chip bk-open">Sales open ${esc(fmtDay(r.by))}</span>` : r.by ? `<span class="chip bk-${r.level}">By ${esc(fmtDay(r.by))}</span>` : '';
   const ahead = [
+    ...evs.map(e => { const by = addDays(e.startDate, /safari|permit/i.test(e.title) ? -90 : -21);
+      return `<li class="bkrow"><span class="bkn"><b>${esc(e.title)}</b><span class="small mute">${esc(fmtDay(e.startDate))} ${esc(e.startTime)}${e.note ? `. ${esc(e.note)}` : ''}</span></span><span class="row">${by <= now ? '<span class="chip bk-late">Book now</span>' : `<span class="chip bk-open">By ${esc(fmtDay(by))}</span>`}${whyChip([/safari|permit/i.test(e.title) ? 'Safari and park permits sell out: book as soon as sales open (about 90 days ahead for Ranthambore, an estimate for other parks).' : 'Tickets for fixed-time events are safer bought about 3 weeks ahead (an estimate).', 'From the fixed times in your trip'])}<a class="btn sm" href="${esc(`https://www.google.com/search?q=${encodeURIComponent(`${e.title} ${e.place || townName(pack, e.town)} official booking`)}`)}" target="_blank" rel="noopener">Find official booking</a></span></li>`; }),
+    ...stays.map(x => { const t = pack.towns.find(y => y.id === x.town); const n = diffDays(x.in, x.out);
+      const l = t ? C.list('stays', 'link')[0] : null;
+      return `<li class="bkrow"><span class="bkn"><b>Stay in ${esc(townName(pack, x.town))}</b><span class="small mute">${n} night${n > 1 ? 's' : ''}, ${esc(fmtDay(x.in))} to ${esc(fmtDay(x.out))}</span></span><span class="row"><span class="chip bk-week">By ${esc(fmtDay(addDays(x.in, -14)))}</span>${whyChip(['Book beds about 2 weeks ahead (an estimate); earlier for weekends, long weekends and festivals.', 'Each night\'s picks are under that day in the plan.'])}${l ? `<a class="btn sm" href="${esc(l.url({ city: t.name, inD: x.in, outD: x.out, adults: trip.travellers || 2, rooms: Math.max(1, Math.ceil((trip.travellers || 2) / 2)) }))}" target="_blank" rel="noopener">${esc(l.name)}</a>` : ''}</span></li>`; }),
     ...trains.map(a => `<li class="bkrow"><span class="bkn"><b>${esc(a.what)}</b><span class="small mute">${esc(a.detail)}</span></span><span class="row">${a.open ? '<span class="chip bk-late">Open now</span>' : `<span class="chip bk-open">${esc(a.when)}</span>`}${a.cal ? `<a class="ghost sm" href="${esc(a.cal)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`),
     ...bp.ahead.map(r => { const l = link(r); const remind = r.by && r.by > now ? gcal(`Book: ${r.place.name}`, r.by, '09:30', 20, r.why.join(' ')) : '';
       return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${when(r)}${whyChip(r.why)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}${remind ? `<a class="ghost sm" href="${esc(remind)}" target="_blank" rel="noopener">Remind me</a>` : ''}</span></li>`; })
   ];
   const later = bp.onDay.map(r => `<li><span>${esc(r.place.name)}</span> <span class="chip">${esc(LEVELS[r.level].short)}</span>${whyChip(r.why)}</li>`);
-  return `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card bookcard">
+  return { n: ahead.length, trains: trains.length, html: `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card bookcard">
     <h3>What to book, and when ${whyChip(['Raahi sorts every stop by how early it must be booked: permits and limited seats first, then tours and classes, then shows and dinner tables. Everything else is paid on the day or free.', 'Rules are general, except where an official sales window has been checked (Ranthambore). Always confirm on the official site.'])}</h3>
     <div class="bkgrid">
       <div><h4><span class="dot bk-open"></span>Book ahead <span class="mute">(${ahead.length})</span></h4>${ahead.length ? `<ul class="clean bklist">${ahead.join('')}</ul>` : '<p class="small mute">Nothing in this plan needs booking ahead.</p>'}</div>
       <div><h4><span class="dot bk-free"></span>Decide on the day <span class="mute">(${later.length})</span></h4>${later.length ? `<details class="bkday"><summary class="small">${later.length} stop${later.length > 1 ? 's' : ''} you pay for at the gate or just walk into</summary><ul class="clean small">${later.join('')}</ul></details>` : '<p class="small mute">None.</p>'}</div>
-    </div></div></div></section>`;
+    </div></div></div></section>` };
 }

@@ -4,7 +4,7 @@ import { esc, $, toast, fresh } from '../ui.js';
 import { micButton, bindMics } from '../voice.js';
 import { icon } from '../icons.js';
 
-const KINDS = [['idea', 'An idea'], ['bug', 'Something broke'], ['confusing', 'Confusing'], ['love', 'I love this'], ['other', 'Other']];
+const KINDS = [['idea', 'An idea'], ['bug', 'Something broke'], ['confusing', 'Confusing'], ['other', 'Other']];
 
 export async function render(el, r) {
   el = fresh(el);

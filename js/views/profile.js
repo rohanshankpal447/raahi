@@ -8,7 +8,7 @@ const Q_INTERESTS = { heritage: 'Forts, palaces, ruins', nature: 'Lakes, hills, 
 function quiz(el, p) {
   const opt = (name, val, label, sub, on) => `<label class="card" style="cursor:pointer;display:grid;gap:2px"><span class="row"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''} style="width:auto;min-height:auto"> <b>${label}</b></span>${sub ? `<span class="small mute">${sub}</span>` : ''}</label>`;
   el.innerHTML = `
-  <section class="hero"><div class="wrap"><h1>Your travel style</h1><p>Seven quick questions. Raahi uses the answers for every plan, and keeps learning from your Loved it and Not for me taps.</p></div></section>
+  <section class="hero"><div class="wrap"><h1>Your travel style</h1><p>Seven quick questions. Raahi uses the answers for every plan, and learns from the stops you remove.</p></div></section>
   <form class="band" id="qz"><div class="wrap grid" style="gap:26px;max-width:860px">
     <div><h3>1. How full should a day be?</h3><div class="grid g3">${opt('pace', 'light', 'Light', 'About 5 hours of sights, long lunches', p.pace === 'light')}${opt('pace', 'medium', 'Balanced', 'About 7.5 hours, a sunset most days', p.pace === 'medium')}${opt('pace', 'intense', 'Packed', 'Up to 10 hours, dawn to dinner', p.pace === 'intense')}</div></div>
     <div><h3>2. Starting before 7 AM for a sunrise or a safari?</h3><div class="grid g2">${opt('early', '1', 'Happily', '', p.earlyRiser)}${opt('early', '0', 'Rather not', '', !p.earlyRiser)}</div></div>
@@ -45,7 +45,7 @@ export async function render(el, r = { query: {} }) {
   <section class="band zone"><div class="wrap">
     <h1>${esc(p.name)}'s travel style</h1>
     <p><a class="ghost" href="#/profile?quiz=1">Take the 7-question quiz</a></p>
-    <p class="mute">Raahi uses this to decide pace, what to include and where to stay. Tapping "Loved it" or "Not for me" on a plan nudges these numbers, so the next plan fits better.</p>
+    <p class="mute">Raahi uses this to decide pace, what to include and where to stay. Removing a stop from a plan nudges these numbers, so the next plan fits better.</p>
   </div></section>
   ${(st => st.trips ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card footprint"><h3>Your travel footprint</h3>
     <div class="fp-n">${[[st.trips, 'trips'], [st.days, 'days on the road'], [st.towns.length, 'towns'], [st.states.length, 'states'], [st.countries.length, st.countries.length === 1 ? 'country' : 'countries'], [st.km.toLocaleString('en-IN'), 'km between towns']].map(([n, l]) => `<span><b>${esc(n)}</b>${esc(l)}</span>`).join('')}</div>
