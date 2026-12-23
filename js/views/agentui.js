@@ -362,7 +362,10 @@ export function bindAgent(root, prof, startWith = '') {
         const near = hint ? { lat: hint.lat, lng: hint.lng } : anchor ? { lat: anchor.lat, lng: anchor.lng } : null;
         const a = x.search ? await findPlace(x.search, { near }).catch(() => null) : null;
         if (a && (!near || km(a, near) < 150)) return a;
-        return findPlace(name, { near, radius: hint ? 400 : radius, region: s.dest && s.dest !== name ? s.dest : '', ai: aiTask, hint }).catch(() => null);
+        const p = await findPlace(name, { near, radius: hint ? 400 : radius, region: s.dest && s.dest !== name ? s.dest : '', ai: aiTask, hint }).catch(() => null);
+        // The map may answer with something next door (a pass, a hotel): keep the traveller's name for the stop.
+        const stem = v => String(v || '').toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1').replace(/h/g, '').slice(0, 3);
+        return p && stem(p.name) !== stem(name) && !/^(city|town|village|hamlet|locality|suburb)$/i.test(p.type || '') ? { ...p, name: name.replace(/\b\w/g, c => c.toUpperCase()), fixed: '' } : p;
       };
       const found = await Promise.all(s.places.map(find));
       const lost = s.places.filter((n, i) => !found[i]);
