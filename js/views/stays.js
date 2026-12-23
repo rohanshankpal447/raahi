@@ -38,9 +38,10 @@ export async function render(el, r) {
   const site = q.site || 'all';
 
   el.innerHTML = `
-  <section class="band zone"><div class="wrap">
+  <section class="hero"><div class="wrap">
     <h1>Stays</h1>
-    <form class="search" id="hf" autocomplete="off" style="margin-top:10px">
+    <p>Hotels, homestays and hostels that fit your budget, with prices from the sites you pick.</p>
+    <form class="search" id="hf" autocomplete="off">
       <label>Where<input id="h-where" value="${esc(place?.name || '')}" placeholder="City, town or area" required></label>
       <label>Check in<input id="h-in" type="date" value="${esc(inD)}"></label>
       <label>Check out<input id="h-out" type="date" value="${esc(outD)}"></label>
