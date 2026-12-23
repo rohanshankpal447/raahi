@@ -264,6 +264,7 @@ function itinerary(el, trip, pack, r) {
   </div></nav>
 
   <section class="band pane" data-pane="plan"${tab === 'plan' ? '' : ' hidden'}><div class="wrap split"><div class="plancol">
+    ${pack.places.some(p => p.kind !== 'meal') ? '' : `<div class="nodata noprint" role="status"><p><b>Places did not load.</b> ${navigator.onLine === false ? 'You are offline.' : 'The map and travel guides did not answer.'} The days keep your travel and fixed times; sights come in when you try again.</p><button class="btn sm" id="reload-places" type="button">Try again</button></div>`}
     <div class="daytabs noprint">${dayLinks}</div>
     ${homeLeg(trip, pack, 'out')}
     ${plan.days.map((d, i) => dayCard(d, i, pack, prof, trip)).join('')}
@@ -301,6 +302,7 @@ function itinerary(el, trip, pack, r) {
     if (scrollY > y) scrollTo({ top: y, behavior: 'smooth' });
   }));
   $$('.daytabs button', el).forEach(b => b.addEventListener('click', () => document.getElementById('day' + b.dataset.day)?.scrollIntoView({ behavior: 'smooth' })));
+  $('#reload-places', el)?.addEventListener('click', () => render(document.getElementById('view'), r));
   $('#leftovers', el)?.addEventListener('click', async () => {
     const v = await sheet({ title: `${plan.leftovers.length} more places`, sub: 'They did not fit the days. Tap one to add it to a day.', cols: 1, items: plan.leftovers.map(l => ({ value: l.place.id, label: l.place.name, sub: `${townName(pack, l.place.town)}${l.why ? `. ${l.why}` : ''}`, icon: icon(catIcon(l.place.cat?.[0])) })) });
     if (!v) return;

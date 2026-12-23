@@ -1643,3 +1643,5 @@ button.pill{font:inherit;cursor:pointer}
 .bkrow .bkdone.pop{animation:tickpop .32s cubic-bezier(.2,.9,.3,1.4)}
 @keyframes tickpop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.bkrow .bkdone.pop{animation:none}.bkprog i{transition:none}}
+.nodata{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;margin:0 0 14px;border-radius:16px;background:light-dark(#fff7e8,#1d1a10);border:1px solid light-dark(#fde2b3,#3a3118)}
+.nodata p{margin:0;flex:1 1 240px;font-size:14.5px}
