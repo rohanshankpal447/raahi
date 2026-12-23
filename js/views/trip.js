@@ -418,27 +418,8 @@ async function loadWeather(trip, pack, plan) {
 }
 
 // Rough cost per person, in rupees, for planned trips in India. Null where it is not calibrated.
-export function costLines(trip, pack, plan, prof) {
-  if (!pack.costs) return null;
-  const c = pack.costs;
-  const n = Math.max(1, trip.travellers || 1);
-  const band = { budget: 'budget', mid: 'mid', premium: 'upper' }[prof.budget] || 'mid';
-  const [lo, hi] = pack.bands?.[band] || [3000, 6000];
-  const hosted = trip.nights.filter((x, i) => { const d = addDays(trip.start.date, i); return (trip.events || []).some(e => d >= e.startDate && d < e.endDate); }).length;
-  const paidNights = trip.nights.length - (trip.hostsCoverEvent === false ? 0 : hosted);
-  const days = plan.days.length;
-  const drives = plan.days.flatMap(d => d.items).filter(x => x.place?.kind === 'safari').length;
-  const fees = drives * 2500;
-  const lines = [
-    ['Stays', paidNights * Math.ceil(n / 2) * ((lo + hi) / 2) / n, `${paidNights} paid night${paidNights === 1 ? '' : 's'}, ${band} band, 2 a room${hosted ? '; event nights assumed covered by hosts' : ''}`],
-    ['Cab with driver', days * (n > 4 ? c.suvDay : c.cabDay) / n, `${days} days, ${n > 4 ? 'SUV' : 'sedan'}, split ${n} ways`],
-    ['Park drives', fees, drives ? `${drives} drive${drives > 1 ? 's' : ''} at a rough Rs 2,500 a seat` : 'None planned'],
-    ['Other entries', days * c.entriesDay, 'Monument tickets and guides, rough'],
-    ['Food', days * c.foodDay, `${days} days`]
-  ];
-  const total = lines.reduce((s, l) => s + l[1], 0);
-  return { lines, total, n, note: c.note };
-}
+export { costLines } from '../costs.js';
+import { costLines } from '../costs.js';
 
 function costCard(trip, pack, plan, prof) {
   if (!pack.costs) return `<div class="card"><h3>Cost per person</h3><p class="mute">Cost estimates are calibrated for India so far. Use <a href="#/stays?trip=${esc(trip.id)}">Stays</a> and <a href="#/travel?trip=${esc(trip.id)}">Flights</a> for real prices, and log spends in <a href="#/split?trip=${esc(trip.id)}">Split</a>.</p>${moneyBox(pack)}</div>`;

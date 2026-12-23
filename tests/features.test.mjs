@@ -704,3 +704,12 @@ test('AI allowance: left() peeks without taking', async () => {
   await b.spend(1.2); assert.equal(await b.left(), false);
   assert.ok(await b.take());
 });
+
+test('budget: a bike trip pays fuel, not a cab', async () => {
+  const T = await import('../js/costs.js');
+  const pack = { costs: { cabDay: 3200, suvDay: 4400, foodDay: 1100, entriesDay: 300 }, bands: { mid: [3000, 6500] }, towns: [{ id: 'kaza', name: 'Kaza', lat: 32.23, lng: 78.07 }, { id: 'kalpa', name: 'Kalpa', lat: 31.53, lng: 78.27 }], legs: [] };
+  const trip = { travellers: 3, outMode: 'bike', home: { name: 'Delhi', lat: 28.61, lng: 77.21 }, start: { date: '2027-06-12', town: 'kalpa' }, end: { date: '2027-06-13', town: 'kaza' }, nights: ['kalpa'], events: [] };
+  const plan = { days: [{ from: 'kalpa', to: 'kalpa', items: [] }, { from: 'kalpa', to: 'kaza', items: [] }] };
+  const c = T.costLines(trip, pack, plan, { budget: 'mid' });
+  assert.ok(c.lines.some(l => /Fuel for the bikes/.test(l[0])) && !c.lines.some(l => /Cab/.test(l[0])));
+});
