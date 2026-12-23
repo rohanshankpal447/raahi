@@ -34,6 +34,8 @@ export async function render(el, r) {
       if (!p) { location.replace('#/?tab=explore'); return; }
       parts = [await buildTown(p, m => { const x = $('#ld'); if (x) x.textContent = m; })];
     }
+    // Nothing came back and the sources did not answer: that is a connection problem, not an empty town.
+    if (parts.every(x => !x.places.length) && (navigator.onLine === false || parts.some(x => (x.notes || []).some(n => /did not answer|busy/i.test(n))))) throw new Error(navigator.onLine === false ? 'You are offline. Places you have opened before still work; this one needs a connection.' : 'Wikipedia, Wikivoyage and OpenStreetMap did not answer. Try again in a minute.');
   } catch (e) {
     el.innerHTML = `<section class="band"><div class="wrap"><h2>Could not load live data</h2><p>${esc(e.message || e)}</p><button class="btn" id="retry" type="button">Try again</button></div></section>`;
     $('#retry').addEventListener('click', () => render(el, r)); return;

@@ -419,7 +419,13 @@ export function bindAgent(root, prof, startWith = '') {
         if (same) { idOf[s.places[i]] = slug(same.name); return; }
         dests.push(p); idOf[s.places[i]] = slug(p.name);
       });
-      if (!dests.length) { t.remove(); bubble('I could not find those places on the map. Check the spelling, or type them again.'); busy = false; btn.disabled = false; return; }
+      if (!dests.length) {
+        // A wrong spelling and a dead connection look the same from here: check the map answers at all before blaming the spelling.
+        const up = navigator.onLine !== false && await searchPlaces('Delhi', 1).then(r => r.length > 0).catch(() => false);
+        t.remove();
+        bubble(up ? 'I could not find those places on the map. Check the spelling, or type them again.' : 'I cannot reach the map right now, so I cannot place these yet. Check your connection and tap Build again.');
+        busy = false; btn.disabled = false; return;
+      }
       // Home is never searched near the destination ("Mumbai, Rajasthan" finds a highway). Prefer a town or city.
       const findHome = async name => { const r = await searchPlaces(name, 5).catch(() => []); return r.find(x => /city|town|village|locality|district|county|municipality|administrative/i.test(x.type || '')) || r[0] || findPlace(name, { ai: aiTask }).catch(() => null); };
       const home = s.homeGeo || (s.home ? await findHome(s.home) : null);
