@@ -1580,3 +1580,5 @@ button.pill{font:inherit;cursor:pointer}
 .pc-tags{color:var(--mute);margin:2px 0}
 .pc-tags .veg-dot{margin-right:4px;vertical-align:-1px}
 .pc-tags b.open{color:#067647;font-weight:600}
+.wk[hidden]{display:none}
+.wk-all{margin:12px 0}
