@@ -207,7 +207,7 @@ function itinerary(el, trip, pack, r) {
   <section class="band zone"><div class="wrap">
     <p class="small mute"><a href="#/">Plan</a> / ${esc(pack.name)}</p>
     <h1>${esc(trip.title)}</h1>
-    <p>${esc(fmtLong(trip.start.date))} to ${esc(fmtLong(trip.end.date))} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''} · ${esc(prof.pace)} pace · style of ${esc(prof.name)} ${whyChip(trip.routeNotes || ['Nights were set by hand.'], 'Why these nights')}</p>
+    <p>${esc(fmtLong(trip.start.date))} to ${esc(fmtLong(trip.end.date))} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''} · ${esc(prof.pace)} pace${prof.name && !/^(me|you|guest)$/i.test(prof.name) ? ` · ${esc(prof.name)}'s style` : ''} ${whyChip(trip.routeNotes || ['Nights were set by hand.'], 'Why these nights')}</p>
     <div class="nightbar">${nightsBar}</div>
     <ol class="steps noprint" aria-label="Your trip in four steps">
       <li class="on"><a href="#/trip/${esc(trip.id)}" data-scroll="day0"><b>1 Check the plan</b><span>Day by day, below</span></a></li>
