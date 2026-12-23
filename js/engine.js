@@ -137,7 +137,10 @@ export function buildPlan(pack, trip, prof) {
     if (prof.feedback?.[p.id] === 'skip') return 'You marked this "not for me" earlier';
     return '';
   };
-  const remaining = p => (done[p.id] || 0) < (p.repeat || 1);
+  // One real place can sit in two towns' lists (a park between them): schedule it once.
+  const nameKey = p => String(p.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const doneName = {};
+  const remaining = p => (done[p.id] || 0) < (p.repeat || 1) && (doneName[nameKey(p)] || 0) < (p.repeat || 1);
 
   function place(dayCtx, p, ws, we) {
     const { busy, items, date } = dayCtx;
@@ -229,7 +232,7 @@ export function buildPlan(pack, trip, prof) {
       if (!r && k === 'flex' && resv.length) { hold(false); r = place(dayCtx, p, ws, we); }
       if (!r) continue;
       if (!isMeal) dayCtx.used += r.e - r.s;
-      done[p.id] = (done[p.id] || 0) + 1;
+      done[p.id] = (done[p.id] || 0) + 1; doneName[nameKey(p)] = (doneName[nameKey(p)] || 0) + 1;
       const why = [mine ? 'You added this to this day' : '', interestReason(p, prof), p.prio === 3 ? `Must-see in ${nameOf(pack, town)}` : '', p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', ...r.why, p.why].filter(Boolean);
       dayCtx.items.push({ s: r.s, e: r.e, kind: p.kind === 'safari' ? 'safari' : p.kind === 'meal' ? 'meal' : 'place', title: p.name, place: p, why, pinned: mine });
     }
@@ -298,7 +301,7 @@ export function buildPlan(pack, trip, prof) {
       const drive = leg.hrs * 60 / (stops.length + 1);
       stops.forEach(p => {
         cur += drive;
-        done[p.id] = (done[p.id] || 0) + 1;
+        done[p.id] = (done[p.id] || 0) + 1; doneName[nameKey(p)] = (doneName[nameKey(p)] || 0) + 1;
         ctx.items.push({ s: cur, e: cur + p.dur * 60, kind: 'place', title: p.name, place: p, why: [`On the ${nameOf(pack, from)} to ${nameOf(pack, to)} road: no detour`, interestReason(p, prof), p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', p.why].filter(Boolean) });
         cur += p.dur * 60 + 15;
       });
@@ -374,7 +377,7 @@ export function buildPlan(pack, trip, prof) {
   const chosen = new Set([...nights, trip.start.town, trip.end.town]);
   Object.entries(pins).forEach(([id, d]) => { if (!done[id]) lastFail[id] = `You added this to ${fmtDay(d)}, but it did not fit that day: ${lastFail[id] || 'you are not in that town then'}`; });
   const removed = pack.places.filter(p => skips.has(p.id));
-  const leftovers = pack.places.filter(p => chosen.has(p.town) && !done[p.id] && !skips.has(p.id) && (p.prio >= 2 || (p.gem && prof.gems) || pins[p.id]))
+  const leftovers = pack.places.filter(p => chosen.has(p.town) && !done[p.id] && !doneName[nameKey(p)] && !skips.has(p.id) && (p.prio >= 2 || (p.gem && prof.gems) || pins[p.id]))
     .filter(p => !days.some(d => d.gapIdeas.some(g => g.id === p.id)))
     .map(p => ({ place: p, why: lastFail[p.id] || usable(p, trip.start.date) || 'Lower priority for your interests than what was planned' }));
   return { days, leftovers, removed };

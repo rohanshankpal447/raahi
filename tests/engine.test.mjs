@@ -153,3 +153,13 @@ test('train home from a station out of town: the ride there is planned', () => {
   assert.ok(last.items.filter(x => x.place).every(x => x.e <= head.s), 'nothing after you leave for the station');
   assert.ok(last.items.some(x => /Golden Temple Mail/.test((x.why || []).join(' '))));
 });
+
+test('one real place listed under two towns is planned once', () => {
+  const t = trip(); t.nights = suggestRoute(pack, t, prof).nights;
+  const p2 = JSON.parse(JSON.stringify(pack));
+  const orig = p2.places.find(p => p.town === 'bundi' && !p.slots && !p.onRoute && !p.repeat);
+  p2.places.push({ ...orig, id: `cor-${orig.id}`, town: 'cor' });
+  const plan = buildPlan(p2, t, prof);
+  const n = plan.days.flatMap(d => d.items).filter(x => x.place?.name === orig.name).length;
+  assert.ok(n <= 1, `${orig.name} planned ${n} times`);
+});

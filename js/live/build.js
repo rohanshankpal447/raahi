@@ -212,6 +212,8 @@ export async function buildTown(town, onStep = () => {}) {
   if (guide?.sights?.length) {
     const fresh = [];
     guide.sights.forEach((x, rank) => {
+      // A spot the AI puts far from this town belongs to another town: leave it out here.
+      if (x.lat != null && x.lng != null && dist(x, town) >= 70) return;
       const ok = x.lat != null && dist(x, town) < 70;
       const lat = ok ? x.lat : null, lng = ok ? x.lng : null;
       // The AI's spot is an estimate, so a place of the same name nearby is the same place.
