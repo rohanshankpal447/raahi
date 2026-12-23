@@ -1187,3 +1187,5 @@ button.who{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}
 .steps li.on a b,.steps li.on span{color:inherit}
 .steps li.on span{opacity:.72}
 .st.danger .st-ic{color:#c0392b}
+td.nw,td.num{white-space:nowrap}
+#wx table th,#wx table td{padding-left:6px;padding-right:6px}

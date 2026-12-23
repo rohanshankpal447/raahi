@@ -101,6 +101,11 @@ function init() {
     await sheet({ title: 'More in Raahi', items: links.map(a => ({ href: a.getAttribute('href'), label: a.textContent, icon: icon(NAV_ICON[a.dataset.r] || 'spark'), on: a.classList.contains('on') })) });
   });
   addEventListener('hashchange', render);
+  // A photo that fails to load leaves no empty grey box behind.
+  document.addEventListener('error', e => {
+    const im = e.target; if (im?.tagName !== 'IMG') return;
+    im.closest('.it-ph')?.classList.remove('it-ph'); im.style.display = 'none';
+  }, true);
   // Live travel mode: a switch in the header. On, the brand opens the live view and the page wears a live accent.
   const liveSync = () => { const on = !!S.settings().live?.on; document.body.classList.toggle('is-live', on); const b = $('#live-sw'); if (b) b.setAttribute('aria-pressed', String(on)); $('.brand')?.setAttribute('href', on ? '#/live' : '#/'); };
   $('#live-sw')?.addEventListener('click', () => {
