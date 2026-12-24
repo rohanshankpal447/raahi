@@ -49,6 +49,10 @@ export function planText(trip, plan, { links = true } = {}) {
 }
 
 // The name a trip's title carries across pages, so its card on the home page grows into this title.
+// The open trip's tools, for search (Ctrl K) to run; one listener for the whole app.
+let currentTool = null;
+addEventListener('raahi:tool', e => { if (currentTool && /^#\/trip\//.test(location.hash)) currentTool(e.detail); });
+
 export const vtName = id => `trip-${String(id).replace(/[^a-z0-9_-]/gi, '')}`;
 
 export const travellerProfile = trip => {
@@ -443,6 +447,12 @@ function itinerary(el, trip, pack, r) {
       { value: 'dup', label: 'Make a copy', sub: 'Try another version, keep this one', icon: icon('plus') },
       { value: 'del', label: 'Delete trip', danger: true, icon: icon('close') }
     ] });
+    await runTool(v);
+  });
+  // Every tool can also be run straight from search (Ctrl K), without opening this sheet.
+  currentTool = v => runTool(v);
+  async function runTool(v) {
+    if (!v) return;
     if (v === 'refine') { toast('The AI is reviewing durations, best times and tips'); document.getElementById('ai')?.click(); return; }
     if (v === 'dup') {
       const c = JSON.parse(JSON.stringify(trip)); c.id = S.uid(); c.created = Date.now(); c.title = `${trip.title} (copy)`;
@@ -499,7 +509,7 @@ function itinerary(el, trip, pack, r) {
     if (v === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
     else if (v === 'share') { const t = { ...trip }; delete t.profileIds; copy(`${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`); }
     else if (v === 'del') { const keep = JSON.parse(JSON.stringify(trip)); removeWithUndo('Trip', () => { S.deleteTrip(trip.id); go('#/'); }, () => { S.saveTrip(keep); go(`#/trip/${keep.id}`); }); }
-  });
+  }
   setupClaude(trip, pack, prof, plan, rerender);
   bindFx(el, () => rerender(''));
   loadWeather(trip, pack, plan);

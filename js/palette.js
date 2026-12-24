@@ -49,7 +49,11 @@ function commands() {
       { label: 'Map of the trip', icon: 'map', keys: 'M', group: 'This trip', href: `#/map/${id}?day=0`, words: 'map route' },
       { label: 'PDF of the trip', icon: 'ticket', group: 'This trip', href: `#/doc/${id}?print=1`, words: 'pdf print export' },
       { label: 'Trip kit and checklist', icon: 'bag', group: 'This trip', href: `#/kit/${id}`, words: 'kit checklist wallet pnr' },
-      { label: 'More for this trip', icon: 'more', group: 'This trip', run: click('#tools'), words: 'tools edit share calendar delete' }
+      { label: 'More for this trip', icon: 'more', group: 'This trip', run: click('#tools'), words: 'tools edit share calendar delete' },
+      // The trip's tools run straight from here.
+      ...[['share', 'Share this trip', 'share', 'share link whatsapp send text'], ['ics', 'Add every stop to my calendar', 'calendar', 'calendar ics google outlook apple'], ['changed', 'Plans changed: late, rest day, slower', 'spark', 'late delay rest tired slower changed'], ['dup', 'Make a copy of this trip', 'plus', 'copy duplicate version'], ['refine', 'Refine with AI', 'spark', 'ai refine improve durations']]
+        .map(([v, label, ic, words]) => ({ label, icon: ic, group: 'This trip', run: () => dispatchEvent(new CustomEvent('raahi:tool', { detail: v })), words })),
+      { label: 'Edit dates, places and pace', icon: 'calendar', group: 'This trip', href: `#/trip/${id}/setup`, words: 'edit dates places pace setup change' }
     );
     // Each day on the page, from what is on screen.
     document.querySelectorAll('.day').forEach((d, i) => {
@@ -59,6 +63,11 @@ function commands() {
   }
   S.trips().slice().sort((a, b) => String(b.start?.date || '').localeCompare(String(a.start?.date || ''))).forEach(t => out.push({ label: t.title, icon: 'route', group: 'Your trips', href: t.custom ? `#/map/${t.id}?day=0` : `#/trip/${t.id}`, words: `${t.title} ${t.start?.date || ''}` }));
   PAGES.forEach(([href, label, ic, words]) => out.push({ label, icon: ic, group: 'Go to', href, words }));
+  out.push(
+    { label: 'Switch traveller', icon: 'user', group: 'Actions', run: () => document.getElementById('who-btn')?.click(), words: 'profile traveller person family friend switch who' },
+    { label: 'Keyboard shortcuts', icon: 'spark', group: 'Actions', run: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })), words: 'keys shortcuts help keyboard' },
+    { label: 'Send feedback to the developer', icon: 'chat', group: 'Actions', href: '#/feedback', words: 'feedback bug idea voice developer' }
+  );
   return out;
 }
 
