@@ -41,6 +41,7 @@ export function planText(trip, plan, { links = true } = {}) {
       const name = x.place?.name || x.title;
       const map = links && x.place?.lat != null ? ` https://maps.google.com/?q=${(+x.place.lat).toFixed(5)},${(+x.place.lng).toFixed(5)}` : '';
       lines.push(`${hm(x.s)} ${name}${map}`);
+      if (x.place?.id && trip.notes?.[x.place.id]) lines.push(`   Note: ${trip.notes[x.place.id]}`);
     });
     lines.push('');
   });
