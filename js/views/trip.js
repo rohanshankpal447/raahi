@@ -54,7 +54,13 @@ let currentTool = null;
 addEventListener('raahi:tool', e => { if (currentTool && /^#\/trip\//.test(location.hash)) currentTool(e.detail); });
 
 // The trip's cover photo, full bleed behind its title; it carries the same name as the photo on the home card.
-const coverImg = trip => trip.cover ? `<img class="th-img" src="${esc(trip.cover)}" alt="" referrerpolicy="no-referrer" fetchpriority="high" style="view-transition-name:${vtName(trip.id)}-img">` : '';
+// Wikimedia thumbnails come in set widths: ask for one as wide as the screen, so a full-bleed photo stays sharp.
+const coverImg = trip => {
+  if (!trip.cover) return '';
+  const at = w => trip.cover.replace(/\/\d+px-/, `/${w}px-`);
+  const set = /\/\d+px-/.test(trip.cover) && /wikimedia\.org/.test(trip.cover) ? ` srcset="${esc(at(500))} 500w, ${esc(at(960))} 960w, ${esc(at(1280))} 1280w, ${esc(at(1920))} 1920w" sizes="100vw"` : '';
+  return `<img class="th-img" src="${esc(trip.cover)}"${set} alt="" referrerpolicy="no-referrer" fetchpriority="high" style="view-transition-name:${vtName(trip.id)}-img">`;
+};
 
 export const vtName = id => `trip-${String(id).replace(/[^a-z0-9_-]/gi, '')}`;
 

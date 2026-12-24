@@ -118,6 +118,8 @@ function init() {
   // A photo that fails to load leaves no empty grey box behind.
   document.addEventListener('error', e => {
     const im = e.target; if (im?.tagName !== 'IMG') return;
+    // A wider size than the original photo does not exist: fall back to the size that worked when the plan was made.
+    if (im.srcset) { im.removeAttribute('srcset'); im.removeAttribute('sizes'); const s = im.src; im.src = ''; im.src = s; return; }
     im.closest('.it-ph')?.classList.remove('it-ph'); im.style.display = 'none';
     im.closest('.has-cover')?.classList.remove('has-cover');
     const alt = im.nextElementSibling; if (alt?.classList.contains('if-broken')) alt.hidden = false;
