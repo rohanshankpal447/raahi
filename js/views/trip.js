@@ -298,8 +298,20 @@ function itinerary(el, trip, pack, r) {
     $$('[data-pane]', el).forEach(p => { p.hidden = p.dataset.pane !== t; });
     history.replaceState(null, '', `#/trip/${trip.id}${t === 'plan' ? '' : `?tab=${t}`}`);
   };
+  // The new tab slides in from the side it sits on (Plan, Book, Essentials), like a segmented control on a phone.
+  const ORDER = ['plan', 'book', 'more'];
+  let current = tab;
+  const swap = t => {
+    if (t === current) return;
+    const dir = ORDER.indexOf(t) > ORDER.indexOf(current) ? 'fwd' : 'back';
+    current = t;
+    if (typeof document.startViewTransition !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) { show(t); return; }
+    const root = document.documentElement; root.dataset.vt = `tab-${dir}`;
+    const tr = document.startViewTransition(() => show(t));
+    tr.finished.finally(() => { if (root.dataset.vt === `tab-${dir}`) delete root.dataset.vt; });
+  };
   $$('[data-tab]', el).forEach(b => b.addEventListener('click', () => {
-    show(b.dataset.tab);
+    swap(b.dataset.tab);
     // Only when scrolled past the trip header: land at the top of the new tab, under the bar.
     const hero = el.querySelector('.trip-hero'); const y = hero ? hero.offsetTop + hero.offsetHeight - 56 : 0;
     if (scrollY > y) scrollTo({ top: y, behavior: 'smooth' });
