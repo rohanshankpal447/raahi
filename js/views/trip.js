@@ -984,7 +984,10 @@ function itemSheet(it, date, trip, pack) {
   const need = p ? bookingNeed(p, date) : null;
   const gh = p ? goldenHour(it, pack.towns.find(t => t.id === p.town), date) : null;
   if (gh && !(it.why || []).includes(gh.why)) it.why = [...(it.why || []), gh.why];
-  const notes = [p?.tip && cleanTip(p.tip), climb(p)?.say, p?.hoursGuess ? 'Hours are not published online: check before going.' : '', need && need.level !== 'gate' && need.level !== 'free' ? need.why[0] : ''].filter(Boolean);
+  // A long drive: breaks every two hours, for legs, for children and for older travellers.
+  const longDrive = it.kind === 'travel' && /^Drive\b/.test(it.title || '') && it.e - it.s >= 150
+    ? `About ${Math.floor((it.e - it.s) / 60)} h ${(it.e - it.s) % 60 ? `${(it.e - it.s) % 60} min ` : ''}on the road: plan a break every 2 hours. Highway fuel stations and dhabas usually have toilets.` : '';
+  const notes = [longDrive, p?.tip && cleanTip(p.tip), climb(p)?.say, p?.hoursGuess ? 'Hours are not published online: check before going.' : '', need && need.level !== 'gate' && need.level !== 'free' ? need.why[0] : ''].filter(Boolean);
   const html = `${p?.photo ? `<img class="ps-img" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : ''}
     <p class="ps-when">${esc(when)}${p?.rating ? ` · ${esc(p.rating)}★ on Google${p.reviews ? ` (${esc(Number(p.reviews).toLocaleString('en-IN'))})` : ''}` : ''}${p?.cat?.length ? ` · ${esc(p.cat.slice(0, 2).join(', '))}` : ''}</p>
     ${notes.length ? `<div class="ps-notes">${notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}

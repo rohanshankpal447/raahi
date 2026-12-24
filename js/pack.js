@@ -2,7 +2,7 @@
 // This is the quick list that works offline; Claude can tailor it further when the site has it switched on.
 const has = (stops, re) => stops.some(s => re.test(s));
 
-export function packList({ days = [], prof = {}, intl = false } = {}) {
+export function packList({ days = [], prof = {}, intl = false, flying = false } = {}) {
   const stops = days.flatMap(d => d.stops || []).map(s => String(s).toLowerCase());
   const maxes = days.map(d => d.max).filter(x => x != null), mins = days.map(d => d.min).filter(x => x != null);
   const hot = maxes.length && Math.max(...maxes) >= 32, cold = mins.length && Math.min(...mins) <= 14, freezing = mins.length && Math.min(...mins) <= 3;
@@ -37,6 +37,9 @@ export function packList({ days = [], prof = {}, intl = false } = {}) {
 
   add('Documents and money', 'Photo ID (Aadhaar, driving licence or passport) and copies on your phone', 'Hotels and trains ask for ID');
   if (intl) add('Documents and money', 'Passport, visa printout and travel insurance', 'International trip');
+  // Bag rules are the most stressful part of booking for urban Indians (YouGov India 2025). The common
+  // domestic economy rule in 2026, and the trap: the cheapest cabin-only fares include no checked bag.
+  if (flying && !intl) add('Documents and money', 'Weigh your bags at home: most domestic economy fares allow one 7 kg cabin bag and 15 kg checked', 'The cheapest cabin-only fares include no checked bag, and extra kilos cost less bought online than at the airport. Check your own fare');
   add('Documents and money', 'Some cash in small notes', 'Autos, tips, temple shoe stands and small shops');
   add('Gadgets', 'Power bank and charging cables', 'Maps and photos drain the battery');
   if (has(stops, /fort|palace|view|sunset|sunrise|lake/) || (prof.interests || []).includes('photography')) add('Gadgets', 'Spare memory card', 'Lots of photo stops on this plan');

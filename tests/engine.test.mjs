@@ -324,3 +324,11 @@ test('a climb is read from the description', async () => {
   assert.equal(climb({ name: 'City Palace Museum', blurb: 'Galleries of miniature paintings' }), null);
   assert.equal(climb({ name: 'Lunch', kind: 'meal' }), null);
 });
+
+test('packing: the bag rule when flying within India', async () => {
+  const { packList } = await import('../js/pack.js');
+  const has = l => l.groups.flatMap(g => g.items).some(x => /Weigh your bags/.test(x.item || ''));
+  assert.equal(has(packList({ days: [{ stops: [] }], flying: true })), true);
+  assert.equal(has(packList({ days: [{ stops: [] }], flying: false })), false);
+  assert.equal(has(packList({ days: [{ stops: [] }], flying: true, intl: true })), false);
+});
