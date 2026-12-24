@@ -332,6 +332,40 @@ function itinerary(el, trip, pack, r) {
         // Gmail-style undo: the stop and its pin come back exactly as they were.
         toast(`${p.name} removed`, { label: 'Undo', fn: () => { const t = S.getTrip(trip.id); if (!t) return; t.skip = (t.skip || []).filter(x => !ids.includes(x)); try { S.unlearn(S.active(), p, 'skip'); } catch { /* profile store busy */ } if (pinned) t.pins = { ...(t.pins || {}), [p.id]: pinned }; S.saveTrip(t); if (location.hash.includes(trip.id)) render(document.getElementById('view'), { ...r, query: { keepScroll: 1 } }); toast(`${p.name} is back`); } });
       }
+      else if ((v === 'move' || v === 'swap') && p) {
+        const before = { pins: { ...(trip.pins || {}) }, skip: [...(trip.skip || [])] };
+        const undo = () => { const t = S.getTrip(trip.id); if (!t) return; t.pins = before.pins; t.skip = before.skip; S.saveTrip(t); if (location.hash.includes(trip.id)) render(document.getElementById('view'), { ...r, query: { keepScroll: 1 } }); toast('Back as it was'); };
+        if (v === 'move') {
+          // Days in this place's town first; any day works, the plan adds the travel.
+          const here = plan.days.map((x, k) => ({ x, k })).filter(({ x }) => x.date !== d.date);
+          const near = here.filter(({ x }) => x.to === p.town || x.from === p.town);
+          const date = await sheet({ title: `Move ${p.name} to`, cols: 2, items: (near.length ? near : here).map(({ x, k }) => ({ value: x.date, label: `Day ${k + 1}`, sub: `${fmtDay(x.date)}, ${townName(pack, x.to)}${x.event ? `, ${x.event.title || 'event'}` : x.rest ? ', rest day' : ''}`, icon: icon('calendar') })) });
+          if (!date) return;
+          // Try it first: a stop that cannot fit that day (hours, pace, not in that town) stays where it is, with the reason.
+          const pins = { ...(trip.pins || {}), [p.id]: date };
+          const trial = buildPlan(pack, { ...trip, pins }, prof);
+          if (!trial.days.find(x => x.date === date)?.items.some(y => y.place?.id === p.id)) {
+            const why = trial.leftovers.find(l => l.place.id === p.id)?.why || '';
+            const reason = why.replace(/^You added this to [^,]+, but it did not fit that day: /, '');
+            toast(`${p.name} does not fit on ${fmtDay(date)}: ${reason && !/^Lower priority/.test(reason) ? reason[0].toLowerCase() + reason.slice(1) : 'that day is already full'}`);
+            return;
+          }
+          trip.pins = pins;
+          S.saveTrip(trip); render(el, { ...r, query: { keepScroll: 1 } });
+          toast(`${p.name} moved to ${fmtDay(date)}`, { label: 'Undo', fn: undo });
+        } else {
+          // The best place of the same kind in the same town that is not on the plan yet, as close as possible.
+          const inPlan = new Set(plan.days.flatMap(x => x.items.map(y => y.place?.id).filter(Boolean)));
+          const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180));
+          const alt = pack.places.filter(x => x.id !== p.id && x.town === p.town && x.kind !== 'meal' && !inPlan.has(x.id) && !(trip.skip || []).includes(x.id) && (x.cat || []).some(c => (p.cat || []).includes(c)))
+            .sort((a, b) => ((b.score ?? b.prio ?? 0) - km(b, p) / 10) - ((a.score ?? a.prio ?? 0) - km(a, p) / 10))[0];
+          if (!alt) { toast(`Nothing similar left in ${townName(pack, p.town)}: try Remove instead`); return; }
+          trip.skip = [...new Set([...(trip.skip || []), p.id])];
+          trip.pins = { ...(trip.pins || {}), [alt.id]: d.date }; delete trip.pins[p.id];
+          S.saveTrip(trip); render(el, { ...r, query: { keepScroll: 1 } });
+          toast(`${alt.name} instead of ${p.name}`, { label: 'Undo', fn: undo });
+        }
+      }
       else if (v === 'unpin' && p) { delete trip.pins[p.id]; rerender('Back to the automatic plan'); }
       else if (v === 'uneat' && p) { trip.eats = (trip.eats || []).filter(x => !(x.id === p.id && x.date === d.date)); rerender('Restaurant removed from the day'); }
       return;
@@ -774,6 +808,10 @@ function itemSheet(it, date, trip, pack) {
   const items = [];
   if (p?.eat) items.push({ value: 'uneat', label: 'Remove this restaurant', icon: icon('close'), danger: true });
   else if (it.pinned) items.push({ value: 'unpin', label: 'Undo: back to the automatic plan', icon: icon('back') });
+  if (p && !p.eat && p.kind !== 'meal') {
+    items.push({ value: 'swap', label: 'Swap for something similar', sub: 'The same kind of place nearby', icon: icon('spark') });
+    items.push({ value: 'move', label: 'Move to another day', sub: 'Pick the day; the plan fits around it', icon: icon('calendar') });
+  }
   if (p && !p.eat) items.push({ value: 'skip', label: 'Remove from this trip', sub: 'The day is planned again without it', icon: icon('close'), danger: true });
   return { title: shortTitle(it), html, items, cols: 1 };
 }

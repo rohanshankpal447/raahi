@@ -127,6 +127,7 @@ export function buildPlan(pack, trip, prof) {
   const lastFail = {};           // place id -> reason it did not fit
   const visited = (prof.visited || []).map(s => s.toLowerCase());
   const pins = trip.pins || {};
+  const pinName = {};
   const skips = new Set(trip.skip || []);
   const days = [];
 
@@ -147,6 +148,7 @@ export function buildPlan(pack, trip, prof) {
   // One real place can sit in two towns' lists (a park between them): schedule it once.
   const nameKey = p => String(p.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const doneName = {}, doneOn = {};
+  Object.entries(pins).forEach(([id, d]) => { const p = pack.places.find(x => x.id === id); if (p) pinName[nameKey(p)] = d; });
   // A second safari drive is for the trip's best park only, and never on the same day as the first.
   const twice = pack.places.filter(p => (p.repeat || 1) > 1).sort((a, b) => score(b, prof) - score(a, prof))[0] || null;
   const reps = p => (p.repeat || 1) > 1 && twice && nameKey(p) !== nameKey(twice) ? 1 : (p.repeat || 1);
@@ -211,7 +213,8 @@ export function buildPlan(pack, trip, prof) {
       .map(p => ({ p, sc: score(p, prof) })).sort((a, b) => b.sc - a.sc);
     // Pass 1 books time-critical stops (fixed slots, sunrise, sunset) so flexible ones flow around them.
     const pinnedHere = x => pins[x.p.id] === dayCtx.date;
-    const pinnedElse = x => pins[x.p.id] && pins[x.p.id] !== dayCtx.date;
+    // A place pinned to another day stays off this one, and so do its copies in a nearby town's list.
+    const pinnedElse = x => (pins[x.p.id] && pins[x.p.id] !== dayCtx.date) || (!pins[x.p.id] && pinName[nameKey(x.p)] && pinName[nameKey(x.p)] !== dayCtx.date);
     const rest = all.filter(x => !pinnedHere(x) && !pinnedElse(x));
     const must = x => x.p.prio >= 3, keen = x => x.p.prio >= 2 || (x.p.gem && prof.gems);
     // Order: your own additions, timed must-sees, other must-sees (earliest closing first, then longest),
