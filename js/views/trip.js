@@ -384,8 +384,10 @@ function itinerary(el, trip, pack, r) {
           // The best place of the same kind in the same town that is not on the plan yet, as close as possible.
           const inPlan = new Set(plan.days.flatMap(x => x.items.map(y => y.place?.id).filter(Boolean)));
           const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180));
-          const alt = pack.places.filter(x => x.id !== p.id && x.town === p.town && x.kind !== 'meal' && !inPlan.has(x.id) && !(trip.skip || []).includes(x.id) && (x.cat || []).some(c => (p.cat || []).includes(c)))
-            .sort((a, b) => ((b.score ?? b.prio ?? 0) - km(b, p) / 10) - ((a.score ?? a.prio ?? 0) - km(a, p) / 10))[0];
+          // Most alike first: the same main kind (a garden for a garden), more shared interests, then how good and how close.
+          const like = x => { const c = x.cat || [], pc = p.cat || []; return (c[0] && c[0] === pc[0] ? 3 : 0) + c.filter(k => pc.includes(k)).length * 2 + (x.kind === p.kind ? 1 : 0) + (x.prio || 0) + (x.score || 0) / 10 - km(x, p) / 8; };
+          const alt = pack.places.filter(x => x.id !== p.id && x.town === p.town && x.kind !== 'meal' && !inPlan.has(x.id) && !(trip.skip || []).includes(x.id) && (x.cat || []).some(c => (p.cat || []).includes(c)) && ((x.prio || 0) >= 1 || x.gem))
+            .sort((a, b) => like(b) - like(a))[0];
           if (!alt) { toast(`Nothing similar left in ${townName(pack, p.town)}: try Remove instead`); return; }
           trip.skip = [...new Set([...(trip.skip || []), p.id])];
           trip.pins = { ...(trip.pins || {}), [alt.id]: d.date }; delete trip.pins[p.id];
