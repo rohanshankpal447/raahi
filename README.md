@@ -153,6 +153,10 @@ Switches: `RAAHI_AI=off` turns the chat AI off for everyone; `RAAHI_AI_GATEWAY=o
 
 Travellers send feedback by voice or text at `#/feedback` (linked from More, the footer and About). It is stored in Netlify Blobs by `netlify/functions/feedback.mjs`. Read it at `#/inbox` with the inbox key (only its SHA-256 is in the code; `RAAHI_ADMIN_KEY` in Netlify also works). The workflow `.github/workflows/feedback.yml` copies it every 6 hours into `feedback/INBOX.md` on the `feedback` branch, once the repository secret `RAAHI_FEEDBACK_KEY` holds the inbox key.
 
+## Research
+
+What travellers struggle with, what they love elsewhere, and what Raahi does about each: [docs/RESEARCH.md](docs/RESEARCH.md).
+
 ## Project layout
 
 ```
