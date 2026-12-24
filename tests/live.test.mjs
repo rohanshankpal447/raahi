@@ -205,3 +205,12 @@ test('a Wikipedia article that says it is in another state is not a sight here',
   assert.equal(b.elsewhere('Fort Kochi is a region in the city of Kochi in Kerala, India.', 'Kerala, India'), false);
   assert.equal(b.wpIsSight('Diocese of Udaipur', 'Roman Catholic diocese in Rajasthan', 'Udaipur'), false);
 });
+
+test('a town named after its fort keeps the fort, and a sanctuary is not a jeep safari', async () => {
+  const b = await import('../js/live/build.js');
+  assert.equal(b.wpIsSight('Kumbhalgarh', 'Fort at Rajsamand District of Rajasthan', 'Kumbhalgarh'), true);
+  assert.equal(b.wpIsSight('Udaipur', 'City in Rajasthan, India', 'Udaipur'), false);
+  assert.equal(b.wpIsSight('Hampi', 'Village and temple town in Karnataka, India', 'Hampi'), false);
+  assert.equal(b.classify('Kumbhalgarh Wildlife Sanctuary').kind, null);
+  assert.equal(b.classify('Ranthambore National Park').kind, 'safari');
+});

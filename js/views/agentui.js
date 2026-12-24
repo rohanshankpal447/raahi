@@ -493,7 +493,8 @@ export function bindAgent(root, prof, startWith = '') {
       const stopNotes = Object.fromEntries(s.places.filter(n => s.info[n]?.note && idOf[n]).map(n => [idOf[n], s.info[n].note]));
       const trip = {
         id: S.uid(), created: Date.now(),
-        title: `${s.dest && dests.length > 1 && !dests.some(d => d.name === s.dest) ? s.dest : dests.map(d => d.name).join(', ')}, ${days} day${days > 1 ? 's' : ''}`,
+        // Up to three stops are named ("Udaipur and Kumbhalgarh"); a longer route goes by its region ("Rajasthan").
+        title: `${s.dest && dests.length > 3 && !dests.some(d => d.name === s.dest) ? s.dest : dests.length === 2 ? `${dests[0].name} and ${dests[1].name}` : dests.map(d => d.name).join(', ')}, ${days} day${days > 1 ? 's' : ''}`,
         prompt: s.text || '',
         home: home ? { name: home.name, lat: home.lat, lng: home.lng, region: home.region || '' } : null,
         dests: dests.map(d => ({ name: d.name, lat: d.lat, lng: d.lng, region: d.region, type: d.type, label: d.label })),

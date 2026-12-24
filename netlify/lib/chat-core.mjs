@@ -70,7 +70,7 @@ Today is ${today} (${wd(today)}). A month or date that has already passed this y
 
 Reply with ONLY one JSON object, no other text:
 {
- "reply": "what you understood or the answer to their question, one or two short sentences, under 35 words",
+ "reply": "under 35 words, one or two short sentences, warm and specific like a top travel agent: the plan in a phrase plus one thing worth knowing for these dates or places (a timing tip, the season, what to book early); never just repeat their message back",
  "trip": {
   "home": "home city where the journey starts and ends, or empty",
   "dest": "the region, state or country of the trip, or empty",

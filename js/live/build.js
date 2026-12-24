@@ -61,8 +61,10 @@ export function classify(name, tags = {}, gtypes = [], desc = '', more = '') {
   const add = c => { if (!r.cat.includes(c)) r.cat.push(c); };
   if (has(/national park|tiger reserve|sanctuary|safari|wildlife|reserve forest|\breserve$/) || t.boundary === 'protected_area' && /^(2|4)$/.test(t.protect_class || '') || g.includes('national_park')) {
     add('wildlife'); add('nature'); r.dur = 3.5;
-    if (!has(/bird/)) { r.kind = 'safari'; r.slots = [['06:30', '10:00'], ['14:30', '18:00']]; r.permit = true; r.why = 'Drive times shown are typical park slots: confirm on the official booking site'; return r; }
-    else { r.best = 'morning'; r.dur = 2.5; r.why = 'Birds are most active early'; }
+    if (has(/bird/)) { r.best = 'morning'; r.dur = 2.5; r.why = 'Birds are most active early'; }
+    // Jeep slots and permits are for national parks and tiger reserves; a wildlife sanctuary is usually a morning drive or walk of a couple of hours.
+    else if (has(/national park|tiger reserve|safari|jeep|canter/) || t.protect_class === '2' || g.includes('national_park')) { r.kind = 'safari'; r.slots = [['06:30', '10:00'], ['14:30', '18:00']]; r.permit = true; r.why = 'Drive times shown are typical park slots: confirm on the official booking site'; return r; }
+    else { r.best = 'morning'; r.dur = 2; r.why = 'A wildlife sanctuary: mornings give the best chance of sightings. Duration assumed'; }
   } else if (t.tourism === 'zoo' || g.includes('zoo')) { add('wildlife'); r.dur = 2; r.best = 'morning'; }
   // A place inside a fort (its description mentions the fort) is not itself a fort visit.
   if (/fort|qila|kila|castle|\bdurg\b/i.test(name) || /^(hill )?(fort|castle)/i.test(desc) || /^\w+garh$/i.test(name.trim()) || /castle|fort/.test(t.historic || '')) { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 2); r.best ||= 'morning'; r.why ||= 'Forts are hot and shadeless by noon: go early'; }
@@ -99,8 +101,10 @@ export function classify(name, tags = {}, gtypes = [], desc = '', more = '') {
 // Which Wikipedia articles near a town are places to visit.
 const WP_DROP = /\b(village|census town|city in|town in|city of|district|tehsil|taluka|municipality|municipal|neighbourhood|neighborhood|suburb|locality|human settlement|princely state|constituency|railway station|railway junction|metro station|bus (station|stand|terminal)|airport|school|college|university|institute|hospital|company|festival|fair|tv |radio|broadcast|newspaper|stadium|cricket ground|road|highway|street|river|canal|mine|power (plant|station)|cantonment|office|bank|club|hotel|shopping mall|cinema|court|police|prison|jail|legislat|geological|census|sports|polo)\b/i;
 const WP_KEEP = /\b(fort|palace|mahal|haveli|temple|mandir|mosque|masjid|church|cathedral|basilica|gurdwara|dargah|monastery|gompa|stupa|tomb|mausoleum|cenotaph|chhatri|memorial|monument|stepwell|baori|baoli|kund|lake|reservoir|sagar|garden|park|sanctuary|reserve|waterfall|falls|cave|beach|museum|gallery|zoo|hill|peak|viewpoint|ghat|market|bazaar|heritage|archaeolog|ruins|gate|darwaza|observatory|astronomical|national park|island|dam|castle|square|landmark|tourist attraction|old town|shrine)\b/i;
+// A town named after its fort (Kumbhalgarh, Golconda): the article with the town's own name is the fort, and it is the main sight.
+const SAME_NAME_SIGHT = /\b(fort|fortress|palace|temple|monument|castle|stepwell|caves?|ruins|citadel|shrine|monastery|stupa)\b/i;
 export function wpIsSight(title, desc, townName) {
-  if (norm(title) === norm(townName)) return false;
+  if (norm(title) === norm(townName)) return SAME_NAME_SIGHT.test(desc || '') && !/^\W*(?:a |the )?(?:\w+ )?(?:city|town|village|municipality|tehsil|district|hill station|census town|neighbourhood|suburb)\b/i.test(desc || '');
   if (/\b(diocese|archdiocese|eparchy|deanery|parish of|bishopric)\b/i.test(title)) return false;
   if (/^(list of|hill forts of|history of|culture of|tourism in|geography of|economy of|siege of|battle of|sack of|treaty of|massacre)\b/i.test(title) || /world heritage site.*(group|serial)|group of/i.test(desc)) return false;
   if (WP_DROP.test(desc)) return false;
@@ -119,7 +123,12 @@ export function elsewhere(intro, townRegion) {
   return ![...named].some(st => home.includes(st));
 }
 // Wikipedia adds a place after a comma to tell articles apart (Taragarh Fort, Bundi): drop it for display.
-const cleanTitle = (title) => title.replace(/\s*\([^)]*\)$/, '').replace(/,\s*[^,]+$/, '').trim();
+const cleanTitle = (title, townName, desc = '') => {
+  const t = title.replace(/\s*\([^)]*\)$/, '').replace(/,\s*[^,]+$/, '').trim();
+  // "Kumbhalgarh" the fort reads as "Kumbhalgarh Fort" next to the town of the same name.
+  if (townName && norm(t) === norm(townName)) { const k = (String(desc).match(SAME_NAME_SIGHT) || [])[1]; if (k) return `${t} ${/fortress|citadel/i.test(k) ? 'Fort' : k[0].toUpperCase() + k.slice(1).toLowerCase()}`; }
+  return t;
+};
 
 const DEFAULT_HOURS = { heritage: ['09:00', '17:30'], art: ['10:00', '17:00'], spiritual: ['06:00', '20:00'], nature: ['06:00', '18:30'], wildlife: ['06:00', '18:00'], shopping: ['10:00', '21:30'], food: ['11:00', '22:30'], adventure: ['08:00', '17:30'], photography: ['06:00', '19:00'] };
 
@@ -172,12 +181,12 @@ export async function buildTown(town, onStep = () => {}) {
   const findMatch = (name, lat, lng) => cands.find(c => same(c.name, name) && (lat == null || c.lat == null || near(c, lat, lng, distinct(c.name, name) ? 6000 : 1500))) || (lat != null ? cands.find(c => near(c, lat, lng, 120) && norm(c.name).split(' ').some(w => w.length > 3 && !GENERIC.has(w) && norm(name).split(' ').includes(w))) : null);
 
   if (wpn.status === 'fulfilled') wpn.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
-    const name = cleanTitle(x.title, town.name);
+    const name = cleanTitle(x.title, town.name, x.desc);
     if (findMatch(name, x.lat, x.lng)) return;
     cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, wpLength: x.length, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
   });
   if (wds.status === 'fulfilled') wds.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
-    const name = cleanTitle(x.title, town.name);
+    const name = cleanTitle(x.title, town.name, x.desc);
     const m = cands.find(c => c.wikipedia === x.title) || findMatch(name, x.lat, x.lng);
     if (m) { m.links = x.links; m.photo ||= x.photo; m.desc ||= x.desc; return; }
     cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, links: x.links, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
