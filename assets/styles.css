@@ -1744,3 +1744,5 @@ html[data-vt^=tab]::view-transition-old(tabpane){animation-duration:.12s}
 @keyframes tabinR{from{opacity:0;transform:translateX(22px)}}
 @keyframes tabinL{from{opacity:0;transform:translateX(-22px)}}
 html[data-vt^=tab]::view-transition-old(tabpane),html[data-vt^=tab]::view-transition-new(tabpane){height:auto;object-fit:none;object-position:top left}
+.tcard.past{filter:saturate(.55);opacity:.86}
+.tcard.past .tc-soon{display:none}

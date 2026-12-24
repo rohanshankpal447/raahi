@@ -18,7 +18,10 @@ export async function render(el, r) {
   const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= today();
   const start = okDate(r.query.start) ? r.query.start : addDays(today(), 30);
   const end = okDate(r.query.end) && r.query.end >= start ? r.query.end : addDays(start, 4);
-  const trips = S.trips();
+  // On now first, then the next ones by date, then past trips at the end.
+  const t0 = today(), endOf = t => t.end?.date || t.start?.date || '';
+  const stage = t => (t.start?.date || '') <= t0 && endOf(t) >= t0 ? 0 : endOf(t) >= t0 || !t.start?.date ? 1 : 2;
+  const trips = S.trips().slice().sort((a, b) => stage(a) - stage(b) || (stage(a) === 2 ? endOf(b).localeCompare(endOf(a)) : String(a.start?.date || '9').localeCompare(String(b.start?.date || '9'))));
   let recent = [];
   try { recent = Object.values(JSON.parse(localStorage.getItem('raahi.cache') || '{}')).map(x => x.v?.town).filter(Boolean).slice(0, 6); } catch {}
 
@@ -75,9 +78,10 @@ export async function render(el, r) {
     <div class="tripgrid">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null;
       const href = t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`;
       const when = t.custom ? `${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${fmtDay(first)}` : ''}` : `${fmtDay(t.start.date)} to ${fmtDay(t.end.date)}`;
-      const soon = away != null && away >= 0 && away <= 120 ? (away === 0 ? 'Today' : away === 1 ? 'Tomorrow' : `In ${away} days`) : '';
+      const last = t.end?.date || first, total = first && last ? diffDays(first, last) + 1 : 0;
+      const soon = away != null && away < 0 && last && diffDays(today(), last) >= 0 ? `Day ${1 - away} of ${total}` : away != null && away >= 0 && away <= 120 ? (away === 0 ? 'Today' : away === 1 ? 'Tomorrow' : `In ${away} days`) : '';
       // A cover photo and the name, like a trip in Airbnb or Apple Photos; everything else is one tap away.
-      return `<article class="tcard"><a class="tc-a" href="${href}"><span class="tc-fill" style="--h:${[...String(t.title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}"></span>${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+      return `<article class="tcard${last && last < today() ? ' past' : ''}"><a class="tc-a" href="${href}"><span class="tc-fill" style="--h:${[...String(t.title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}"></span>${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
         <span class="tc-txt">${soon ? `<span class="tc-soon">${esc(soon)}</span>` : ''}<b style="view-transition-name:trip-${esc(String(t.id).replace(/[^a-z0-9_-]/gi, ''))}">${esc(t.title)}</b><span>${esc(when)}</span></span></a>
         <button class="icbtn tc-more" type="button" data-tripmore="${id}" aria-label="More for ${esc(t.title)}">${icon('more')}</button></article>`; }).join('')}</div>
   </div></section>` : ''}
