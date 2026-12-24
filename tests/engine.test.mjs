@@ -284,3 +284,15 @@ test('a sight on the road is visited on the drive day, with the detour in its re
   const w2 = plan2.days.flatMap(d => d.items).find(x => x.place?.id === way[0].place.id);
   assert.match(w2.why[0], /about 6 km there and back off the road/);
 });
+
+test('between stops: a short walk, a drive, and a hop the plan has too little time for', async () => {
+  const { hop } = await import('../js/extras.js');
+  const A = { id: 'a', lat: 25.44, lng: 75.64 }, B = { id: 'b', lat: 25.444, lng: 75.642 }, C = { id: 'c', lat: 25.50, lng: 75.70 };
+  const w = hop({ kind: 'place', e: 600, place: A }, { kind: 'place', s: 620, place: B });
+  assert.equal(w.walk, true); assert.ok(w.min >= 3 && w.min <= 10);
+  const d = hop({ kind: 'place', e: 600, place: A }, { kind: 'place', s: 620, place: C });
+  assert.equal(d.walk, false); assert.ok(d.km > 10); assert.equal(d.tight, true);
+  assert.equal(hop({ kind: 'place', e: 600, place: A }, { kind: 'place', s: 700, place: C }).tight, false);
+  assert.equal(hop({ kind: 'travel', e: 600, place: A }, { kind: 'place', s: 620, place: C }), null);
+  assert.equal(hop({ kind: 'place', e: 600, place: { ...A, approx: true } }, { kind: 'place', s: 620, place: C }), null);
+});

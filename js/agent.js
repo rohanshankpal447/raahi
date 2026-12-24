@@ -4,13 +4,15 @@
 //    must see Ranthambore, Bundi and Chittorgarh"
 import { addDays, today } from './ui.js';
 
+// A whole word that is a month ("mar", "march"), not a place that starts like one (Margao, Junagadh, Mayapur).
+const isMonth = w => /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i.test(String(w || '').trim().split(/\s+/)[0]);
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, couple: 2 };
 const pad = n => String(n).padStart(2, '0');
 const num = w => /^\d+$/.test(w) ? +w : NUM[w.toLowerCase()];
 const cap = s => s.replace(/\s+/g, ' ').trim().replace(/^(the|a)\s+/i, '').replace(/[.,;:!?]+$/, '').replace(/\b([a-z])/g, (m, c) => c.toUpperCase());
 // Words that end a place name.
-const STOP = '(?=\\s+(?:to|for|in|on|from|with|over|during|this|next|by|and|then|starting|leaving|around|within|under|on a|budget|mid|low|high|luxury|must|shortlist|covering|including|we|i|me|my)\\b|[,.;!?]|$)';
+const STOP = '(?=\\s+(?:to|for|in|on|from|with|over|during|this|next|by|and|then|starting|leaving|around|within|under|on a|budget|mid|low|high|luxury|must|shortlist|covering|including|we|i|me|my)\\b|\\s+\\d|[,.;!?]|$)';
 const PLACE = "([A-Za-z][A-Za-z .'()&-]{1,40}?)";
 
 function nextDate(month, day, now) {
@@ -36,6 +38,10 @@ function clock(s) {
   return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : '';
 }
 const modeOf = s => /\btrain|rail\b/.test(s) ? 'train' : /\bfl(?:y|ight)\b/.test(s) ? 'flight' : /\bbus\b/.test(s) ? 'bus' : /\b(?:bikes?|motorbikes?|motorcycles?|bullet|royal enfield|riding|ride)\b/.test(s) ? 'bike' : /\b(?:drive|driving|car|road ?trip|self drive)\b/.test(s) ? 'car' : '';
+const TRIP_WORDS = 'backpacking|backpack|road|roadtrip|bike|biking|motorbike|motorcycle|cycling|family|families|solo|honeymoon|babymoon|diwali|deepavali|holi|christmas|xmas|eid|navratri|durga puja|pongal|onam|weekend|rafting|yoga|trekking|trek|camping|taking|first|girls|boys|friends|office|college|work|business|anniversary|birthday|bachelor|bachelorette|pilgrimage|spiritual|wildlife|beach|beaches|hill|hills|mountain|mountains|snow|heritage|foodie|shopping|adventure|luxury|budget|cheap|relaxing|vacation|holiday|tour|trip|long|short|quick|plan|planning|summer|winter|monsoon|new year|scuba|diving|skiing|paragliding';
+const TRIP_WORD = new RegExp(`^(?:${TRIP_WORDS})$`, 'i');
+// "Leh Ladakh bike" is Leh Ladakh; "Rishikesh rafting" is Rishikesh.
+const trimTrip = s => { const w = String(s || '').trim().split(/\s+/); while (w.length > 1 && TRIP_WORD.test(w[w.length - 1])) w.pop(); return w.join(' '); };
 const NOT_PLACE = new RegExp(`^(?:${[...WDS, 'morning', 'afternoon', 'evening', 'night', 'safari', 'safaris', 'wedding', 'back', 'home', 'train', 'flight', 'bus', 'day', 'days', 'we', 'i', 'it', 'there', 'both', 'next', 'the', 'a', 'our', 'my', 'friend', 'friends', 'attend', 'leave', 'return', 'come', 'reach', 'stay', 'rest', 'explore', 'just', 'also', 'go', 'head', 'drive', 'take', 'catch', 'by', 'in', 'on', 'at', 'for'].join('|')})$`, 'i');
 
 export function parseTripPrompt(raw, now = today()) {
@@ -51,40 +57,67 @@ export function parseTripPrompt(raw, now = today()) {
 
   // Base home: "from Mumbai", "based in Pune", "I live in Delhi", "home is Bengaluru".
   const home = clean.match(new RegExp(`\\b(?:from|based in|based out of|live in|living in|home is|home in|base is|base location is|starting from|leaving from|start from)\\s+${PLACE}${STOP}`, 'i'));
-  if (home) out.home = cap(home[1]);
+  if (home && !isMonth(home[1]) && !/^\d/.test(home[1])) out.home = cap(home[1]);
   // Destination: "to Rajasthan", "trip to Kerala", "visit Japan", "go to Goa".
-  const dest = clean.match(new RegExp(`\\b(?:to|visit|visiting|explore|exploring|holiday in|vacation in|trip in|travel(?:ling)? in)\\s+${PLACE}${STOP}`, 'i'));
-  if (dest && !/^(see|visit|go|do|be|the|a|mon|tues?|wed|thur?s?|fri|sat|sun)$/i.test(dest[1].trim()) && !NOT_PLACE.test(dest[1].trim().split(' ')[0])) out.dest = cap(dest[1]);
+  // Every match, not just the first: in "trip in june for 5 days to coorg" the month is skipped and Coorg is kept.
+  const dests = [...clean.matchAll(new RegExp(`\\b(?:to|visit|visiting|explore|exploring|holiday in|vacation in|trip in|travel(?:ling)? in)\\s+${PLACE}${STOP}`, 'gi'))];
+  const dest = dests.find(d => !/^(see|visit|go|do|be|the|a|mon|tues?|wed|thur?s?|fri|sat|sun)$/i.test(d[1].trim()) && !NOT_PLACE.test(d[1].trim().split(' ')[0]) && !isMonth(d[1]) && !TRIP_WORD.test(d[1].trim().split(' ')[0]));
+  if (dest) out.dest = cap(trimTrip(dest[1]));
   // "rajasthan trip - feb 19 ... to sawai madhopur": the region leads, the "to" place is the first stop.
   const leadLow = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/i);
   let firstStop = '';
-  if (leadLow && !/^(i|we|my|our|a|the|weekend|family|solo|honeymoon|long|plan|trip|this|next|one|day|short|quick|road|vegetarian|veg|vegan|jain|budget|cheap|luxury|backpacking|girls|boys|friends|office|college|work|business|anniversary|birthday)$/i.test(leadLow[1].split(' ')[0])) {
-    const region = cap(leadLow[1]);
+  if (leadLow && !TRIP_WORD.test(leadLow[1].split(' ')[0]) && !/^(i|we|my|our|a|the|weekend|family|solo|honeymoon|long|plan|trip|this|next|one|day|short|quick|road|vegetarian|veg|vegan|jain|budget|cheap|luxury|backpacking|girls|boys|friends|office|college|work|business|anniversary|birthday)$/i.test(leadLow[1].split(' ')[0])) {
+    const region = cap(trimTrip(leadLow[1]));
     if (out.dest && out.dest.toLowerCase() !== region.toLowerCase()) firstStop = out.dest;
     out.dest = region;
   }
   // "Kerala trip ...", "Japan 8 days ...", "Udaipur 20 to 24 Feb": the place leads the sentence.
   if (!out.dest) {
-    const lead = clean.match(/^\s*([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|\d|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?:to|till|-))/) || clean.match(/\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/);
-    if (lead && !/^(I|We|My|Our|A|The|Weekend|Family|Solo|Honeymoon|Long|Plan|Trip)$/.test(lead[1])) out.dest = cap(lead[1]);
+    const lead = clean.match(/^\s*([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2})\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|\d+|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?:to|till|-))/) || clean.match(/\b([A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip)\b/);
+    if (lead && !/^(I|We|My|Our|A|The|Weekend|Family|Solo|Honeymoon|Long|Plan|Trip)$/.test(lead[1]) && !TRIP_WORD.test(lead[1].split(' ')[0])) out.dest = cap(trimTrip(lead[1]));
   }
   // "4 days in munnar", "a week in Ladakh".
   if (!out.dest) {
     const din = clean.match(new RegExp(`\\b(?:days?|nights?|week|weekend|time|honeymoon|vacation|holiday|trip|getaway|tour|break|babymoon|workation)\\s+(?:in|to)\\s+${PLACE}${STOP}`, 'i'));
-    if (din && !NOT_PLACE.test(din[1].split(' ')[0]) && !MON[din[1].toLowerCase().slice(0, 3)]) out.dest = cap(din[1]);
+    if (din && !NOT_PLACE.test(din[1].split(' ')[0]) && !isMonth(din[1])) out.dest = cap(din[1]);
   }
   // A list leads the sentence: "bundi, chittorgarh and udaipur for 6 days".
   if (!out.dest) {
     const W = "(?!(?:and|for|in|on|from|with|this|next|trip|to|by|over|during)\\b)[a-z][a-z.'-]+", X = `${W}(?: ${W}){0,2}`;
     const list = clean.match(new RegExp(`^\\s*(${X}(?:\\s*,\\s*${X})*\\s*(?:,\\s*)?(?:,|\\band\\b|&)\\s*${X})\\s+(?:trip|getaway|holiday|tour|for|in|on|this|next|from|with|\\d)\\b`, 'i'));
-    const parts = list ? list[1].split(/\s*(?:,|\band\b|&)\s*/i).map(x => x.trim()).filter(Boolean) : [];
+    const raw = list ? list[1].split(/\s*(?:,|\band\b|&)\s*/i).map(x => x.trim()).filter(Boolean) : [];
+    // "rishikesh rafting and yoga": the activities are not stops.
+    const parts = raw.map(trimTrip).filter(x => !TRIP_WORD.test(x));
+    if (parts.length === 1 && raw.length > 1 && !NOT_PLACE.test(parts[0].split(' ')[0])) out.dest = cap(parts[0]);
     if (parts.length > 1 && parts.every(x => !NOT_PLACE.test(x.split(' ')[0]) && !/^(i|we|my|our|me|us|you|plan|planning|trip|days?|weekend|family|friends|kids|parents)$/i.test(x.split(' ')[0]))) { out.places = parts.map(cap); out.dest = out.places[0]; }
   }
   // Typed in lower case on a phone: "jageswar dham 3 days from delhi", "kasol for a week".
   if (!out.dest) {
-    const low = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2}?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|from|with|\d|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?:to|till|-))\b/i);
+    const low = clean.match(/^\s*([a-z][a-z.'-]+(?: [a-z][a-z.'-]+){0,2}?)\s+(?:trip|getaway|holiday|vacation|tour|road ?trip|for|in|on|this|next|from|with|\d+|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+(?:to|till|-))\b/i);
     const w = low?.[1].toLowerCase().split(' ')[0];
-    if (low && !NOT_PLACE.test(w) && !/^(i|we|my|our|plan|planning|want|wanna|need|going|go|visit|weekend|family|solo|honeymoon|long|trip|this|next|one|two|three|a|an|the|me|us|budget|cheap|luxury)$/.test(w) && !MON[w.slice(0, 3)] && !/^\d/.test(w)) out.dest = cap(low[1]);
+    if (low && !NOT_PLACE.test(w) && !TRIP_WORD.test(w) && !/^(i|we|my|our|plan|planning|want|wanna|need|going|go|visit|weekend|family|solo|honeymoon|long|trip|this|next|one|two|three|a|an|the|me|us|budget|cheap|luxury)$/.test(w) && !isMonth(w) && !/^\d/.test(w)) out.dest = cap(trimTrip(low[1]));
+  }
+  // "backpacking in Himachal", "Diwali in Jaipur", "rafting in Rishikesh": the kind of trip, then the place.
+  if (!out.dest) {
+    const tw = clean.match(new RegExp(`\\b(?:${TRIP_WORDS})\\s+(?:trip\\s+)?(?:in|to|at|around)\\s+${PLACE}${STOP}`, 'i'));
+    if (tw && !NOT_PLACE.test(tw[1].split(' ')[0]) && !TRIP_WORD.test(tw[1].split(' ')[0]) && !isMonth(tw[1])) out.dest = cap(tw[1]);
+  }
+  // Last try: "march 3 to 7 in Udaipur", "20 to 24 dec at Mount Abu".
+  if (!out.dest) {
+    const inx = clean.match(new RegExp(`\\b(?:in|at)\\s+${PLACE}${STOP}`, 'i'));
+    const w0 = inx?.[1].split(' ')[0] || '';
+    if (inx && !NOT_PLACE.test(w0.toLowerCase()) && !TRIP_WORD.test(w0) && !isMonth(w0) && !/^(a|an|the|my|our|least|most|all|total|mind|advance|time|budget|between|about|around)$/i.test(w0)) out.dest = cap(trimTrip(inx[1]));
+  }
+  // "road trip Jaipur to Udaipur": both ends are stops.
+  if (!out.places.length) {
+    const rt = clean.match(new RegExp(`\\b(?:road ?trip|drive|driving|ride|bike trip|trip)\\s+(?:from\\s+)?([A-Za-z][a-z]+(?: [A-Za-z][a-z]+)?)\\s+to\\s+${PLACE}${STOP}`, 'i'));
+    if (rt && !TRIP_WORD.test(rt[1].split(' ')[0]) && !NOT_PLACE.test(rt[1].split(' ')[0]) && !NOT_PLACE.test(rt[2].split(' ')[0])) { out.places = [cap(rt[1]), cap(rt[2])]; out.dest = out.places[0]; }
+  }
+  // A list of names to end the message: "..., Manali Kasol Tosh" or "..., Manali, Kasol and Tosh".
+  if (!out.places.length) {
+    const tail = text.match(/,\s*((?:[A-Z][a-z]+)(?:\s*(?:,|\band\b|&)?\s*[A-Z][a-z]+){1,4})\s*[.!]?\s*$/);
+    const names = tail ? tail[1].split(/\s*(?:,|\band\b|&)\s*|\s+/).filter(x => x && !TRIP_WORD.test(x) && !NOT_PLACE.test(x.toLowerCase())) : [];
+    if (names.length > 1) out.places = names.map(cap);
   }
   // "to Bangkok and Chiang Mai": both are stops.
   if (out.dest && !out.places.length) {
@@ -123,14 +156,14 @@ export function parseTripPrompt(raw, now = today()) {
 
   // Dates: "20 to 24 Feb", "Feb 20 to 24", "20 Feb to 3 Mar", "on 20 Feb", "2027-02-20".
   let m;
-  if ((m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*([a-z]{3,9})?\s*(?:to|-|till|until)\s*(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\b/)) && MON[m[4].slice(0, 3)]) {
-    const m2 = MON[m[4].slice(0, 3)], m1 = m[2] && MON[m[2].slice(0, 3)] ? MON[m[2].slice(0, 3)] : m2;
+  if ((m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*([a-z]{3,9})?\s*(?:to|-|till|until)\s*(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\b/)) && isMonth(m[4]) && MON[m[4].slice(0, 3)]) {
+    const m2 = MON[m[4].slice(0, 3)], m1 = m[2] && isMonth(m[2]) && MON[m[2].slice(0, 3)] ? MON[m[2].slice(0, 3)] : m2;
     out.start = nextDate(m1, +m[1], now); out.end = nextDate(m2, +m[3], out.start);
-  } else if ((m = t.match(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|-|till|until)\s*(\d{1,2})(?:st|nd|rd|th)?\b/)) && MON[m[1].slice(0, 3)]) {
+  } else if ((m = t.match(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|-|till|until)\s*(\d{1,2})(?:st|nd|rd|th)?\b/)) && isMonth(m[1]) && MON[m[1].slice(0, 3)]) {
     out.start = nextDate(MON[m[1].slice(0, 3)], +m[2], now); out.end = nextDate(MON[m[1].slice(0, 3)], +m[3], out.start);
   } else if ((m = t.match(/\b(\d{4})-(\d{2})-(\d{2})\b/))) {
     out.start = `${m[1]}-${m[2]}-${m[3]}`;
-  } else if ((m = t.match(/\b(?:on|from|starting)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\b/)) && MON[m[2].slice(0, 3)]) {
+  } else if ((m = t.match(/\b(?:on|from|starting)\s+(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\b/)) && isMonth(m[2]) && MON[m[2].slice(0, 3)]) {
     out.start = nextDate(MON[m[2].slice(0, 3)], +m[1], now);
   }
   const fromAt = m && out.start ? m.index + m[0].search(/\d/) : -1;
@@ -138,8 +171,8 @@ export function parseTripPrompt(raw, now = today()) {
   // means leaving home that day and reaching the first stop the next morning.
   let dateAt = fromAt;
   if (!out.start) {
-    const found = [...t.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/g)].filter(x => MON[x[2].slice(0, 3)]).map(x => [nextDate(MON[x[2].slice(0, 3)], +x[1], now), x.index])
-      .concat([...t.matchAll(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b/g)].filter(x => MON[x[1].slice(0, 3)] && /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/.test(x[1])).map(x => [nextDate(MON[x[1].slice(0, 3)], +x[2], now), x.index]))
+    const found = [...t.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/g)].filter(x => isMonth(x[2]) && MON[x[2].slice(0, 3)]).map(x => [nextDate(MON[x[2].slice(0, 3)], +x[1], now), x.index])
+      .concat([...t.matchAll(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?\b/g)].filter(x => isMonth(x[1]) && MON[x[1].slice(0, 3)]).map(x => [nextDate(MON[x[1].slice(0, 3)], +x[2], now), x.index]))
       .sort((a, b) => a[1] - b[1]);
     if (found.length) { out.start = found[0][0]; dateAt = found[0][1]; }
   }
@@ -233,13 +266,15 @@ export function parseTripPrompt(raw, now = today()) {
   if (who) out.travellers = num(who[1]);
   else if (forN) out.travellers = num(forN[1]);
   else if (/\b(solo|alone|by myself|on my own|just me)\b/.test(t)) out.travellers = 1;
-  else if (/\bwith (?:my )?(?:parents|mom and dad|mum and dad)\b/.test(t)) out.travellers = 3;
-  else if (/\b(couple|honeymoon|my wife|my husband|my partner|girlfriend|boyfriend|anniversary|with (?:my )?(?:mom|mum|mother|dad|father|brother|sister|friend))\b/.test(t)) out.travellers = 2;
+  else if (/\b(?:with|taking|take|bring(?:ing)?)\s+(?:my |our )?(?:parents|mom and dad|mum and dad|in-?laws|grandparents)\b/.test(t)) out.travellers = 3;
+  else if (/\b(couple|honeymoon|(?:my |with )(?:wife|husband|partner|spouse|fiance|fiancee|hubby|missus)|girlfriend|boyfriend|anniversary|with (?:my )?(?:mom|mum|mother|dad|father|brother|sister|friend))\b/.test(t)) out.travellers = 2;
   else if (/\bfamily\b/.test(t)) out.travellers = 4;
   else if (/\b(friends|frnds|buddies)\b/.test(t)) out.travellers = 4;
   out.kids = /\b(kids?|children|child|toddler|baby|son|daughter)\b/.test(t);
 
   if (/\b(relaxed|slow|chill|easy|laid back|leisurely|no rush)\b/.test(t)) out.pace = 'light';
+  // Someone who cannot walk far, or older travellers: an easy pace, said in the plan.
+  else if (/\b(?:can'?t|cannot|can not|not able to|unable to|don'?t|do not|won'?t)\s+walk\b|\bknees?\b|\bwheelchair|\bwalking stick|\belderly\b|\bseniors?\b|\bsenior citizens?\b|\bgrandparents\b/.test(t)) out.pace = 'light';
   else if (/\b(packed|intense|cover a lot|maximum|as much as|fast)\b/.test(t)) out.pace = 'intense';
   // Diet, so food picks and the trip brief fit from the first message.
   out.diet = /\bjain\b/.test(t) ? 'jain' : /\bvegan\b/.test(t) ? 'vegan' : /\b(eggetarian|veg but eggs|eggs? (?:is|are) fine)\b/.test(t) ? 'eggetarian' : /\bhalal\b/.test(t) ? 'halal' : /\b(non[- ]?veg(?:etarian)?|meat lover|seafood)\b/.test(t) ? 'nonveg' : /\b(vegetarian|pure veg|veggie|veg)\b/.test(t) ? 'vegetarian' : '';

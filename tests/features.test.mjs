@@ -769,3 +769,22 @@ test('everyday phrasings: honeymoon in X, Hinglish days, weekday ranges, a bare 
   assert.deepEqual([c.dest, c.start, c.end], ['Coorg', '2027-01-01', '2027-01-04']);
   assert.equal(p('udaipur sat to mon').dest, 'Udaipur');
 });
+
+test('persona phrasings: kinds of trip are not places, numbers end names, who comes along', async () => {
+  const { parseTripPrompt } = await import('../js/agent.js');
+  const P = s => parseTripPrompt(s, '2026-12-24');
+  assert.equal(P('family trip with 2 kids to Goa 5 days in january').dest, 'Goa');
+  assert.equal(P('solo trip to Hampi 3 nights').dest, 'Hampi');
+  const bp = P('backpacking in Himachal for 10 days on a tight budget, Manali Kasol Tosh');
+  assert.equal(bp.dest, 'Himachal'); assert.deepEqual(bp.places, ['Manali', 'Kasol', 'Tosh']);
+  assert.equal(P('Leh Ladakh bike trip 8 days in June').dest, 'Leh Ladakh');
+  assert.equal(P('Rishikesh rafting and yoga 4 days').dest, 'Rishikesh');
+  assert.equal(P('Diwali in Jaipur with friends').dest, 'Jaipur');
+  assert.deepEqual(P('road trip Jaipur to Udaipur 5 days by car with parents').places, ['Jaipur', 'Udaipur']);
+  const par = P('taking my parents to Varanasi for 3 days next month, they cannot walk much');
+  assert.equal(par.travellers, 3); assert.equal(par.pace, 'light');
+  assert.equal(P('Kerala 6 days with wife from Bengaluru').travellers, 2);
+  assert.equal(P('want to see Delhi Agra Jaipur in a week from March 3').home, '');
+  assert.equal(P('junagadh 3 days from ahmedabad').dest, 'Junagadh');
+  assert.equal(P('a week in Margao from Pune').dest, 'Margao');
+});

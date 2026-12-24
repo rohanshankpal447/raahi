@@ -43,7 +43,7 @@ function slides(trip, pack, plan) {
   return out;
 }
 
-export function playTrailer(trip, pack, plan, { onShare } = {}) {
+export function playTrailer(trip, pack, plan, { onShare, onStory } = {}) {
   const list = slides(trip, pack, plan);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const back = document.activeElement;
@@ -82,7 +82,7 @@ export function playTrailer(trip, pack, plan, { onShare } = {}) {
     copyEl.innerHTML = `<p class="tr-k">${esc(s.kicker)}</p>${s.where && !s.title.includes(s.where) ? `<p class="tr-w">${esc(s.where)}</p>` : ''}<h2 class="tr-h">${esc(s.title)}</h2>${s.line ? `<p class="tr-l">${esc(s.line)}</p>` : ''}
       ${s.stats ? `<dl class="tr-stats">${s.stats.map(([v, l]) => `<div><dt>${esc(v)}</dt><dd>${esc(l)}</dd></div>`).join('')}</dl>` : ''}
       ${s.foot?.length ? `<p class="tr-f">${s.foot.map(esc).join('<span aria-hidden="true"> / </span>')}</p>` : ''}
-      ${s.kind === 'outro' ? `<div class="tr-acts"><button type="button" class="btn" data-tr="share">${icon('share')} Share the trip</button><button type="button" class="btn ghost" data-tr="again">${icon('play')} Play again</button></div>` : ''}`;
+      ${s.kind === 'outro' ? `<div class="tr-acts"><button type="button" class="btn" data-tr="story">${icon('camera')} Story picture</button><button type="button" class="btn ghost" data-tr="share">${icon('share')} Share the plan</button><button type="button" class="btn ghost" data-tr="again">${icon('play')} Again</button></div>` : ''}`;
     if (!calm) { copyEl.classList.remove('rise'); void copyEl.offsetWidth; copyEl.classList.add('rise'); }
     preload(i + 1);
   };
@@ -118,7 +118,7 @@ export function playTrailer(trip, pack, plan, { onShare } = {}) {
   box.addEventListener('click', e => {
     if (e.target.closest('.tr-x')) { close(); return; }
     const a = e.target.closest('[data-tr]');
-    if (a) { if (a.dataset.tr === 'again') show(0); else { close(); onShare?.(); } return; }
+    if (a) { if (a.dataset.tr === 'again') show(0); else if (a.dataset.tr === 'story') { close(); onStory?.(); } else { close(); onShare?.(); } return; }
     if (performance.now() - downAt > 350) return; // that was a hold, not a tap
     const nav = e.target.closest('.tr-nav');
     if (nav) show(at + (nav.classList.contains('prev') ? -1 : 1));

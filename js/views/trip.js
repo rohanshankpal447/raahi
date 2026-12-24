@@ -22,7 +22,7 @@ import { aiTask, aiCached, aiReady, aiWhyNot } from '../live/aitask.js';
 import { hilly } from '../live/geo.js';
 import { micButton, bindMics } from '../voice.js';
 import { wearAdvice } from '../wear.js';
-import { rainSwaps, rainNote, wetDays, goldenHour, daySteps } from '../extras.js';
+import { rainSwaps, rainNote, wetDays, goldenHour, daySteps, hop } from '../extras.js';
 import { needLeaflet } from '../lazy.js';
 import { addBase } from '../mapbase.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
@@ -487,7 +487,7 @@ function itinerary(el, trip, pack, r) {
   // The trip as full-screen stories, one day at a time (loaded only when played).
   $('#trailer', el)?.addEventListener('click', async () => {
     const { playTrailer } = await import('./trailer.js');
-    playTrailer(trip, pack, plan, { onShare: () => runTool('share') });
+    playTrailer(trip, pack, plan, { onShare: () => runTool('share'), onStory: () => runTool('story') });
   });
   $('#tools').addEventListener('click', async () => {
     const id = esc(trip.id);
@@ -495,6 +495,7 @@ function itinerary(el, trip, pack, r) {
       { href: `#/trip/${id}/setup`, label: 'Edit trip', sub: 'Places, dates, pace', icon: icon('calendar') },
       { href: `#/doc/${id}?print=1`, label: 'PDF', sub: 'One page summary, then days', icon: icon('ticket') },
       { value: 'share', label: 'Share', sub: 'Copy a link to this plan', icon: icon('share') },
+      { value: 'story', label: 'Story picture', sub: 'The trip as one photo to post', icon: icon('camera') },
       { value: 'ics', label: 'Add to calendar', sub: 'Every stop with its time', icon: icon('calendar') },
       { href: `#/live?trip=${id}`, label: 'Live mode', sub: 'Your companion on the day', icon: icon('clock') },
       { value: 'changed', label: 'Plans changed?', sub: 'Late arrival, rest day, slower pace', icon: icon('spark') },
@@ -510,6 +511,12 @@ function itinerary(el, trip, pack, r) {
   currentTool = v => runTool(v);
   async function runTool(v) {
     if (!v) return;
+    if (v === 'story') {
+      toast('Drawing your story picture');
+      try { const { shareStory } = await import('../storycard.js'); const how = await shareStory(trip, pack, plan); if (how === 'saved') toast('Story picture saved to your downloads'); else if (how === 'shared') toast('Shared'); }
+      catch { toast('The picture could not be drawn here. Try Share instead'); }
+      return;
+    }
     if (v === 'refine') { toast('The AI is reviewing durations, best times and tips'); document.getElementById('ai')?.click(); return; }
     if (v === 'dup') {
       const c = JSON.parse(JSON.stringify(trip)); c.id = S.uid(); c.created = Date.now(); c.title = `${trip.title} (copy)`;
@@ -858,14 +865,9 @@ function dayCard(d, i, pack, prof, trip) {
 // Between two stops: how far, and on foot or by road (Wanderlog's most loved detail). Estimates from
 // straight-line distance; a hop longer than the time the plan leaves says so.
 function hopLine(a, b) {
-  const pa = a?.place, pb = b?.place;
-  if (!pa || !pb || a.kind === 'travel' || b.kind === 'travel' || pa.lat == null || pb.lat == null || pa.approx || pb.approx || pa.id === pb.id) return '';
-  const k = kmBetween(pa, pb) * 1.3;
-  if (k < 0.2) return '';
-  const walk = k < 1.2, min = Math.max(3, Math.round(walk ? k / 4.5 * 60 : k / 22 * 60 + 5));
-  const gap = b.s - a.e, tight = !walk && gap >= 0 && min > gap + 10;
-  const km = k < 10 ? k.toFixed(1) : Math.round(k);
-  return `<li class="hop${tight ? ' tight' : ''} noprint"><span>${walk ? `${min} min walk` : `${min} min by road, ${km} km`}${tight ? `, ${gap} min planned: you may run late` : ''}</span></li>`;
+  const h = hop(a, b);
+  if (!h) return '';
+  return `<li class="hop${h.tight ? ' tight' : ''} noprint"><span>${h.walk ? `${h.min} min walk` : `${h.min} min by road, ${h.km} km`}${h.tight ? `, ${h.gap} min planned: you may run late` : ''}</span></li>`;
 }
 
 // "Entry: short." from older AI answers is not a price: drop it.

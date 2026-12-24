@@ -96,3 +96,15 @@ export function daySteps(day) {
   const steps = Math.round(km * 1350 / 500) * 500;
   return { km: Math.round(km * 10) / 10, steps, heavy: steps >= 12000, why: `About ${Math.round(km * 10) / 10} km on foot: walking inside each place (a fort's ramparts, a palace's rooms) and between stops less than a kilometre apart. An estimate, at about 1,350 steps a km` };
 }
+
+// Between two stops in a row: on foot under about a kilometre, else by road (straight line times 1.3,
+// 22 km/h in town plus 5 min to park). tight: the plan leaves clearly less time than the hop needs.
+export function hop(a, b) {
+  const pa = a?.place, pb = b?.place;
+  if (!pa || !pb || a.kind === 'travel' || b.kind === 'travel' || pa.lat == null || pb.lat == null || pa.approx || pb.approx || pa.id === pb.id) return null;
+  const k = kmBetween(pa, pb) * 1.3;
+  if (k < 0.2) return null;
+  const walk = k < 1.2, min = Math.max(3, Math.round(walk ? k / 4.5 * 60 : k / 22 * 60 + 5));
+  const gap = b.s - a.e;
+  return { walk, min, km: k < 10 ? +k.toFixed(1) : Math.round(k), gap, tight: !walk && gap >= 0 && min > gap + 10 };
+}
