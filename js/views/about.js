@@ -46,6 +46,7 @@ export async function render(el) {
         <li><b>Undo:</b> removing a stop or deleting a trip shows Undo for a few seconds.</li>
         <li><b>Take it anywhere:</b> add every stop to your calendar, copy a day or the whole plan as text for a group chat, or make a copy to try another version.</li>
         <li><b>From Explore:</b> any place in a town your trip visits can go straight onto one of its days.</li>
+        <li><b>On any stop:</b> swap it for something similar, move it to another day (Raahi checks it fits first), or add a note such as a booking number; notes print in the PDF.</li>
       </ul>
     </details>
     <details class="faq"><summary>Limits worth knowing</summary>

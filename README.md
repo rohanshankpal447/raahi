@@ -41,6 +41,9 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Keyboard shortcuts**: on a trip, 1, 2 and 3 switch Plan, Book and Essentials; J and K jump a day; A asks the AI; M opens the map; ? lists them.
 - **Undo everywhere**: removing a stop or deleting a trip, itinerary, group or profile shows Undo instead of an "Are you sure?" dialog.
 - **Make a copy**: duplicate a trip to try another version; add any explored place onto a day of a trip in that town.
+- **Change a stop in place**: swap it for the most similar place nearby, move it to another day (tried first, refused with the reason if it cannot fit), or add a note that shows under the stop and prints in the PDF.
+- **Search runs things**: from Ctrl K you can share, add to calendar, report changed plans, copy or refine the open trip, switch traveller and open the shortcuts.
+- **Night atlas look**: a self-hosted Instrument Serif for titles, a champagne accent, each trip opening on its own photograph, and View Transitions so a trip card grows into its page and tabs slide in from their side.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
 - **Long weekends**: holidays plus your own, with the fewest leave days to join them.
 - Works offline once opened, and installs to the home screen.
