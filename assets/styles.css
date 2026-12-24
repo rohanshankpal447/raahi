@@ -1761,3 +1761,4 @@ html[data-vt^=tab]::view-transition-old(tabpane),html[data-vt^=tab]::view-transi
 .trip-hero.has-cover .jn.ev::after{background:#d9b97f;border-color:#d9b97f}
 .trip-hero.has-cover .jn.home b{color:rgba(255,255,255,.78)}
 .trip-hero.has-cover .nightbar{mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.tc-txt b{font-family:var(--serif);font-weight:400;font-size:clamp(26px,3.2vw,30px);letter-spacing:-.01em;line-height:1.05}
