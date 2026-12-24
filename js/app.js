@@ -119,6 +119,7 @@ function init() {
   document.addEventListener('error', e => {
     const im = e.target; if (im?.tagName !== 'IMG') return;
     im.closest('.it-ph')?.classList.remove('it-ph'); im.style.display = 'none';
+    im.closest('.has-cover')?.classList.remove('has-cover');
     const alt = im.nextElementSibling; if (alt?.classList.contains('if-broken')) alt.hidden = false;
   }, true);
   // Live travel mode: a switch in the header. On, the brand opens the live view and the page wears a live accent.

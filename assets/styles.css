@@ -1746,3 +1746,18 @@ html[data-vt^=tab]::view-transition-old(tabpane){animation-duration:.12s}
 html[data-vt^=tab]::view-transition-old(tabpane),html[data-vt^=tab]::view-transition-new(tabpane){height:auto;object-fit:none;object-position:top left}
 .tcard.past{filter:saturate(.55);opacity:.86}
 .tcard.past .tc-soon{display:none}
+/* The trip page opens on its own photograph: full bleed, a night gradient for the words, the title in white serif */
+.trip-hero.has-cover{position:relative;isolation:isolate;color:#fff;padding:clamp(120px,26vw,220px) 0 18px;background:#0b1026;overflow:hidden}
+.trip-hero .th-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.trip-hero.has-cover::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,16,38,.05) 0%,rgba(11,16,38,.25) 40%,rgba(11,16,38,.82) 78%,rgba(11,16,38,.94) 100%)}
+.trip-hero.has-cover h1{color:#fff;text-shadow:0 2px 30px rgba(0,0,0,.35)}
+.trip-hero.has-cover .th-meta{color:rgba(255,255,255,.82)}
+.trip-hero.has-cover .nightbar,.trip-hero.has-cover .jn b,.trip-hero.has-cover .jn{color:#fff}
+.trip-hero.has-cover .jn small{color:rgba(255,255,255,.72)}
+.trip-hero.has-cover .nightbar{--jline:rgba(255,255,255,.45)}
+.trip-hero.has-cover .jn::before{background:linear-gradient(90deg,rgba(217,185,127,.9),rgba(241,220,174,.9))}
+.trip-hero.has-cover .jn::after{background:rgba(11,16,38,.6);border-color:#d9b97f}
+.trip-hero.has-cover .jn.home::after{background:#fff;border-color:#fff}
+.trip-hero.has-cover .jn.ev::after{background:#d9b97f;border-color:#d9b97f}
+.trip-hero.has-cover .jn.home b{color:rgba(255,255,255,.78)}
+.trip-hero.has-cover .nightbar{mask-image:linear-gradient(90deg,#000 85%,transparent)}

@@ -53,6 +53,9 @@ export function planText(trip, plan, { links = true } = {}) {
 let currentTool = null;
 addEventListener('raahi:tool', e => { if (currentTool && /^#\/trip\//.test(location.hash)) currentTool(e.detail); });
 
+// The trip's cover photo, full bleed behind its title; it carries the same name as the photo on the home card.
+const coverImg = trip => trip.cover ? `<img class="th-img" src="${esc(trip.cover)}" alt="" referrerpolicy="no-referrer" fetchpriority="high" style="view-transition-name:${vtName(trip.id)}-img">` : '';
+
 export const vtName = id => `trip-${String(id).replace(/[^a-z0-9_-]/gi, '')}`;
 
 export const travellerProfile = trip => {
@@ -69,7 +72,7 @@ export async function render(el, r) {
   if (trip?.custom) { go(`#/map/${trip.id}?day=0`); return; }
   if (!trip) { el.innerHTML = '<div class="wrap band"><h2>Trip not found</h2><p><a href="#/">Plan a new trip</a></p></div>'; return; }
   // While live data loads: what Raahi is doing, step by step (as Perplexity shows its work), over quiet skeleton days.
-  el.innerHTML = `<section class="trip-hero"><div class="wrap"><h1 style="view-transition-name:${vtName(trip.id)}">${esc(trip.title)}</h1><p class="th-meta">Planning your days. The first time takes 5 to 20 seconds.</p>
+  el.innerHTML = `<section class="trip-hero${trip.cover ? ' has-cover' : ''}">${coverImg(trip)}<div class="wrap"><h1 style="view-transition-name:${vtName(trip.id)}">${esc(trip.title)}</h1><p class="th-meta">Planning your days. The first time takes 5 to 20 seconds.</p>
     <ol class="buildsteps" id="ld" aria-live="polite"><li>Gathering live places, hours and photos</li></ol></div></section>
     <section class="band"><div class="wrap narrow"><div class="skel"></div><div class="skel"></div><div class="skel short"></div></div></section>`;
   const step = m => { const ol = document.getElementById('ld'); if (!ol) return; const last = ol.lastElementChild;
@@ -243,7 +246,9 @@ function itinerary(el, trip, pack, r) {
   const nightsBar = `<ol class="journey" aria-label="Your route">${trip.home?.name ? `<li class="jn home"><b>${esc(trip.home.name)}</b><small>${esc(shortDay(trip.outDate || trip.start.date))}</small></li>` : ''}${bases.map(b => `<li class="jn${b.ev ? ' ev' : ''}"><b>${esc(townName(pack, b.town))}</b><small>${b.nights} night${b.nights > 1 ? 's' : ''}${b.ev ? `, ${esc(b.ev)}` : ''}</small></li>`).join('')}${trip.home?.name ? `<li class="jn home"><b>${esc(trip.home.name)}</b><small>${esc(shortDay(trip.end.date))}</small></li>` : ''}</ol>`;
 
   // The trip's cover on the home page: the first photo in the plan.
-  const cover = plan.days.flatMap(d => d.items).find(x => x.place?.photo)?.place.photo || '';
+  // The cover is the trip's best-known sight with a photo (a must-see before a hidden gem), not just the first photo.
+  const cover = plan.days.flatMap(d => d.items).filter(x => x.place?.photo && x.place.kind !== 'meal')
+    .sort((a, b) => (b.place.prio || 0) - (a.place.prio || 0) || (b.place.score || 0) - (a.place.score || 0))[0]?.place.photo || '';
   if (cover && trip.cover !== cover) { trip.cover = cover; S.saveTrip(trip); }
   const alarms = bookingAlarms(trip, pack, plan);
   // One list of what to book, so the step, the fold and the card always show the same number.
@@ -255,7 +260,7 @@ function itinerary(el, trip, pack, r) {
   const sel = t => (t === tab ? ' aria-selected="true"' : ' aria-selected="false"');
 
   el.innerHTML = `
-  <section class="trip-hero"><div class="wrap">
+  <section class="trip-hero${trip.cover ? ' has-cover' : ''}">${coverImg(trip)}<div class="wrap">
     <h1 style="view-transition-name:${vtName(trip.id)}">${esc(trip.title)}</h1>
     <p class="th-meta">${esc(range)} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''}</p>
     <div class="nightbar">${nightsBar}</div>
