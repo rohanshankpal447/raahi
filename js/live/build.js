@@ -14,7 +14,7 @@ import { googleKey, isOn } from '../connectors.js';
 import { today, slug } from '../ui.js';
 import { BIG_PARK } from '../booking.js';
 
-const VERSION = 4;
+const VERSION = 5;
 // If OpenStreetMap's servers fail, skip them for five minutes so other towns load fast.
 let osmFailAt = 0;
 const osmDown = () => Date.now() - osmFailAt < 3e5;
