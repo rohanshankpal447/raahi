@@ -72,8 +72,12 @@ export function goldenHour(it, town, date) {
   const s = sunTimes(town.lat, town.lng, date);
   const m = x => { const [h, mm] = x.split(':').map(Number); return h * 60 + mm; };
   const set = m(s.set), rise = m(s.rise);
-  if (it.s < set + 5 && it.e > set - 50) return { kind: 'sunset', at: s.set, why: `You are here at golden hour: sunset is about ${s.set} on this date` };
-  if (it.s < rise + 50 && it.e > rise - 10) return { kind: 'sunrise', at: s.rise, why: `You are here in the soft early light: sunrise is about ${s.rise} on this date` };
+  // Sunset light: outdoors, not inside a temple or museum. Sunrise light: only over water or from a height.
+  const n = String(p.name).toLowerCase();
+  const indoor = /\b(temple|mandir|museum|gallery|haveli|church|mosque|masjid)\b/.test(n);
+  const view = /\b(lake|sagar|sarovar|ghat|beach|river|dam|reservoir|fort|garh|peak|hill|point|viewpoint|dunes?)\b/.test(n);
+  if (!indoor && it.s < set + 5 && it.e > set - 50) return { kind: 'sunset', at: s.set, view, why: `You are here at golden hour: sunset is about ${s.set} on this date` };
+  if (view && it.s < rise + 50 && it.e > rise - 10) return { kind: 'sunrise', at: s.rise, view, why: `You are here in the soft early light: sunrise is about ${s.rise} on this date` };
   return null;
 }
 
@@ -150,4 +154,13 @@ export function climb(p) {
   if (!m) return null;
   const steps = t.match(/(\d[\d,]{2,5})\s+steps/i);
   return { say: steps ? `A climb: about ${steps[1]} steps (from its description)` : `A climb: ${/trek|summit/i.test(m[0]) ? 'a walk uphill' : /step|stair/i.test(m[0]) ? 'many steps' : 'steep ramps or a hilltop'} (from its description). Ask about a jeep, lift or doli at the gate` };
+}
+
+// One golden-hour chip a day: the best-placed stop (a lake, fort or viewpoint before a garden), so the chip
+// stays special. Returns the place id that gets it, or null.
+export function goldenPick(day, townOf) {
+  const c = (day?.items || []).map(it => ({ it, g: it.place ? goldenHour(it, townOf(it.place.town), day.date) : null })).filter(x => x.g);
+  if (!c.length) return null;
+  c.sort((a, b) => (b.g.kind === 'sunset') - (a.g.kind === 'sunset') || b.g.view - a.g.view || (b.it.place.prio || 0) - (a.it.place.prio || 0));
+  return c[0].it.place.id;
 }

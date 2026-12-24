@@ -332,3 +332,14 @@ test('packing: the bag rule when flying within India', async () => {
   assert.equal(has(packList({ days: [{ stops: [] }], flying: false })), false);
   assert.equal(has(packList({ days: [{ stops: [] }], flying: true, intl: true })), false);
 });
+
+test('golden hour: one chip a day, never inside a temple, sunrise only for views', async () => {
+  const { goldenHour, goldenPick } = await import('../js/extras.js');
+  const town = { id: 'u', lat: 24.58, lng: 73.68 };
+  const at = (name, s, e, prio = 2) => ({ kind: 'place', s, e, place: { id: name, town: 'u', name, cat: ['heritage'], prio } });
+  assert.equal(goldenHour(at('Jagdish Temple', 1090, 1150), town, '2027-02-15'), null);
+  assert.equal(goldenHour(at('Gulab Bagh garden', 425, 485), town, '2027-02-15'), null); // a garden at sunrise: no chip
+  assert.equal(goldenHour(at('Fateh Sagar Lake', 425, 485), town, '2027-02-15')?.kind, 'sunrise');
+  const day = { date: '2027-02-15', items: [at('Central Park garden', 1015, 1075, 3), at('Fateh Sagar Lake', 1025, 1085, 2)] };
+  assert.equal(goldenPick(day, () => town), 'Fateh Sagar Lake');
+});

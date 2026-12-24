@@ -22,7 +22,7 @@ import { aiTask, aiCached, aiReady, aiWhyNot } from '../live/aitask.js';
 import { hilly } from '../live/geo.js';
 import { micButton, bindMics } from '../voice.js';
 import { wearAdvice } from '../wear.js';
-import { rainSwaps, rainNote, wetDays, goldenHour, daySteps, hop, fairFare, busyNote, climb } from '../extras.js';
+import { rainSwaps, rainNote, wetDays, goldenHour, goldenPick, daySteps, hop, fairFare, busyNote, climb } from '../extras.js';
 import { needLeaflet } from '../lazy.js';
 import { addBase } from '../mapbase.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
@@ -924,7 +924,7 @@ function dayCard(d, i, pack, prof, trip) {
     <header class="dh"><div class="dh-l"><p class="dh-k">Day ${i + 1} · ${esc(title)}${d.rest ? ' · rest day' : ''}</p><h3>${esc(fmtDay(d.date))}</h3>${(() => { const st = daySteps(d); return st && st.steps >= 1500 ? `<p class="dh-s">${st.heavy ? 'A walking day, about' : 'About'} ${esc(st.steps.toLocaleString('en-IN'))} steps ${whyChip([st.why], 'How steps are worked out')}</p>` : ''; })()}</div>
       <button class="icbtn noprint" type="button" data-daymenu="${i}" data-route="${esc(route)}" data-date="${esc(d.date)}" data-rest-on="${d.rest ? 1 : ''}" aria-label="Day ${i + 1} options">${icon('more')}</button></header>
     <div class="rainslot noprint" data-rain="${esc(d.date)}"></div>
-    <ol class="tl">${d.items.map((it, k) => hopLine(prevStop(d.items, k), it, !!pack.costs, i, k) + item(it, prof, d.date, trip, i, k, pack)).join('')}</ol>
+    <ol class="tl">${(() => { const gold = goldenPick(d, id => pack.towns.find(t => t.id === id)); return d.items.map((it, k) => hopLine(prevStop(d.items, k), it, !!pack.costs, i, k) + item(it, prof, d.date, trip, i, k, pack, gold)).join(''); })()}</ol>
     <div class="dpicks noprint" data-dp="${i}"></div>
     ${d.gapIdeas?.length ? `<p class="gapline">${d.rest && !d.event ? 'If you feel like a short outing' : `If ${esc(d.event?.title || 'the event')} leaves a gap`}: ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(', ')}</p>` : ''}
   </article>`;
@@ -953,9 +953,9 @@ const durText = m => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m
 
 // One calm line per stop: time, name, and at most one signal (book now, hidden gem, added by you).
 // Everything else (why, tips, hours, links, remove) opens in a sheet when the stop is tapped.
-function item(it, prof, date, trip = {}, di = 0, k = 0, pack = null) {
+function item(it, prof, date, trip = {}, di = 0, k = 0, pack = null, gold = null) {
   const p = it.place;
-  const gh = p && pack ? goldenHour(it, pack.towns.find(t => t.id === p.town), date) : null;
+  const gh = p && pack && p.id === gold ? goldenHour(it, pack.towns.find(t => t.id === p.town), date) : null;
   const badge = p ? (bookBadge(p, date) || (it.pinned ? '<span class="chip acc">Added by you</span>' : '') || (gh ? `<span class="chip gold">${gh.kind === 'sunset' ? 'Golden hour' : 'Sunrise light'}</span>` : '') || (p.gem ? '<span class="chip gem">Hidden gem</span>' : '')) : '';
   // "Drive A to B (130 km, about 2.5 h)": the name says where, the small line says how far and how long.
   const kmIn = it.kind === 'travel' ? (it.title.match(/\((\d[\d,]*) km/) || [])[1] : '';
