@@ -1767,3 +1767,4 @@ html[data-vt^=tab]::view-transition-old(tabpane),html[data-vt^=tab]::view-transi
 .xhero h1{text-shadow:0 2px 30px rgba(0,0,0,.35)}
 .tipsmore summary{cursor:pointer;font-weight:600;color:var(--ind2);padding:6px 0;list-style:none}
 .tipsmore summary::-webkit-details-marker{display:none}
+.it-note{display:block;margin-top:4px;padding:6px 10px;border-radius:10px;background:light-dark(#fbf6ea,#22201a);border:1px solid light-dark(#efe2c3,#3a3424);color:light-dark(#5b4a22,#e8d8b2);font-size:13px;line-height:1.35;white-space:pre-wrap}

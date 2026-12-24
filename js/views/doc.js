@@ -132,7 +132,7 @@ function page(trip, M, places, r) {
         p.rating ? `${esc(p.rating)} on Google` : ''
       ].filter(Boolean).join(' · ');
       const sub = [p.tip, p.fee ? `Entry: ${p.fee}` : '', p.blurb && !p.tip ? p.blurb : ''].filter(Boolean).join(' ');
-      const mine = notes[noteKey(s)];
+      const mine = notes[noteKey(s)] || (p.id && trip.notes?.[p.id]) || '';
       return `${legRow}<tr class="d-stop"><td class="d-t">${t != null ? esc(toHM(t)) : ''}${s.end && s.end !== t && s.end < 1440 ? `<br><span>to ${esc(toHM(s.end))}</span>` : ''}</td>
         <td>${numOf.get(s) ? `<b class="d-n">${numOf.get(s)}</b>` : ''}<a class="d-name" href="${esc(link)}">${esc(s.kind === 'stay' ? s.name : s.kind === 'travel' ? `Arrive in ${s.name}` : s.name)}</a>${bits ? `<div class="d-bits">${bits}</div>` : ''}${sub ? `<div class="d-sub">${esc(sub.slice(0, 240))}</div>` : ''}${mine ? `<div class="d-note">My note: ${esc(mine)}</div>` : ''}</td></tr>`;
     }).join('');

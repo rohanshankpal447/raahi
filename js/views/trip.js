@@ -364,6 +364,16 @@ function itinerary(el, trip, pack, r) {
         // Gmail-style undo: the stop and its pin come back exactly as they were.
         toast(`${p.name} removed`, { label: 'Undo', fn: () => { const t = S.getTrip(trip.id); if (!t) return; t.skip = (t.skip || []).filter(x => !ids.includes(x)); try { S.unlearn(S.active(), p, 'skip'); } catch { /* profile store busy */ } if (pinned) t.pins = { ...(t.pins || {}), [p.id]: pinned }; S.saveTrip(t); if (location.hash.includes(trip.id)) render(document.getElementById('view'), { ...r, query: { keepScroll: 1 } }); toast(`${p.name} is back`); } });
       }
+      else if (v === 'note' && p) {
+        const was = trip.notes?.[p.id] || '';
+        await sheet({ title: p.name, sub: 'Only you see this, on this device. It also prints in the PDF.', html: `<label class="f"><span class="sr">Note</span><textarea id="note-in" rows="4" maxlength="400" placeholder="PNR 2456789012, meet Rahul at the east gate, carry cash for the boat">${esc(was)}</textarea></label><div class="row"><button class="btn" id="note-ok" type="button">Save note</button>${was ? '<button class="ghost" id="note-del" type="button">Remove note</button>' : ''}</div>`,
+          onOpen: (sh, done) => {
+            const box = sh.querySelector('#note-in'); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
+            const put = v => { const t = S.getTrip(trip.id) || trip; t.notes = { ...(t.notes || {}) }; if (v) t.notes[p.id] = v; else delete t.notes[p.id]; S.saveTrip(t); trip.notes = t.notes; done(null); render(document.getElementById('view'), { ...r, query: { keepScroll: 1 } }); toast(v ? 'Note saved' : 'Note removed'); };
+            sh.querySelector('#note-ok').addEventListener('click', () => put(box.value.trim()));
+            sh.querySelector('#note-del')?.addEventListener('click', () => put(''));
+          } });
+      }
       else if ((v === 'move' || v === 'swap') && p) {
         const before = { pins: { ...(trip.pins || {}) }, skip: [...(trip.skip || [])] };
         const undo = () => { const t = S.getTrip(trip.id); if (!t) return; t.pins = before.pins; t.skip = before.skip; S.saveTrip(t); if (location.hash.includes(trip.id)) render(document.getElementById('view'), { ...r, query: { keepScroll: 1 } }); toast('Back as it was'); };
@@ -820,7 +830,7 @@ function item(it, prof, date, trip = {}, di = 0, k = 0) {
   return `<li class="it kd-${esc(it.kind)}"><time>${toHM(it.s)}</time>
     <button type="button" class="it-b" data-it="${di}:${k}">
       ${p?.photo ? `<img class="it-img" src="${esc(p.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-      <span class="it-main"><span class="it-t">${esc(shortTitle(it))}</span>${meta || badge ? `<span class="it-m">${meta ? `<span>${esc(meta)}</span>` : ''}${badge}</span>` : ''}</span>
+      <span class="it-main"><span class="it-t">${esc(shortTitle(it))}</span>${meta || badge ? `<span class="it-m">${meta ? `<span>${esc(meta)}</span>` : ''}${badge}</span>` : ''}${p && trip.notes?.[p.id] ? `<span class="it-note">${esc(trip.notes[p.id])}</span>` : ''}</span>
     </button>${it.kind === 'meal' && !p ? '<div class="mealpicks noprint" data-meal></div>' : ''}</li>`;
 }
 
@@ -848,6 +858,7 @@ function itemSheet(it, date, trip, pack) {
   const items = [];
   if (p?.eat) items.push({ value: 'uneat', label: 'Remove this restaurant', icon: icon('close'), danger: true });
   else if (it.pinned) items.push({ value: 'unpin', label: 'Undo: back to the automatic plan', icon: icon('back') });
+  if (p) items.push({ value: 'note', label: trip.notes?.[p.id] ? 'Edit your note' : 'Add a note', sub: trip.notes?.[p.id] ? trip.notes[p.id].slice(0, 60) : 'A booking number, who meets where, a reminder', icon: icon('chat') });
   if (p && !p.eat && p.kind !== 'meal') {
     items.push({ value: 'swap', label: 'Swap for something similar', sub: 'The same kind of place nearby', icon: icon('spark') });
     items.push({ value: 'move', label: 'Move to another day', sub: 'Pick the day; the plan fits around it', icon: icon('calendar') });
