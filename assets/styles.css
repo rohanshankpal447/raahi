@@ -1700,3 +1700,35 @@ h2:not(.set-h):not(.sr):not(.doc h2){font-size:clamp(28px,3.4vw,38px)}
 .vt #view > section{animation:none}
 #view[data-still] > section{animation:none}
 @media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+/* Touch and motion: things answer the finger, sheets arrive on a soft spring */
+.sheet-bg{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);background:rgba(8,11,28,.38)}
+.sheet{animation:sheetup .42s cubic-bezier(.16,1,.3,1)}
+@media(min-width:760px){.sheet{animation:sheetpop .32s cubic-bezier(.16,1,.3,1)}}
+@keyframes sheetpop{from{opacity:0;transform:translateY(10px) scale(.97)}}
+.btn,.ghost,.pill,.st,.tc-a,.lv-tile,.it-b,.cmdk-it,.sortbtn,.icbtn,.u-chip,.seg-b{transition:transform .18s cubic-bezier(.2,.9,.3,1),background-color .18s,box-shadow .18s,border-color .18s}
+.btn:active,.ghost:active,.pill:active,.st:active,.lv-tile:active,.it-b:active,.sortbtn:active,.icbtn:active,.u-chip:active,.seg-b:active{transform:scale(.97)}
+.tcard:active .tc-a{transform:scale(.985)}
+:focus-visible{outline:2px solid #6f8cff;outline-offset:2px;border-radius:8px}
+/* Toast: frosted night glass, the action in champagne; it rises above the Ask button on a trip */
+#toast{background:rgba(14,19,44,.9);color:#fff;backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 12px 32px rgba(8,11,28,.28),inset 0 0 0 .5px rgba(255,255,255,.12);padding:11px 18px;font-weight:500;z-index:3600}
+.toast-act{color:#e8cf9b;text-decoration:none;margin-left:10px;padding-left:12px;border-left:1px solid rgba(255,255,255,.18)}
+.toast-act:hover{color:#fff}
+body:has(.askfab) #toast{bottom:86px}
+@keyframes sheetslide{from{transform:translateY(100%)}}
+@media(max-width:759px){.sheet{animation:sheetslide .44s cubic-bezier(.16,1,.3,1)}}
+/* One-column sheets read as an action list (iOS): icon left, label and a quiet line, hairlines between */
+.sheet-grid.c1{display:grid;gap:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:light-dark(#fbfbfe,#0c1228)}
+.sheet-grid.c1 .st{grid-template-columns:auto 1fr;column-gap:12px;row-gap:1px;align-items:center;border:0;border-radius:0;border-top:1px solid var(--line);background:transparent;padding:12px 14px;min-height:56px}
+.sheet-grid.c1 .st:first-child{border-top:0}
+.sheet-grid.c1 .st .st-ic{grid-row:span 2;width:32px;height:32px;border-radius:10px}
+.sheet-grid.c1 .st .st-l{font-weight:600}
+.sheet-grid.c1 .st .st-s{grid-column:2}
+.sheet-grid.c1 .st:hover{background:light-dark(#f1f3fb,#131b3a)}
+.sheet-grid.c1 .st:active{transform:none;background:light-dark(#e9ecf8,#172045)}
+.sheet-grid.c1 .st.danger .st-l{color:#c0392b}
+.rich .sheet-grid.c1{margin-top:14px}
+/* Toast sizes to its words and keeps Undo on the same line */
+#toast{left:16px;right:16px;margin:0 auto;width:fit-content;transform:none;align-items:center;gap:0;line-height:1.35}
+.toast-act{flex:none;white-space:nowrap}
+@keyframes toastIn2{from{opacity:0;transform:translateY(14px) scale(.98)}}
+#toast{animation:toastIn2 .34s cubic-bezier(.16,1,.3,1)}

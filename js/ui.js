@@ -30,7 +30,7 @@ export { WD, MO };
 // A short message at the bottom. With an action ({ label, fn }) it shows a button, like Undo, for longer.
 export function toast(msg, action = null) {
   const t = $('#toast');
-  t.textContent = msg; t.style.display = 'block';
+  t.textContent = msg; t.style.display = 'flex';
   if (action) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'toast-act'; b.textContent = action.label;
