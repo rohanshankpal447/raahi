@@ -1645,3 +1645,45 @@ button.pill{font:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.bkrow .bkdone.pop{animation:none}.bkprog i{transition:none}}
 .nodata{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;margin:0 0 14px;border-radius:16px;background:light-dark(#fff7e8,#1d1a10);border:1px solid light-dark(#fde2b3,#3a3118)}
 .nodata p{margin:0;flex:1 1 240px;font-size:14.5px}
+
+/* ===== v9 "Night atlas": the luxury layer =====
+   One memorable thing: large serif titles over night navy, underlined by a champagne hairline that draws in like a route.
+   Everything else stays quiet: system sans for controls, hairlines instead of boxes, one accent colour. */
+@font-face{font-family:"Instrument Serif";src:url("fonts/instrument-serif-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{
+  --serif:"Instrument Serif","Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --gold:light-dark(#9a7a43,#d9b97f);
+  --gold-line:linear-gradient(90deg,rgba(217,185,127,0),#d9b97f 18%,#f1dcae 50%,#d9b97f 82%,rgba(217,185,127,0));
+  --night:#0b1026;
+}
+h1,.brand{font-family:var(--serif);font-weight:400;letter-spacing:-.012em;line-height:1.02}
+h1{font-size:clamp(38px,5.4vw,58px)}
+.brand{font-size:29px;letter-spacing:-.01em}
+.brand b,.brand span,.brand i{color:inherit;background:none}
+.brand::after{width:6px;height:6px;background:#d9b97f;box-shadow:0 0 10px rgba(217,185,127,.65);vertical-align:5px}
+/* Home hero */
+.hero h1{font-size:clamp(46px,9vw,82px);letter-spacing:-.018em;line-height:.98}
+.hero h1::after{height:1.5px;width:min(260px,46%);margin:18px auto 0;background:var(--gold-line);border-radius:0}
+.hero{position:relative;isolation:isolate}
+.hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.07;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+.hero > .wrap{position:relative;z-index:1}
+.hero-sub{font-size:clamp(16px,2.2vw,19px);color:rgba(255,255,255,.72);letter-spacing:.005em}
+/* Trip, explore, live and page titles */
+.trip-hero h1{font-size:clamp(40px,6.6vw,66px);letter-spacing:-.016em;line-height:1}
+.trip-hero .th-meta{letter-spacing:.01em}
+.xhero h1{font-size:clamp(46px,8vw,84px);letter-spacing:-.018em;line-height:.98}
+.lv-hero h1{font:400 clamp(36px,6vw,54px)/1.02 var(--serif);letter-spacing:-.014em}
+.setwrap h1,.band > .wrap > h1{font-size:clamp(40px,5.6vw,60px)}
+h1.h-mid{font-size:clamp(30px,4.4vw,42px)}
+.doc h1{font-family:var(--serif);font-weight:400;letter-spacing:-.01em}
+/* Big numbers read as part of the same voice */
+.big-n,.fp-n b,.kit-count b,.wx-hi,.d-nums b{font-family:var(--serif);font-weight:400;letter-spacing:-.01em}
+.wx-hi{font-size:32px}
+.setwrap .fp-n b{font-size:30px}
+/* A champagne hairline marks what is active, not a slab of colour */
+.daytabs a.on,.daytabs button.on{border-color:var(--gold);box-shadow:inset 0 0 0 .5px var(--gold)}
+::selection{background:rgba(217,185,127,.35)}
+h2:not(.set-h):not(.sr){font-family:var(--serif);font-weight:400;letter-spacing:-.008em;line-height:1.05}
+h2:not(.set-h):not(.sr):not(.doc h2){font-size:clamp(28px,3.4vw,38px)}
+.pane h2,.ess h2{font-size:clamp(28px,3.2vw,36px)}
+.set-h{font-family:inherit}
