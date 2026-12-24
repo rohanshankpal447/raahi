@@ -46,6 +46,11 @@ export async function render(el) {
         <li><b>Play the trip:</b> the button under a trip's title plays it as full-screen stories, a day at a time. After you are back it becomes Relive the trip.</li>
         <li><b>Rain plan:</b> when rain is likely on a day (a forecast of 50 percent or more, or a wet date last year), the day offers an indoor plan that swaps open-air stops for covered ones in the same town. One tap switches it back.</li>
         <li><b>Stops on the way:</b> on drives of 120 km or more, well-known sights within a few km of the road can join the drive day, with the detour in their reason.</li>
+        <li><b>Start from a group chat:</b> paste a WhatsApp chat into the box (or More ways to start, From a group chat). Raahi counts who is in it, picks the place named most and reads the latest dates, length and budget.</li>
+        <li><b>Getting there:</b> tap the line between two stops for the walk or ride, a fair auto fare from city meter rates (so nobody pays three times the meter), directions and ride apps with both ends filled in.</li>
+        <li><b>Booking dates in your calendar:</b> on the Book tab, Remind me on each date saves when train tickets open (08:00, 60 days ahead), when Tatkal opens, and when permits and stays should be booked, each with an alarm.</li>
+        <li><b>Busy days:</b> public holidays and the long weekends around them get a quiet line: expect crowds, go early.</li>
+        <li><b>Send today to family:</b> in Share, one message with where you will be, the night stop and a check-in time.</li>
         <li><b>Small signals:</b> Golden hour on stops you reach around sunset, the walk or drive between stops, and about how many steps each day takes. All are estimates; tap the i to see how.</li>
         <li><b>Undo:</b> removing a stop or deleting a trip shows Undo for a few seconds.</li>
         <li><b>Take it anywhere:</b> add every stop to your calendar, copy a day or the whole plan as text for a group chat, or make a copy to try another version.</li>

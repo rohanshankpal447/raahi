@@ -1846,5 +1846,43 @@ button.rainchip:hover{border-color:light-dark(#9fb6ea,#4a63b3)}
 .swaps small{color:var(--mute);font-size:12.5px}
 /* Between stops: a dotted hairline and how far */
 .day ol.tl>li.hop{display:block;margin:-2px 0 6px 50px;padding:0 0 0 14px;position:relative;font-size:12.5px;color:var(--mute);line-height:1.3}
-.day ol.tl>li.hop::before{display:block;content:"";position:absolute;left:3px;top:-3px;bottom:-3px;border-left:1.5px dotted light-dark(#b9c0d8,#3c4878)}
+.day ol.tl>li.hop::before{display:block;content:"";position:absolute;left:3px;top:-3px;bottom:-3px;width:0;height:auto;border:0;border-radius:0;background:none;border-left:1.5px dotted light-dark(#b9c0d8,#3c4878)}
 .day ol.tl>li.hop.tight{color:light-dark(#9a5b00,#f3c37a)}
+/* Hop lines are buttons: tap for the Getting there sheet */
+.day ol.tl>li.hop button{all:unset;cursor:pointer;border-radius:6px;padding:2px 4px;margin-left:-4px}
+.day ol.tl>li.hop button:hover{color:var(--ink);background:light-dark(rgba(11,16,38,.05),rgba(255,255,255,.06))}
+.day ol.tl>li.hop button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+/* Fair fare in the Getting there sheet */
+.fare{margin:0 0 12px;padding:14px 16px;border-radius:16px;background:light-dark(linear-gradient(135deg,#fbf6ea,#f6efe0),linear-gradient(135deg,#1c1a2a,#171631));border:1px solid light-dark(#eadcbc,#3b3550)}
+.fare-k{margin:0;font-size:13px;color:var(--mute)}
+.fare-v{margin:2px 0 4px;font-family:var(--serif);font-size:34px;line-height:1.05;color:light-dark(#6b4e17,#f1dcae)}
+.warnline{color:light-dark(#9a5b00,#f3c37a)}
+/* Busy days: a quiet line under the date */
+.dh-busy{margin:3px 0 0;font-size:12.5px;color:light-dark(#8a5a12,#e9c58a);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+/* Booking reminders: one quiet row at the top of the Book list */
+.remind{display:flex;gap:12px;align-items:flex-start;width:100%;margin:0 0 12px;padding:12px 14px;border-radius:14px;border:1px dashed light-dark(#cbb88f,#5a4a2e);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.remind .ic{flex:none;width:22px;height:22px;color:var(--gold)}
+.remind b{display:block;font-weight:650}
+.remind:hover{border-style:solid}
+
+/* ===== v11: depth and glass, after Apple's Liquid Glass and Airbnb's 2025 redesign ===== */
+/* Controls float above content as glass; the content stays the hero. */
+.askfab{background:linear-gradient(180deg,rgba(26,32,68,.78),rgba(11,16,38,.86));backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(241,220,174,.16),0 12px 30px -10px rgba(11,16,38,.55)}
+.askfab .ic{color:#f1dcae}
+/* Day cards gain a soft lift instead of a hard edge: depth that reads as paper on a desk. */
+.day{border-color:light-dark(rgba(13,18,38,.07),rgba(255,255,255,.08));box-shadow:0 1px 0 light-dark(rgba(255,255,255,.9),rgba(255,255,255,.04)) inset,0 10px 28px -18px light-dark(rgba(13,18,38,.28),rgba(0,0,0,.6))}
+@media print{.day{box-shadow:none}}
+/* People who ask the system for less transparency get solid surfaces. */
+@media (prefers-reduced-transparency: reduce){
+  .askfab,.tabbar,.top,#toast,.sheet,.sheet-bg,.th-play,.cmdk-bg{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+  .askfab{background:#0d1226}
+  .tabbar{background:var(--bg)}
+  .top{background:#0c132e}
+}
+/* The next booking window on a trip card, in gold under the countdown */
+.tc-open{justify-self:start;display:inline-flex;align-items:center;gap:6px;margin-top:4px;font-size:12.5px;font-weight:650;color:#f1dcae;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.tc-open::before{content:"";width:6px;height:6px;border-radius:50%;background:#f1dcae;box-shadow:0 0 0 3px rgba(241,220,174,.25)}
+.tcard.past .tc-open{display:none}
+/* A pasted group chat, shown as one quiet line instead of the whole chat */
+.gc{display:inline-flex;gap:8px;align-items:flex-start}
+.gc .ic{flex:none;width:16px;height:16px;margin-top:2px;opacity:.8}

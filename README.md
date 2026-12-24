@@ -48,6 +48,12 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Rain plan**: on a day with a 50 percent rain forecast, or 10 mm on that date last year, the day offers an indoor plan that swaps open-air stops (lakes, gardens, forts) for covered ones (museums, palaces, temples) in the same town, with Undo and a one-tap way back.
 - **Stops on the way**: drives of 120 km or more look for well-documented sights within about 8 km of the real road (Google Maps' "explore along your route" and Roadtrippers), and fit them into the drive day when your interests match.
 - **Between stops**: each pair of stops shows the walk or the drive between them (Wanderlog's travel times), and warns when the plan leaves less time than the hop needs.
+- **Start from a group chat**: paste a WhatsApp chat export and Raahi reads who is coming (each sender), the place named most, and the latest dates, length and budget (Expedia's Romie reads group chats too, but needs to be added to one).
+- **Getting there**: tap the line between two stops for the walk or ride, a fair auto fare from 2026 city meter rates, directions and ride apps with both ends filled in (overcharging is India's most reported tourist scam).
+- **Booking dates in the calendar**: one .ics with an alarm for each date a booking opens: trains at 08:00 sixty days ahead, Tatkal the day before, permits and stays.
+- **Busy days**: holidays and long weekends from the gazetted list get "expect crowds, go early".
+- **Send today to family**: where you will be, the night stop and a check-in time, for WhatsApp.
+- **Climbs**: a stop's sheet says when its description mentions steep ramps or hundreds of steps.
 - **Golden hour and steps**: a Golden hour chip on open-air stops you reach around sunset, and about how many steps each day takes, both explained in the i.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
 - **Long weekends**: holidays plus your own, with the fewest leave days to join them.
@@ -147,6 +153,10 @@ Switches: `RAAHI_AI=off` turns the chat AI off for everyone; `RAAHI_AI_GATEWAY=o
 ## 9. Feedback inbox
 
 Travellers send feedback by voice or text at `#/feedback` (linked from More, the footer and About). It is stored in Netlify Blobs by `netlify/functions/feedback.mjs`. Read it at `#/inbox` with the inbox key (only its SHA-256 is in the code; `RAAHI_ADMIN_KEY` in Netlify also works). The workflow `.github/workflows/feedback.yml` copies it every 6 hours into `feedback/INBOX.md` on the `feedback` branch, once the repository secret `RAAHI_FEEDBACK_KEY` holds the inbox key.
+
+## Research
+
+What travellers struggle with, what they love elsewhere, and what Raahi does about each: [docs/RESEARCH.md](docs/RESEARCH.md).
 
 ## Project layout
 

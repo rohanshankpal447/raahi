@@ -18,7 +18,7 @@ export function legInfo(a, b, { india = true, drive = null, roadKm = null } = {}
   if (india && road < 7) {
     const min = Math.round(road / 18 * 60 + 5);
     const cost = Math.max(40, round10(road * 18));
-    return { mode: 'Auto rickshaw', short: 'Auto', km: +road.toFixed(1), min, cost, why: [`${road.toFixed(1)} km at about 18 km/h in town traffic, plus 5 min to find one`, `About Rs 18 a km with a Rs 40 minimum: agree the fare or use a ride app`] };
+    return { mode: 'Auto rickshaw', short: 'Auto', km: +road.toFixed(1), min, cost, why: [`${road.toFixed(1)} km at about 18 km/h in town traffic, plus 5 min to find one`, `About Rs 18 a km with a Rs 40 minimum, close to city meter rates (Mumbai and Bengaluru, 2026): agree the fare or use a ride app`] };
   }
   if (road >= 350) {
     const min = Math.round((road / 55 + 1.5) * 60);

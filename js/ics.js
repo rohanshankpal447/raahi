@@ -36,3 +36,20 @@ export function tripIcs(title, days, now = new Date()) {
   lines.push('END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';
 }
+
+// Booking reminders: one short event at the moment each booking opens, with an alarm 10 minutes before
+// and one the evening before. list: [{ date, time ('HH:MM'), what, detail, url }]
+export function remindersIcs(title, list, now = new Date()) {
+  const dt = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Raahi//Trip planner//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(`${title}: booking dates`)}`];
+  list.forEach((r, i) => {
+    const [h, m] = String(r.time || '09:00').split(':').map(Number), at = h * 60 + m;
+    lines.push('BEGIN:VEVENT', `UID:raahi-book-${r.date}-${i}@raahi`, `DTSTAMP:${dt}`, `DTSTART:${stamp(r.date, at)}`, `DTEND:${stamp(r.date, Math.min(at + 30, 23 * 60 + 59))}`,
+      `SUMMARY:${esc(r.what)}`, `DESCRIPTION:${esc(`${r.detail || ''}${r.url ? `\n${r.url}` : ''}`)}`);
+    if (r.url) lines.push(`URL:${r.url}`);
+    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(r.what)}`, 'TRIGGER:-PT10M', 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`Tomorrow: ${r.what}`)}`, 'TRIGGER:-PT14H', 'END:VALARM', 'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return lines.map(fold).join('\r\n') + '\r\n';
+}

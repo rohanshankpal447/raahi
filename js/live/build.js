@@ -14,7 +14,7 @@ import { googleKey, isOn } from '../connectors.js';
 import { today, slug } from '../ui.js';
 import { BIG_PARK } from '../booking.js';
 
-const VERSION = 4;
+const VERSION = 5;
 // If OpenStreetMap's servers fail, skip them for five minutes so other towns load fast.
 let osmFailAt = 0;
 const osmDown = () => Date.now() - osmFailAt < 3e5;
@@ -149,7 +149,7 @@ function scoreCand(c) {
 // Words that many places share, so they never prove two names are the same place.
 const GENERIC = new Set(['mahal', 'palace', 'temple', 'mandir', 'fort', 'lake', 'museum', 'garden', 'park', 'hill', 'church', 'masjid', 'mosque', 'kund', 'sagar', 'gate', 'tower', 'market', 'bazaar', 'beach', 'falls', 'cave', 'caves', 'tomb', 'house', 'square', 'national', 'old', 'new', 'great', 'royal', 'shri', 'shree', 'sri']);
 // Not places a traveller visits, even when a map or guide lists them.
-const JUNK = /\b(hospital|clinic|post office|police|bank|atm|embassy|consulate|school|college|university|office|petrol|fuel|bus stand|bus stop|railway station|airport|utsav|festival|fair|shop|store|showroom|agency|rental|climbing gym)\b/i;
+const JUNK = /\b(hospital|clinic|post office|police|bank|atm|embassy|consulate|school|college|university|office|petrol|fuel|bus stand|bus stop|railway station|airport|utsav|festival|fair|shop|store|showroom|agency|rental|climbing gym|stadium|cricket ground|vidhan bhavan|vidhan sabha|legislative assembly|secretariat|high court|district court|collectorate|cantonment)\b/i;
 const COUNTRY = /^(united states|united kingdom|india|china|japan|france|germany|italy|spain|portugal|canada|australia|russia|brazil|netherlands|belgium|switzerland|austria|ireland)$/i;
 // A category, not a place: "Hindu temples", "Tibetan Buddhist temple", "Waterfall".
 const NO_NAME = /^(the\s+)?((hindu|buddhist|tibetan|jain|sikh|christian|muslim|local|famous)\s+)*(temples?|monaster(y|ies)|gompas?|churche?s?|mosques?|gurudwaras?|shrines?|waterfalls?|lakes?|villages?|forts?|museums?|viewpoints?|view points?|caves?|parks?|gardens?|markets?)$/i;
@@ -383,7 +383,10 @@ export async function buildTown(town, onStep = () => {}) {
 export async function wayStops(a, b, line, roadKm = 0) {
   if (!line?.length || roadKm < 120) return [];
   const at = f => line[Math.min(line.length - 1, Math.round(f * (line.length - 1)))];
-  const found = (await Promise.all([0.3, 0.5, 0.7].map(f => { const [lat, lng] = at(f); return wiki.nearby(lat, lng, 10000, 60).catch(() => []); }))).flat();
+  // One look every 60 km or so (Wikipedia searches at most 10 km around a point), three to seven in all.
+  const n = Math.max(3, Math.min(7, Math.round(roadKm / 60)));
+  const fs = Array.from({ length: n }, (_, i) => 0.15 + 0.7 * i / (n - 1));
+  const found = (await Promise.all(fs.map(f => { const [lat, lng] = at(f); return wiki.nearby(lat, lng, 10000, 60).catch(() => []); }))).flat();
   // How far off the road: the nearest of about 200 points along it.
   const step = Math.max(1, Math.floor(line.length / 200));
   const off = x => { let m = Infinity; for (let i = 0; i < line.length; i += step) m = Math.min(m, dist(x, { lat: line[i][0], lng: line[i][1] })); return m; };

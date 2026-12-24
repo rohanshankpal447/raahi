@@ -102,6 +102,12 @@ export function parseTripPrompt(raw, now = today()) {
     const tw = clean.match(new RegExp(`\\b(?:${TRIP_WORDS})\\s+(?:trip\\s+)?(?:in|to|at|around)\\s+${PLACE}${STOP}`, 'i'));
     if (tw && !NOT_PLACE.test(tw[1].split(' ')[0]) && !TRIP_WORD.test(tw[1].split(' ')[0]) && !isMonth(tw[1])) out.dest = cap(tw[1]);
   }
+  // A place first, then a comma: "Udaipur, 4 days, from Pune".
+  if (!out.dest && !out.places.length) {
+    const lc = clean.match(/^\s*([a-z][a-z'-]+(?:\s+[a-z][a-z'-]+){0,2})\s*,/i);
+    const w0 = lc?.[1].split(/\s+/)[0] || '';
+    if (lc && !NOT_PLACE.test(w0.toLowerCase()) && !TRIP_WORD.test(w0) && !isMonth(w0) && !/^(hi|hello|hey|ok|okay|yes|no|so|well|please|plan|i|we|my|our)$/i.test(w0)) out.dest = cap(trimTrip(lc[1]));
+  }
   // Last try: "march 3 to 7 in Udaipur", "20 to 24 dec at Mount Abu".
   if (!out.dest) {
     const inx = clean.match(new RegExp(`\\b(?:in|at)\\s+${PLACE}${STOP}`, 'i'));
@@ -112,6 +118,25 @@ export function parseTripPrompt(raw, now = today()) {
   if (!out.places.length) {
     const rt = clean.match(new RegExp(`\\b(?:road ?trip|drive|driving|ride|bike trip|trip)\\s+(?:from\\s+)?([A-Za-z][a-z]+(?: [A-Za-z][a-z]+)?)\\s+to\\s+${PLACE}${STOP}`, 'i'));
     if (rt && !TRIP_WORD.test(rt[1].split(' ')[0]) && !NOT_PLACE.test(rt[1].split(' ')[0]) && !NOT_PLACE.test(rt[2].split(' ')[0])) { out.places = [cap(rt[1]), cap(rt[2])]; out.dest = out.places[0]; }
+  }
+  // A lowercase list at the end: "meghalaya 7 days, living root bridges, cherrapunji, shillong, dawki".
+  // Things to see (bridges, temples, falls) stay out: they are sights, not stops.
+  if (!out.places.length) {
+    const parts = clean.split(/\s*,\s*/).slice(1).map(x => x.replace(/\band\b\s*/g, '').trim()).filter(Boolean);
+    const tail = []; for (let i = parts.length - 1; i >= 0; i--) { const x = parts[i]; if (/^[a-z][a-z ]{2,24}$/i.test(x) && x.split(' ').length <= 2 && !/\d/.test(x)) tail.unshift(x); else break; }
+    const names = tail.filter(x => !TRIP_WORD.test(x) && !NOT_PLACE.test(x.split(' ')[0].toLowerCase()) && !isMonth(x) && !/\b(bridges?|temples?|falls|beach(es)?|forts?|caves?|lakes?|food|shopping|trek|views?|sunset|sunrise|aarti|market|nightlife|cafes?)\b/i.test(x));
+    if (names.length > 1) out.places = names.map(cap);
+  }
+  // Names side by side at the start, three or more: "Udaipur Mount Abu Jodhpur 6 days". Mount, Port, New,
+  // Old and the like join the next word, so Mount Abu stays one place.
+  if (!out.places.length) {
+    const lead3 = text.match(/^\s*((?:[A-Z][a-z]+\s+){2,6}[A-Z][a-z]+)\s+(?:\d|for\b|in\b|trip\b|tour\b|road\b)/);
+    if (lead3) {
+      const w = lead3[1].split(/\s+/), names = [];
+      for (let i = 0; i < w.length; i++) { if (/^(Mount|Mt|Port|New|Old|Navi|Sawai|Bodh|Rann|Fort|Little|Great|North|South|East|West|Nainital?)$/.test(w[i]) && w[i + 1] && !/^Nainital?$/.test(w[i])) { names.push(`${w[i]} ${w[i + 1]}`); i++; } else names.push(w[i]); }
+      const ok = names.filter(x => !TRIP_WORD.test(x.split(' ')[0]) && !NOT_PLACE.test(x.split(' ')[0].toLowerCase()));
+      if (ok.length >= 3) { out.places = ok; if (!out.dest || out.dest === cap(lead3[1])) out.dest = ok[0]; }
+    }
   }
   // A list of names to end the message: "..., Manali Kasol Tosh" or "..., Manali, Kasol and Tosh".
   if (!out.places.length) {
@@ -133,7 +158,7 @@ export function parseTripPrompt(raw, now = today()) {
   // Must-see places: "must see A, B and C", "shortlisted: A, B", "covering A and B".
   if (mustBody) {
     out.places = mustBody.split(/,|\band\b|&|\/|\+/i).map(x => x.replace(/\b(?:etc|also|too|places?)\b/gi, '')).map(cap)
-      .filter(x => x.length > 1 && !/^(\d+|days?|nights?|budget|low|high|mid)$/i.test(x)).slice(0, 10);
+      .filter(x => x.length > 1 && !/^(\d+|days?|nights?|budget|low|high|mid)$/i.test(x) && !TRIP_WORD.test(x) && !/^(the )?(snow|sea|beach(es)?|mountains?|hills?|lakes?|temples?|forts?|palaces?|wildlife|tigers?|sunsets?|sunrises?|waterfalls?|nature|culture|food)$/i.test(x)).slice(0, 10);
   }
   // Stops told as a story: "visit ranthambore ... then visit bundi ... then chittorgarh".
   if (!out.places.length) {
@@ -150,7 +175,10 @@ export function parseTripPrompt(raw, now = today()) {
   // Length: "5 days", "4 nights", "a week", "long weekend", "weekend".
   // Hinglish too: "5 din", "4 raat".
   const dd = t.match(/\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen)\s*(?:-|\s)?(days?|nights?|weeks?|din|raat|raatein)\b/);
-  if (dd) { const n = num(dd[1]); out.days = Math.min(60, /night|raat/.test(dd[2]) ? n + 1 : /week/.test(dd[2]) ? n * 7 : n); }
+  // Package style: "3N4D", "4D/3N", "3n 4d".
+  const nd = t.match(/\b(\d{1,2})\s*n\s*\/?\s*(\d{1,2})\s*d\b/) || t.match(/\b(\d{1,2})\s*d\s*\/?\s*(\d{1,2})\s*n\b/);
+  if (nd) { const a = +nd[1], b = +nd[2]; out.days = Math.min(60, Math.max(a, b)); }
+  else if (dd) { const n = num(dd[1]); out.days = Math.min(60, /night|raat/.test(dd[2]) ? n + 1 : /week/.test(dd[2]) ? n * 7 : n); }
   else if (/\blong weekend\b/.test(t)) out.days = 3;
   else if (/\bweekend\b/.test(t)) out.days = 2;
 
@@ -258,13 +286,17 @@ export function parseTripPrompt(raw, now = today()) {
     let v = parseFloat(amt[1].replace(/,/g, ''));
     if (/^k|thousand/.test(amt[2] || '')) v *= 1000; else if (/^l/.test(amt[2] || '')) v *= 100000;
     if (v >= 500) out.amount = Math.round(v);
+    // "15k each", "per person", "per head", "pp": the amount is already per traveller.
+    if (/\b(each|per person|per head|per pax|a head|pp)\b/.test(t.slice(amt.index, amt.index + amt[0].length + 24))) out.amountEach = true;
   }
 
   // Who: "solo", "couple", "2 of us", "family of 4", "with kids", "5 friends".
   const who = t.match(/\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s*(?:of us|people|persons|adults|pax|travell?ers|friends|frnds|frands|buddies|mates|members|guys|girls|bikers|riders)\b/) || t.match(/\bfamily of (\d{1,2}|two|three|four|five|six|seven|eight)\b/) || t.match(/\bgroup of (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b/);
   const forN = !who && t.match(/\bfor (\d{1,2}|two|three|four|five|six)\b(?!\s*(?:days?|nights?|weeks?|hours?|k\b|lakh|thousand))/);
-  if (who) out.travellers = num(who[1]);
-  else if (forN) out.travellers = num(forN[1]);
+  const couples = t.match(/\b(\d|two|three|four|five)\s+couples?\b/);
+  if (couples) out.travellers = num(couples[1]) * 2;
+  else if (who) out.travellers = num(who[1]);
+  else if (forN && !couples) out.travellers = num(forN[1]);
   else if (/\b(solo|alone|by myself|on my own|just me)\b/.test(t)) out.travellers = 1;
   else if (/\b(?:with|taking|take|bring(?:ing)?)\s+(?:my |our )?(?:parents|mom and dad|mum and dad|in-?laws|grandparents)\b/.test(t)) out.travellers = 3;
   else if (/\b(couple|honeymoon|(?:my |with )(?:wife|husband|partner|spouse|fiance|fiancee|hubby|missus)|girlfriend|boyfriend|anniversary|with (?:my )?(?:mom|mum|mother|dad|father|brother|sister|friend))\b/.test(t)) out.travellers = 2;
@@ -285,7 +317,7 @@ export function parseTripPrompt(raw, now = today()) {
 // Budget per person per day, to a band the planner understands.
 export function budgetBand(p) {
   if (p.budget) return p.budget;
-  if (p.amount && p.days) { const per = p.amount / Math.max(1, p.travellers || 1) / p.days; return per < 2500 ? 'low' : per < 7000 ? 'mid' : 'high'; }
+  if (p.amount && p.days) { const per = p.amount / (p.amountEach ? 1 : Math.max(1, p.travellers || 1)) / p.days; return per < 2500 ? 'low' : per < 7000 ? 'mid' : 'high'; }
   return '';
 }
 export const BUDGET_LABEL = { low: 'Easy on the wallet', mid: 'Comfortable', high: 'Luxury' };
@@ -324,3 +356,48 @@ const LIKES = {
   art: /\b(art|galler\w*|museums?|culture|music|dance|theatre|crafts? villages?)\b/
 };
 export const likesOf = text => Object.keys(LIKES).filter(k => LIKES[k].test(String(text || '').toLowerCase()));
+
+// A pasted WhatsApp (or similar) group chat: "12/01/27, 9:14 pm - Asha: Udaipur in Feb?" or
+// "[12/01/27, 21:14:05] Asha: ...". Reads who is in it (each sender is a traveller unless someone says
+// "5 of us"), the place named most often, and the latest word on dates, length and budget.
+// Returns null when the text is not a chat. The result is a plain sentence the normal reader understands.
+const CHAT_LINE = /^\[?\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?\]?\s*(?:[-\u2013]\s*)?([^:\n]{1,40}?):\s(.+)$/i;
+export function readGroupChat(text, now) {
+  const lines = String(text || '').split(/\r?\n/);
+  const msgs = [];
+  for (const l of lines) {
+    const m = l.trim().match(CHAT_LINE);
+    if (m) msgs.push({ who: m[1].trim(), text: m[2].trim() });
+    else if (msgs.length && l.trim() && !/^\[?\d{1,2}[\/.-]\d{1,2}/.test(l.trim())) msgs[msgs.length - 1].text += ` ${l.trim()}`;
+  }
+  if (msgs.length < 3) return null;
+  const said = msgs.filter(m => !/<media omitted>|this message was deleted|messages and calls are end-to-end encrypted|joined using this group|added|left$/i.test(m.text));
+  const people = [...new Set(said.map(m => m.who).filter(w => !/^(you|meta ai)$/i.test(w)))];
+  const reads = said.map(m => parseTripPrompt(m.text, now));
+  // Chat lines run on: "udaipur works for me", "udaipur and kumbhalgarh would be amazing". A name stops at
+  // the first word that is not part of a place, and greetings are never places.
+  const CUT = /^(works?|sounds?|is|are|was|would|will|looks?|seems?|for|be|amazing|awesome|please|pls|na|yaar|bhai|then|too|also|it|me|works|max|done|right|nice|ok|okay)$/i;
+  const NOT = /^(guys|folks|everyone|all|team|gang|bro|bros|ok|okay|yes|no|maybe|hmm|lol|haha|trip|plan|lets|let's|so|or|and|any|which|where|what|when|how|why|who|from|to|in|at|by|via|the|a|an)$/i;
+  const clean = pl => { const w = []; for (const x of String(pl).split(/\s+/)) { if (CUT.test(x)) break; w.push(x); } return w.slice(0, 3).join(' '); };
+  const cands = [...new Set(reads.flatMap(r => [r.dest, ...r.places]).filter(Boolean).map(clean).filter(x => x.length > 2 && !NOT.test(x.split(' ')[0]) && !TRIP_WORD.test(x.split(' ')[0]) && !isMonth(x)))];
+  // Count every message that names a candidate, even a bare "Udaipur!"; the most named wins, a later mention breaks a tie.
+  const tally = new Map(cands.map(c => [c, { n: 0, last: -1 }]));
+  said.forEach((m, i) => cands.forEach(c => { if (new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(m.text)) { const t = tally.get(c); t.n++; t.last = i; } }));
+  const homeOf = reads.map(r => r.home).filter(Boolean).map(x => x.toLowerCase());
+  const ranked = [...tally.entries()].filter(([c, v]) => v.n > 0 && !homeOf.includes(c.toLowerCase())).sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last);
+  const where = ranked.length ? ranked[0][0] : '';
+  // A place said in the same breath as the winner ("udaipur and kumbhalgarh") comes along as a stop.
+  const along = [];
+  if (where) said.forEach(m => { const x = m.text.match(new RegExp(`\\b${where}\\s+(?:and|&|\\+)\\s+([a-z][a-z'-]{2,20}(?:\\s+[a-z][a-z'-]{2,20})?)`, 'i'));
+    const c = x ? clean(x[1]) : ''; if (c && !NOT.test(c.split(' ')[0]) && !TRIP_WORD.test(c.split(' ')[0]) && !CUT.test(c) && !isMonth(c) && !along.some(a => a.toLowerCase() === c.toLowerCase())) along.push(cap(c)); });
+  const latest = k => { for (let i = reads.length - 1; i >= 0; i--) if (reads[i][k]) return reads[i]; return null; };
+  const st = latest('start'), dy = latest('days'), am = latest('amount'), hm = latest('home'), tr = latest('travellers'), mo = latest('month');
+  const n = tr ? tr.travellers : people.length;
+  const MON = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const bits = [where ? `trip to ${[where, ...along].join(' and ')}${dy ? ` for ${dy.days} days` : ''}` : `a trip${dy ? ` for ${dy.days} days` : ''}`];
+  if (st) bits.push(`starting ${+st.start.slice(8)} ${MON[+st.start.slice(5, 7)]} ${st.start.slice(0, 4)}`); else if (mo) bits.push(`in ${MON[mo.month]}`);
+  if (n > 1) bits.push(`${n} of us`);
+  if (hm) bits.push(`from ${hm.home}`);
+  if (am) bits.push(`budget ${am.amount}${am.amountEach ? ' each' : ''}`);
+  return { sentence: bits.join(', '), people, messages: said.length, where, options: ranked.slice(0, 3).map(([k, v]) => ({ place: k, mentions: v.n })) };
+}
