@@ -300,7 +300,7 @@ test('between stops: a short walk, a drive, and a hop the plan has too little ti
 test('fair fares, booking reminders and busy days', async () => {
   const { fairFare, busyNote, hop } = await import('../js/extras.js');
   const auto = fairFare({ short: 'Auto', cost: 70, km: 4 }, 600);
-  assert.equal(auto.meter, 70); assert.equal(auto.top, 100); assert.match(auto.say, /agree on Rs 70 to 100/); assert.match(auto.why, /estimate/);
+  assert.equal(auto.meter, 70); assert.equal(auto.top, 100); assert.match(auto.say, /agree on ₹70 to ₹100/); assert.match(auto.why, /estimate/);
   const night = fairFare({ short: 'Auto', cost: 70, km: 4 }, 23 * 60);
   assert.equal(night.night, true); assert.equal(night.meter, 110);
   assert.equal(fairFare({ short: 'Walk', cost: 0 }), null);

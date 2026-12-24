@@ -453,7 +453,7 @@ function itinerary(el, trip, pack, r) {
       const v = await sheet({ title: `${shortTitle(a)} to ${shortTitle(b)}`, sub: `${h.leg.mode}, about ${h.min} min, ${h.km} km`, cols: 1,
         html: `${ff ? `<div class="fare"><p class="fare-k">Fair fare</p><p class="fare-v">${esc(inr(ff.meter))}${ff.top > ff.meter ? ` to ${esc(inr(ff.top))}` : ''}</p><p class="small">${esc(ff.say)}${ff.night ? '. Night rates apply after 10 pm' : ''}</p></div>` : ''}
           ${h.tight ? `<p class="small warnline">The plan leaves ${esc(h.gap)} min for a ${esc(h.min)} min hop: leave the earlier stop a little early.</p>` : ''}
-          <ul class="ps-why">${[...h.leg.why, ...(ff ? [ff.why] : [])].map(w => `<li>${esc(w)}</li>`).join('')}</ul>`, items });
+          <ul class="ps-why">${[h.leg.why[0], ...(ff ? [ff.why] : h.leg.why.slice(1))].filter(Boolean).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`, items });
       const url = { dir: L.directions, uber: L.uber, ola: L.ola, transit: L.transit }[v];
       if (url) open(url, '_blank', 'noopener');
       return;

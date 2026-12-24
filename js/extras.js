@@ -122,8 +122,8 @@ export function fairFare(leg, atMin = 720) {
   const meter = Math.round(leg.cost * (night ? 1.5 : 1) / 10) * 10;
   const top = Math.round(meter * (leg.short === 'Auto' ? 1.4 : 1.3) / 10) * 10;
   return { short: leg.short, meter, top, night,
-    say: leg.short === 'Auto' ? `About Rs ${meter} by the meter. Where autos skip the meter, agree on Rs ${meter} to ${top} before you sit` : `About Rs ${meter} to ${top} in a cab app (prices rise at busy hours)`,
-    why: leg.short === 'Auto' ? `City auto meters charge about Rs 27 to 36 for the first 1.5 to 2 km, then about Rs 18 a km (Mumbai and Bengaluru rates, 2026)${night ? ', and half again at night' : ''}. An estimate from the distance, not a quote` : 'About Rs 14 a km with a Rs 150 minimum. An estimate from the distance, not a quote' };
+    say: leg.short === 'Auto' ? `About ₹${meter} by the meter. Where autos skip the meter, agree on ₹${meter} to ₹${top} before you sit` : `About ₹${meter} to ₹${top} in a cab app (prices rise at busy hours)`,
+    why: leg.short === 'Auto' ? `City auto meters charge about ₹27 to ₹36 for the first 1.5 to 2 km, then about ₹18 a km (Mumbai and Bengaluru rates, 2026)${night ? ', and half again at night' : ''}. An estimate from the distance, not a quote` : 'About ₹14 a km with a ₹150 minimum. An estimate from the distance, not a quote' };
 }
 
 // Busy days: a public holiday, or the weekend next to one, fills the big sights. holidays: [{ date, name }].
