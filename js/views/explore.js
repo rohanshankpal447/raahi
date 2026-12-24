@@ -44,7 +44,9 @@ export async function render(el, r) {
   const part = parts[ti], town = part.town;
   const tab = TABS.some(t => t[0] === q.tab) ? q.tab : 'see';
   const prof = S.active();
-  const hero = part.places.filter(p => p.photo && p.kind !== 'meal').sort((a, b) => b.score - a.score)[0];
+  // The hero shows the second-best photo, so it does not repeat the first card right below it.
+  const withPhoto = part.places.filter(p => p.photo && p.kind !== 'meal').sort((a, b) => b.score - a.score);
+  const hero = withPhoto[1] || withPhoto[0];
   const sights = part.places.filter(p => p.kind !== 'meal');
   const link = (o = {}) => '#/explore?' + new URLSearchParams({ ...(q.trip ? { trip: q.trip } : { p: q.p }), town: ti, tab, ...o });
 
