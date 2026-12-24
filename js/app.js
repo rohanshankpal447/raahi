@@ -47,6 +47,9 @@ function renderWho() {
 const avatar = name => `<b class="av">${esc((name || '?').trim().charAt(0).toUpperCase())}</b>`;
 const NAV_ICON = { live: 'clock',  travel: 'train', stays: 'bed', eat: 'food', saved: 'pin', weekends: 'calendar', import: 'route', split: 'wallet', profile: 'user', settings: 'plug', about: 'info', feedback: 'mic' };
 
+const VT = typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (VT) document.documentElement.classList.add('vt');
+let lastPage = '';
 async function render(keep = false) {
   hidePop();
   const r = parseHash();
@@ -61,8 +64,19 @@ async function render(keep = false) {
   const loader = routes[r.route] || routes[''];
   try {
     const mod = await loader();
-    main.innerHTML = '';
-    await mod.render(main, r);
+    // A new page glides in (View Transitions) while the header stays put; a redraw of the same page does not move at all.
+    const page = `${r.route}/${r.id || ''}/${r.query.tab || ''}`;
+    const moving = !r.query.keepScroll && page !== lastPage && VT;
+    lastPage = page;
+    if (r.query.keepScroll) main.dataset.still = '1'; else delete main.dataset.still;
+    const swap = () => { main.innerHTML = ''; if (!r.query.keepScroll) scrollTo(0, 0); return mod.render(main, r); };
+    if (moving) {
+      let drawn;
+      // The new page is captured at its first paint (a skeleton for slow pages), never after waiting for live data.
+      const t = document.startViewTransition(() => { drawn = swap(); return Promise.race([drawn, new Promise(res => setTimeout(res, 140))]); });
+      t.ready.catch(() => {});
+      await drawn;
+    } else await swap();
     $('#view').focus({ preventScroll: true });
     if (!r.query.keepScroll) scrollTo(0, 0);
   } catch (e) {

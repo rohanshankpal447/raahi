@@ -48,6 +48,9 @@ export function planText(trip, plan, { links = true } = {}) {
   return lines.join('\n');
 }
 
+// The name a trip's title carries across pages, so its card on the home page grows into this title.
+export const vtName = id => `trip-${String(id).replace(/[^a-z0-9_-]/gi, '')}`;
+
 export const travellerProfile = trip => {
   const list = S.profiles().filter(p => (trip.profileIds || []).includes(p.id));
   const base = S.blend(list.length ? list : [S.active()]);
@@ -62,7 +65,7 @@ export async function render(el, r) {
   if (trip?.custom) { go(`#/map/${trip.id}?day=0`); return; }
   if (!trip) { el.innerHTML = '<div class="wrap band"><h2>Trip not found</h2><p><a href="#/">Plan a new trip</a></p></div>'; return; }
   // While live data loads: what Raahi is doing, step by step (as Perplexity shows its work), over quiet skeleton days.
-  el.innerHTML = `<section class="trip-hero"><div class="wrap"><h1>${esc(trip.title)}</h1><p class="th-meta">Planning your days. The first time takes 5 to 20 seconds.</p>
+  el.innerHTML = `<section class="trip-hero"><div class="wrap"><h1 style="view-transition-name:${vtName(trip.id)}">${esc(trip.title)}</h1><p class="th-meta">Planning your days. The first time takes 5 to 20 seconds.</p>
     <ol class="buildsteps" id="ld" aria-live="polite"><li>Gathering live places, hours and photos</li></ol></div></section>
     <section class="band"><div class="wrap narrow"><div class="skel"></div><div class="skel"></div><div class="skel short"></div></div></section>`;
   const step = m => { const ol = document.getElementById('ld'); if (!ol) return; const last = ol.lastElementChild;
@@ -249,7 +252,7 @@ function itinerary(el, trip, pack, r) {
 
   el.innerHTML = `
   <section class="trip-hero"><div class="wrap">
-    <h1>${esc(trip.title)}</h1>
+    <h1 style="view-transition-name:${vtName(trip.id)}">${esc(trip.title)}</h1>
     <p class="th-meta">${esc(range)} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''}</p>
     <div class="nightbar">${nightsBar}</div>
   </div></section>

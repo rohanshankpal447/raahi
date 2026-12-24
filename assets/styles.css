@@ -1687,3 +1687,16 @@ h2:not(.set-h):not(.sr){font-family:var(--serif);font-weight:400;letter-spacing:
 h2:not(.set-h):not(.sr):not(.doc h2){font-size:clamp(28px,3.4vw,38px)}
 .pane h2,.ess h2{font-size:clamp(28px,3.2vw,36px)}
 .set-h{font-family:inherit}
+/* Seamless page changes (View Transitions): the old page settles back, the new one rises in; the header stays still. */
+.top{view-transition-name:topbar}
+::view-transition-group(topbar){animation:none}
+::view-transition-old(root){animation:vt-out .2s cubic-bezier(.4,0,1,1) both}
+::view-transition-new(root){animation:vt-in .42s cubic-bezier(.16,1,.3,1) both}
+@keyframes vt-out{to{opacity:0;transform:scale(.985)}}
+@keyframes vt-in{from{opacity:0;transform:translateY(14px)}}
+/* A trip card grows into the trip's title */
+::view-transition-group(*){animation-duration:.46s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
+::view-transition-old(*):only-child,::view-transition-new(*):only-child{animation-duration:.3s}
+.vt #view > section{animation:none}
+#view[data-still] > section{animation:none}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
