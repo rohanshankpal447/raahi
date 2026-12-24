@@ -5,7 +5,8 @@
 //   day   : shows and popular dinner tables; book a day ahead in busy weeks
 //   gate  : tickets sold at the entrance (or a same-day e-ticket)
 //   free  : no ticket needed
-import { addDays, today, parseYmd } from './ui.js';
+import { addDays, today, parseYmd, fmtDay, diffDays } from './ui.js';
+import { trainWindows } from './links.js';
 
 export const LEVELS = {
   open: { label: 'Book when sales open', short: 'Book early', rank: 0 },
@@ -78,4 +79,16 @@ export function bookingPlan(plan, now = today()) {
   const rows = [...seen.values()].sort((a, b) => LEVELS[a.level].rank - LEVELS[b.level].rank || (a.by || '9').localeCompare(b.by || '9'));
   const late = r => r.by && r.by < now;
   return { rows, ahead: rows.filter(r => r.level === 'open' || r.level === 'week' || r.level === 'day'), onDay: rows.filter(r => r.level === 'gate' || r.level === 'free'), late };
+}
+
+// The next booking window that matters, on the trip card: train tickets open 60 days ahead at 08:00, and
+// they sell out in minutes on busy routes. Shown in the three weeks before, until marked booked.
+export function nextOpen(t, now = today()) {
+  if (t.custom || !t.start) return '';
+  const legs = [['out', t.outDate, t.outMode], ['back', t.retDate, t.retMode]].filter(([, d, m]) => d && (!m || m === 'train'));
+  const due = legs.map(([w, d]) => ({ w, d, at: trainWindows(d).general.date, key: `train:Train ${w}, journey ${fmtDay(d)}` }))
+    .filter(x => !t.booked?.[x.key] && x.at >= now && diffDays(now, x.at) <= 21).sort((a, b) => a.at.localeCompare(b.at))[0];
+  if (!due) return '';
+  const n = diffDays(now, due.at);
+  return `Train tickets ${due.w === 'out' ? 'there' : 'back'} open ${n === 0 ? 'today' : n === 1 ? 'tomorrow' : fmtDay(due.at)} 08:00`;
 }

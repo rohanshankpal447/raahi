@@ -5,6 +5,7 @@ import { toParam } from '../live/geo.js';
 import { go } from '../app.js';
 import { icon } from '../icons.js';
 import { fillTimes } from '../custom.js';
+import { nextOpen } from '../booking.js';
 import { agentHero, bindAgent } from './agentui.js';
 
 const TABS = [['plan', 'Plan a trip', 'route'], ['explore', 'Explore', 'compass'], ['flights', 'Flights', 'plane'], ['stays', 'Stays', 'bed'], ['do', 'Things to do', 'ticket'], ['trains', 'Trains', 'train']];
@@ -82,7 +83,7 @@ export async function render(el, r) {
       const soon = away != null && away < 0 && last && diffDays(today(), last) >= 0 ? `Day ${1 - away} of ${total}` : away != null && away >= 0 && away <= 120 ? (away === 0 ? 'Today' : away === 1 ? 'Tomorrow' : `In ${away} days`) : '';
       // A cover photo and the name, like a trip in Airbnb or Apple Photos; everything else is one tap away.
       return `<article class="tcard${last && last < today() ? ' past' : ''}"><a class="tc-a" href="${href}"><span class="tc-fill" style="--h:${[...String(t.title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}"></span>${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="view-transition-name:trip-${esc(String(t.id).replace(/[^a-z0-9_-]/gi, ''))}-img">` : ''}
-        <span class="tc-txt">${soon ? `<span class="tc-soon">${esc(soon)}</span>` : ''}<b style="view-transition-name:trip-${esc(String(t.id).replace(/[^a-z0-9_-]/gi, ''))}">${esc(t.title)}</b><span>${esc(when)}</span></span></a>
+        <span class="tc-txt">${soon ? `<span class="tc-soon">${esc(soon)}</span>` : ''}${nextOpen(t) ? `<span class="tc-open">${esc(nextOpen(t))}</span>` : ''}<b style="view-transition-name:trip-${esc(String(t.id).replace(/[^a-z0-9_-]/gi, ''))}">${esc(t.title)}</b><span>${esc(when)}</span></span></a>
         <button class="icbtn tc-more" type="button" data-tripmore="${id}" aria-label="More for ${esc(t.title)}">${icon('more')}</button></article>`; }).join('')}</div>
   </div></section>` : ''}
 

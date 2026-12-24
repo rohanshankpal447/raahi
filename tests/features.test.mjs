@@ -800,3 +800,13 @@ test('more persona phrasings: package days, per-person budgets, couples, name li
   assert.deepEqual(u.places, ['Udaipur', 'Mount Abu', 'Jodhpur']); assert.equal(u.travellers, 4);
   assert.equal(P('Leh Ladakh bike trip 8 days in June').dest, 'Leh Ladakh');
 });
+
+test('home card: the next train booking window, until booked', async () => {
+  const { nextOpen } = await import('../js/booking.js');
+  const t = { start: { date: '2027-02-20' }, outDate: '2027-02-19', retDate: '2027-02-24' };
+  assert.equal(nextOpen(t, '2026-12-24'), 'Train tickets back open Sat 26 Dec 08:00');
+  assert.equal(nextOpen(t, '2026-12-26'), 'Train tickets back open today 08:00');
+  assert.equal(nextOpen({ ...t, booked: { 'train:Train back, journey Wed 24 Feb': true } }, '2026-12-24'), '');
+  assert.equal(nextOpen({ ...t, retMode: 'flight' }, '2026-12-24'), '');
+  assert.equal(nextOpen(t, '2026-11-01'), '', 'too early to nag');
+});

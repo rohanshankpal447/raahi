@@ -1879,3 +1879,7 @@ button.rainchip:hover{border-color:light-dark(#9fb6ea,#4a63b3)}
   .tabbar{background:var(--bg)}
   .top{background:#0c132e}
 }
+/* The next booking window on a trip card, in gold under the countdown */
+.tc-open{justify-self:start;display:inline-flex;align-items:center;gap:6px;margin-top:4px;font-size:12.5px;font-weight:650;color:#f1dcae;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.tc-open::before{content:"";width:6px;height:6px;border-radius:50%;background:#f1dcae;box-shadow:0 0 0 3px rgba(241,220,174,.25)}
+.tcard.past .tc-open{display:none}
