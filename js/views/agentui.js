@@ -4,7 +4,7 @@
 // what is still missing, one question at a time, and never the same question twice in a row.
 import * as S from '../store.js';
 import { esc, $, fmtDay, addDays, today, toast, slug, toMin, toHM } from '../ui.js';
-import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET, likesOf } from '../agent.js';
+import { parseTripPrompt, budgetBand, missing, startInMonth, BUDGET_LABEL, PROFILE_BUDGET, likesOf, readGroupChat } from '../agent.js';
 import { searchPlaces, km, findPlace, rankPlaces, hilly } from '../live/geo.js';
 import { aiTask } from '../live/aitask.js';
 import { regionPicks } from '../live/wikivoyage.js';
@@ -291,7 +291,14 @@ export function bindAgent(root, prof, startWith = '') {
   root.addEventListener('submit', e => {
     if (e.target.id !== 'ask') return;
     e.preventDefault();
-    const text = input.value.trim(); if (!text || busy) return;
+    let text = input.value.trim(); if (!text || busy) return;
+    // A pasted group chat: read it, show what was understood, and carry on from that one line.
+    const gc = readGroupChat(text);
+    if (gc) {
+      bubble(`<span class="gc">${icon('chat')}<span>Your group chat: ${esc(gc.messages)} messages from ${esc(gc.people.length)} ${gc.people.length === 1 ? 'person' : 'people'}${gc.options.length > 1 ? `. Talked about ${esc(gc.options.map(o => `${o.place} (${o.mentions})`).join(', '))}` : ''}</span></span>`, 'me');
+      text = gc.sentence; hist.push({ role: 'user', content: text }); input.value = '';
+      turn(text); return;
+    }
     said(text); input.value = '';
     turn(text);
   });

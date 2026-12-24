@@ -17,7 +17,7 @@ Gathered December 2026 from public surveys, news, app store pages and design wri
 | Travelling with parents: walking, rest, toilets | Niva Bupa, AARP, Tweak India: 2 to 3 activities a day, rest periods, short walks | Easy pace from the trip text, steps per day, rest days |
 | Safety for solo travellers | LBB interviews: share the itinerary and live location with one person | Send today's plan to family, with a check-in time (new) |
 | Rain spoiling the day | TravelTrail and TripBaddie offer rain backup plans | Rain plan with covered swaps |
-| Group decisions in chats | Troupe, Kayak Trip Huddle, Stamp'd: polls and votes | Not built: needs accounts and a server. Share links cover the basics |
+| Group decisions in chats | Troupe, Kayak Trip Huddle, Stamp'd: polls and votes; Expedia's Romie reads group chats | Paste the WhatsApp chat: Raahi reads who, where, when and budget (new). Polls need accounts and a server, not built |
 
 ## Loved power tools elsewhere
 
@@ -28,6 +28,7 @@ Gathered December 2026 from public surveys, news, app store pages and design wri
 | Google Maps | Explore along your route, Popular times | Stops on the way, busy-day notes |
 | TripIt and Tripsy | Alerts and reminders | Calendar export with booking alarms (new) |
 | Trail Wallet | Daily budget | Cost estimate; Split for groups |
+| Google Ask Maps (Nov 2026) | Day-by-day itineraries with numbered pins, open status on the way | Raahi does this without an account, with reasons for every stop |
 | Airbnb 2025 app | Trips tab with a day-by-day itinerary; depth, gradients and texture back in the UI | Night atlas look, cover photos, grain |
 
 ## Design direction

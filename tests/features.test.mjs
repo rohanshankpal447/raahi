@@ -810,3 +810,20 @@ test('home card: the next train booking window, until booked', async () => {
   assert.equal(nextOpen({ ...t, retMode: 'flight' }, '2026-12-24'), '');
   assert.equal(nextOpen(t, '2026-11-01'), '', 'too early to nag');
 });
+
+test('a pasted group chat: who is coming, where most of them want, and the latest dates and budget', async () => {
+  const { readGroupChat, parseTripPrompt } = await import('../js/agent.js');
+  const chat = ['12/01/27, 9:14 pm - Asha: guys trip in feb?', '12/01/27, 9:15 pm - Rohan: Udaipur! been wanting to go', '12/01/27, 9:16 pm - Neel: or Goa',
+    '12/01/27, 9:16 pm - Asha: udaipur and kumbhalgarh would be amazing', '12/01/27, 9:18 pm - Priya: <Media omitted>', '12/01/27, 9:19 pm - Priya: Udaipur works for me, 4 days max',
+    '12/01/27, 9:20 pm - Rohan: from Pune, starting 12 feb?', '12/01/27, 9:21 pm - Neel: ok fine udaipur. budget 20k each'].join('\n');
+  const g = readGroupChat(chat, '2027-01-12');
+  assert.deepEqual(g.people, ['Asha', 'Rohan', 'Neel', 'Priya']);
+  assert.equal(g.where, 'Udaipur');
+  const p = parseTripPrompt(g.sentence, '2027-01-12');
+  assert.deepEqual(p.places, ['Udaipur', 'Kumbhalgarh']); assert.equal(p.days, 4); assert.equal(p.travellers, 4);
+  assert.equal(p.start, '2027-02-12'); assert.equal(p.home, 'Pune'); assert.equal(p.amount, 20000); assert.equal(p.amountEach, true);
+  const ios = readGroupChat('[12/01/27, 21:14:05] Asha: Kerala in march?\n[12/01/27, 21:15:10] Rohan: yes!\n[12/01/27, 21:16:00] Neel: 5 days, 3 of us', '2027-01-12');
+  assert.match(ios.sentence, /Kerala for 5 days, in March, 3 of us/);
+  assert.equal(readGroupChat('udaipur 4 days from pune'), null);
+  assert.equal(parseTripPrompt('Udaipur, 4 days, from Pune', '2027-01-12').dest, 'Udaipur');
+});

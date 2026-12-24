@@ -48,6 +48,7 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Rain plan**: on a day with a 50 percent rain forecast, or 10 mm on that date last year, the day offers an indoor plan that swaps open-air stops (lakes, gardens, forts) for covered ones (museums, palaces, temples) in the same town, with Undo and a one-tap way back.
 - **Stops on the way**: drives of 120 km or more look for well-documented sights within about 8 km of the real road (Google Maps' "explore along your route" and Roadtrippers), and fit them into the drive day when your interests match.
 - **Between stops**: each pair of stops shows the walk or the drive between them (Wanderlog's travel times), and warns when the plan leaves less time than the hop needs.
+- **Start from a group chat**: paste a WhatsApp chat export and Raahi reads who is coming (each sender), the place named most, and the latest dates, length and budget (Expedia's Romie reads group chats too, but needs to be added to one).
 - **Getting there**: tap the line between two stops for the walk or ride, a fair auto fare from 2026 city meter rates, directions and ride apps with both ends filled in (overcharging is India's most reported tourist scam).
 - **Booking dates in the calendar**: one .ics with an alarm for each date a booking opens: trains at 08:00 sixty days ahead, Tatkal the day before, permits and stays.
 - **Busy days**: holidays and long weekends from the gazetted list get "expect crowds, go early".
