@@ -1,6 +1,7 @@
 // Small extras that read a finished plan: the rain plan, golden hour and steps on foot.
 // Pure functions, so the tests can run them without a browser.
 import { sunTimes } from './live/geo.js';
+import { legInfo } from './tripgeo.js';
 
 const txt = p => `${p.name || ''} ${(p.blurb || '').slice(0, 160)}`.toLowerCase();
 const kmBetween = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180));
@@ -97,14 +98,56 @@ export function daySteps(day) {
   return { km: Math.round(km * 10) / 10, steps, heavy: steps >= 12000, why: `About ${Math.round(km * 10) / 10} km on foot: walking inside each place (a fort's ramparts, a palace's rooms) and between stops less than a kilometre apart. An estimate, at about 1,350 steps a km` };
 }
 
-// Between two stops in a row: on foot under about a kilometre, else by road (straight line times 1.3,
-// 22 km/h in town plus 5 min to park). tight: the plan leaves clearly less time than the hop needs.
-export function hop(a, b) {
+// Between two stops in a row: on foot, by auto or by cab, the same rule as the day map (tripgeo.legInfo).
+// tight: the plan leaves clearly less time than the hop needs.
+export function hop(a, b, india = true) {
   const pa = a?.place, pb = b?.place;
   if (!pa || !pb || a.kind === 'travel' || b.kind === 'travel' || pa.lat == null || pb.lat == null || pa.approx || pb.approx || pa.id === pb.id) return null;
-  const k = kmBetween(pa, pb) * 1.3;
-  if (k < 0.2) return null;
-  const walk = k < 1.2, min = Math.max(3, Math.round(walk ? k / 4.5 * 60 : k / 22 * 60 + 5));
+  const leg = legInfo(pa, pb, { india });
+  if (leg.km < 0.2 || leg.short === 'Long') return null;
   const gap = b.s - a.e;
-  return { walk, min, km: k < 10 ? +k.toFixed(1) : Math.round(k), gap, tight: !walk && gap >= 0 && min > gap + 10 };
+  return { leg, walk: leg.short === 'Walk', min: leg.min, km: leg.km, gap, tight: leg.short !== 'Walk' && gap >= 0 && leg.min > gap + 10 };
+}
+
+// A fair fare, so nobody pays three times the meter. Meter rates in 2026: Mumbai Rs 27 for the first 1.5 km
+// then about Rs 18 a km; Bengaluru Rs 36 for the first 2 km then Rs 18 a km, plus half again from 10 pm to 5 am.
+// Elsewhere autos often skip the meter: agree on a price near the meter before you sit.
+export function fairFare(leg, atMin = 720) {
+  if (!leg || !['Auto', 'Cab'].includes(leg.short) || !leg.cost) return null;
+  const night = atMin >= 22 * 60 || atMin < 5 * 60;
+  const meter = Math.round(leg.cost * (night ? 1.5 : 1) / 10) * 10;
+  const top = Math.round(meter * (leg.short === 'Auto' ? 1.4 : 1.3) / 10) * 10;
+  return { short: leg.short, meter, top, night,
+    say: leg.short === 'Auto' ? `About Rs ${meter} by the meter. Where autos skip the meter, agree on Rs ${meter} to ${top} before you sit` : `About Rs ${meter} to ${top} in a cab app (prices rise at busy hours)`,
+    why: leg.short === 'Auto' ? `City auto meters charge about Rs 27 to 36 for the first 1.5 to 2 km, then about Rs 18 a km (Mumbai and Bengaluru rates, 2026)${night ? ', and half again at night' : ''}. An estimate from the distance, not a quote` : 'About Rs 14 a km with a Rs 150 minimum. An estimate from the distance, not a quote' };
+}
+
+// Busy days: a public holiday, or the weekend next to one, fills the big sights. holidays: [{ date, name }].
+// Crowds are not measured here: this is an expectation from the calendar, and the reason says so.
+const DAY_MS = 864e5;
+const shift = (ymd, n) => { const d = new Date(`${ymd}T12:00:00`); d.setTime(d.getTime() + n * DAY_MS); return d.toISOString().slice(0, 10); };
+export function busyNote(date, holidays = []) {
+  const by = new Map(holidays.map(h => [h.date, h.name]));
+  const wd = new Date(`${date}T12:00:00`).getDay();
+  let name = by.get(date), kind = 'holiday';
+  if (!name && (wd === 6 || wd === 0)) {
+    // Saturday or Sunday next to a Friday or Monday holiday: a long weekend.
+    const near = [shift(date, -1), shift(date, 1), shift(date, wd === 6 ? -1 : -2), shift(date, wd === 0 ? 1 : 2)].find(x => by.has(x));
+    if (near) { name = by.get(near); kind = 'long'; }
+  }
+  if (!name) return null;
+  return { kind, name, say: kind === 'holiday' ? `${name}: expect crowds, go early` : `Long weekend (${name}): expect crowds, go early`,
+    why: `${kind === 'holiday' ? `${name} is a public holiday` : `This weekend runs into ${name}`}, so the big sights fill up and stays cost more. Reach the first sight at opening. From the national list of gazetted holidays; crowds are not measured, this is what a holiday usually brings` };
+}
+
+// A climb: steep ramps, long flights of steps, a hilltop. Read from the place's own name and description,
+// so the note says where it came from. Useful for parents, small children and bad knees.
+const CLIMB = /\b(hill ?top|hill fort|on a hill|atop|perched|steep|steps|stairs|staircase|climb|trek|summit|ramparts? walk|\d{3,4} steps)\b/i;
+export function climb(p) {
+  if (!p || p.kind === 'meal' || p.eat) return null;
+  const t = `${p.name} ${p.blurb || ''} ${p.tip || ''}`;
+  const m = t.match(CLIMB);
+  if (!m) return null;
+  const steps = t.match(/(\d[\d,]{2,5})\s+steps/i);
+  return { say: steps ? `A climb: about ${steps[1]} steps (from its description)` : `A climb: ${/trek|summit/i.test(m[0]) ? 'a walk uphill' : /step|stair/i.test(m[0]) ? 'many steps' : 'steep ramps or a hilltop'} (from its description). Ask about a jeep, lift or doli at the gate` };
 }

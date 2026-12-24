@@ -296,3 +296,31 @@ test('between stops: a short walk, a drive, and a hop the plan has too little ti
   assert.equal(hop({ kind: 'travel', e: 600, place: A }, { kind: 'place', s: 620, place: C }), null);
   assert.equal(hop({ kind: 'place', e: 600, place: { ...A, approx: true } }, { kind: 'place', s: 620, place: C }), null);
 });
+
+test('fair fares, booking reminders and busy days', async () => {
+  const { fairFare, busyNote, hop } = await import('../js/extras.js');
+  const auto = fairFare({ short: 'Auto', cost: 70, km: 4 }, 600);
+  assert.equal(auto.meter, 70); assert.equal(auto.top, 100); assert.match(auto.say, /agree on Rs 70 to 100/); assert.match(auto.why, /estimate/);
+  const night = fairFare({ short: 'Auto', cost: 70, km: 4 }, 23 * 60);
+  assert.equal(night.night, true); assert.equal(night.meter, 110);
+  assert.equal(fairFare({ short: 'Walk', cost: 0 }), null);
+  const h = hop({ kind: 'place', e: 600, place: { id: 'a', lat: 25.44, lng: 75.64 } }, { kind: 'place', s: 640, place: { id: 'b', lat: 25.46, lng: 75.66 } });
+  assert.equal(h.leg.short, 'Auto'); assert.ok(fairFare(h.leg).meter >= 40);
+  const hol = [{ date: '2027-01-26', name: 'Republic Day' }, { date: '2027-03-26', name: 'Good Friday' }];
+  assert.match(busyNote('2027-01-26', hol).say, /Republic Day: expect crowds/); assert.match(busyNote('2027-01-26', hol).why, /public holiday/);
+  assert.equal(busyNote('2027-03-27', hol).kind, 'long'); // Saturday after Good Friday
+  assert.equal(busyNote('2027-03-28', hol).kind, 'long'); // Sunday
+  assert.equal(busyNote('2027-03-31', hol), null);
+  assert.equal(busyNote('2027-02-06', hol), null); // an ordinary Saturday
+  const { remindersIcs } = await import('../js/ics.js');
+  const ics = remindersIcs('Udaipur', [{ date: '2027-01-02', time: '08:00', what: 'Train tickets open', detail: 'General quota', url: 'https://www.irctc.co.in/' }]);
+  assert.match(ics, /DTSTART:20270102T080000/); assert.match(ics, /BEGIN:VALARM/); assert.match(ics, /TRIGGER:-PT10M/);
+});
+
+test('a climb is read from the description', async () => {
+  const { climb } = await import('../js/extras.js');
+  assert.match(climb({ name: 'Taragarh Fort', blurb: 'A hill fort above Bundi with steep ramps' }).say, /steep ramps or a hilltop/);
+  assert.match(climb({ name: 'Chamundi Hill temple', blurb: 'Reached by 1,008 steps' }).say, /about 1,008 steps/);
+  assert.equal(climb({ name: 'City Palace Museum', blurb: 'Galleries of miniature paintings' }), null);
+  assert.equal(climb({ name: 'Lunch', kind: 'meal' }), null);
+});

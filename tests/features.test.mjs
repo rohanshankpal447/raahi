@@ -788,3 +788,15 @@ test('persona phrasings: kinds of trip are not places, numbers end names, who co
   assert.equal(P('junagadh 3 days from ahmedabad').dest, 'Junagadh');
   assert.equal(P('a week in Margao from Pune').dest, 'Margao');
 });
+
+test('more persona phrasings: package days, per-person budgets, couples, name lists', async () => {
+  const { parseTripPrompt, budgetBand } = await import('../js/agent.js');
+  const P = s => parseTripPrompt(s, '2026-12-24');
+  const g = P('goa trip with 6 friends 3N4D in feb under 15k each');
+  assert.equal(g.days, 4); assert.equal(g.travellers, 6); assert.equal(g.amountEach, true); assert.equal(budgetBand(g), 'mid');
+  assert.deepEqual(P('want to see snow in december, 5 days, from Bangalore').places, []);
+  assert.deepEqual(P('meghalaya 7 days, living root bridges, cherrapunji, shillong, dawki').places, ['Cherrapunji', 'Shillong', 'Dawki']);
+  const u = P('Udaipur Mount Abu Jodhpur 6 days, we are 2 couples');
+  assert.deepEqual(u.places, ['Udaipur', 'Mount Abu', 'Jodhpur']); assert.equal(u.travellers, 4);
+  assert.equal(P('Leh Ladakh bike trip 8 days in June').dest, 'Leh Ladakh');
+});

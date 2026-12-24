@@ -1,6 +1,6 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toMin, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet, removeWithUndo } from '../ui.js';
-import { tripIcs } from '../ics.js';
+import { loadJSON, esc, $, $$, fmtDay, fmtLong, addDays, diffDays, today, toHM, toMin, toast, whyChip, download, csvRow, enc, dec, copy, inr, fresh, sheet, removeWithUndo } from '../ui.js';
+import { tripIcs, remindersIcs } from '../ics.js';
 import { askRules } from '../askrules.js';
 import { tripWeather } from '../weather.js';
 import { tripPack, forget, aiRefine } from '../live/trip.js';
@@ -11,7 +11,7 @@ import { bookingPlan, bookingNeed, LEVELS } from '../booking.js';
 import { suggestRoute, buildPlan, legBetween, PACES } from '../engine.js';
 import { maps, mapsRoute, trainWindows, gcal } from '../links.js';
 import { go } from '../app.js';
-import { applyEats, kmBetween } from '../tripgeo.js';
+import { applyEats, kmBetween, legLinks } from '../tripgeo.js';
 import { icon, catIcon } from '../icons.js';
 import { aiOn, claude, profileFor, aiLabel, aiKind, freeIsFree } from '../live/ai.js';
 import { chatWanted } from '../live/chat.js';
@@ -22,7 +22,7 @@ import { aiTask, aiCached, aiReady, aiWhyNot } from '../live/aitask.js';
 import { hilly } from '../live/geo.js';
 import { micButton, bindMics } from '../voice.js';
 import { wearAdvice } from '../wear.js';
-import { rainSwaps, rainNote, wetDays, goldenHour, daySteps, hop } from '../extras.js';
+import { rainSwaps, rainNote, wetDays, goldenHour, daySteps, hop, fairFare, busyNote, climb } from '../extras.js';
 import { needLeaflet } from '../lazy.js';
 import { addBase } from '../mapbase.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
@@ -33,6 +33,20 @@ const townName = (pack, id) => pack.towns.find(t => t.id === id)?.name || id;
 const headOf = t => { t = String(t || ''); let d = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(') d++; else if (c === ')') d = Math.max(0, d - 1); else if (c === ',' && !d) return t.slice(0, i); } return t; };
 
 // The plan as plain text for WhatsApp and other chats: bold days with *, a map link per stop.
+// One day for someone at home: where you will be and when, the town you sleep in, and when you will check in.
+// The day is today when the trip is on, else the next day of it, else the first.
+export function familyText(trip, plan, pack, now = today()) {
+  const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const d = plan.days.find(x => x.date === now) || plan.days.find(x => x.date > now) || plan.days[0];
+  if (!d) return '';
+  const stops = d.items.filter(x => x.s != null && (x.place || x.kind === 'travel' || x.kind === 'event'));
+  const last = stops[stops.length - 1];
+  const back = last ? Math.min(23 * 60, Math.ceil((last.e || last.s) / 60) * 60 + 60) : 21 * 60;
+  const ll = p => p && p.lat != null && !p.approx ? ` https://maps.google.com/?q=${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}` : '';
+  return [`*Where I will be, ${fmtDay(d.date)}*`, ...stops.map(x => `${hm(x.s)} ${shortTitle(x)}${ll(x.place)}`),
+    `Night in ${townName(pack, d.to)}.`, `I will check in by ${hm(back)}. If you do not hear from me, call me first, then the stay.`, '', `(${trip.title}, planned on Raahi)`].join('\n');
+}
+
 export function planText(trip, plan, { links = true } = {}) {
   const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
   const lines = [`*${trip.title}*`, `${fmtDay(trip.start.date)} to ${fmtDay(trip.end.date)}`, ''];
@@ -417,6 +431,33 @@ function itinerary(el, trip, pack, r) {
       else if (v === 'uneat' && p) { trip.eats = (trip.eats || []).filter(x => !(x.id === p.id && x.date === d.date)); rerender('Restaurant removed from the day'); }
       return;
     }
+    if (e.target.closest('#remind')) {
+      const rem = bookReminders(trip, pack, plan);
+      if (!rem.length) { toast('Nothing left to remind you about'); return; }
+      download(`${trip.title.replace(/[^\w ]+/g, '').trim() || 'Raahi trip'} booking dates.ics`, remindersIcs(trip.title, rem), 'text/calendar');
+      toast(`${rem.length} booking date${rem.length > 1 ? 's' : ''} saved: open the file to add them to your calendar`);
+      return;
+    }
+    const hb = e.target.closest('[data-hop]');
+    if (hb) {
+      const [di, k] = hb.dataset.hop.split(':').map(Number);
+      const d = plan.days[di], a = d ? prevStop(d.items, k) : null, b = d?.items[k];
+      const h = hop(a, b, !!pack.costs); if (!h) return;
+      const ff = pack.costs ? fairFare(h.leg, b.s) : null;
+      const L = legLinks(a.place, b.place, h.leg, { india: !!pack.costs });
+      const ride = C.list('cabs', 'link').map(x => x.id);
+      const items = [{ value: 'dir', label: 'Directions', sub: h.walk ? 'Walking route in Google Maps' : 'Road route in Google Maps', icon: icon('route') }];
+      if (L.uber && ride.includes('uber')) items.push({ value: 'uber', label: 'Uber', sub: 'Both ends filled in', icon: icon('car') });
+      if (L.ola && ride.includes('ola')) items.push({ value: 'ola', label: 'Ola', sub: 'Both ends filled in', icon: icon('car') });
+      if (L.transit && !h.walk) items.push({ value: 'transit', label: 'Bus or metro', sub: 'Where Google has the timetable', icon: icon('bus') });
+      const v = await sheet({ title: `${shortTitle(a)} to ${shortTitle(b)}`, sub: `${h.leg.mode}, about ${h.min} min, ${h.km} km`, cols: 1,
+        html: `${ff ? `<div class="fare"><p class="fare-k">Fair fare</p><p class="fare-v">${esc(inr(ff.meter))}${ff.top > ff.meter ? ` to ${esc(inr(ff.top))}` : ''}</p><p class="small">${esc(ff.say)}${ff.night ? '. Night rates apply after 10 pm' : ''}</p></div>` : ''}
+          ${h.tight ? `<p class="small warnline">The plan leaves ${esc(h.gap)} min for a ${esc(h.min)} min hop: leave the earlier stop a little early.</p>` : ''}
+          <ul class="ps-why">${[...h.leg.why, ...(ff ? [ff.why] : [])].map(w => `<li>${esc(w)}</li>`).join('')}</ul>`, items });
+      const url = { dir: L.directions, uber: L.uber, ola: L.ola, transit: L.transit }[v];
+      if (url) open(url, '_blank', 'noopener');
+      return;
+    }
     const rp = e.target.closest('[data-rainplan]');
     if (rp) {
       const date = rp.dataset.rainplan, was = trip.rainPlan?.[date];
@@ -511,6 +552,12 @@ function itinerary(el, trip, pack, r) {
   currentTool = v => runTool(v);
   async function runTool(v) {
     if (!v) return;
+    if (v === 'family') {
+      const text = familyText(trip, plan, pack);
+      if (navigator.share) { try { await navigator.share({ text }); return; } catch (err) { if (err?.name === 'AbortError') return; } }
+      open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      return;
+    }
     if (v === 'story') {
       toast('Drawing your story picture');
       try { const { shareStory } = await import('../storycard.js'); const how = await shareStory(trip, pack, plan); if (how === 'saved') toast('Story picture saved to your downloads'); else if (how === 'shared') toast('Shared'); }
@@ -560,11 +607,13 @@ function itinerary(el, trip, pack, r) {
       const link = (() => { const t = { ...trip }; delete t.profileIds; return `${location.origin}${location.pathname}#/trip/import?d=${enc(t)}`; })();
       const how = await sheet({ title: 'Share this trip', cols: 1, items: [
         ...(navigator.share ? [{ value: 'native', label: 'Share', sub: 'WhatsApp, Messages, mail: your phone decides', icon: icon('share') }] : []),
+        { value: 'family', label: 'Send today to family', sub: 'Where you will be, the night stop and a check-in time', icon: icon('phone') },
         { value: 'text', label: 'Copy the plan as text', sub: 'Day by day with map links, ready for a group chat', icon: icon('chat') },
         { value: 'link', label: 'Copy a link', sub: 'Anyone with it sees this plan', icon: icon('share') },
         { value: 'csv', label: 'Google My Maps file', sub: 'All stops as a CSV to import', icon: icon('pin') }
       ] });
       if (how === 'native') { try { await navigator.share({ title: trip.title, text: planText(trip, plan, { links: false }).split('\n').slice(0, 14).join('\n'), url: link }); } catch { /* closed the share sheet */ } }
+      else if (how === 'family') await runTool('family');
       else if (how === 'text') { copy(planText(trip, plan)); toast('Plan copied: paste it in your group chat'); }
       else if (how === 'link') copy(link);
       else if (how === 'csv') download(`${trip.title.replace(/[^\w ]+/g, '')} places.csv`, myMapsCsv(plan, pack), 'text/csv');
@@ -579,6 +628,7 @@ function itinerary(el, trip, pack, r) {
   loadWeather(trip, pack, plan);
   sideMap(el, plan).catch(() => {});
   fillPicks(el, trip, pack, plan, prof);
+  markBusy(el, plan);
   fillLegs(el, trip, pack, rerender);
   loadBrief(el, trip, pack, plan, prof);
   // Tick bookings off as they are made: the step and the fold count what is left.
@@ -627,6 +677,24 @@ async function sideMap(el, plan) {
   if (first < 0) { const all = plan.days.flatMap(d => d.items).find(x => x.place?.lat != null); if (all) map.setView([all.place.lat, all.place.lng], 11); }
   const io = new IntersectionObserver(es => { const v = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) focus(+v.target.id.slice(3)); }, { rootMargin: '-35% 0px -55% 0px' });
   el.querySelectorAll('.day').forEach(d => io.observe(d));
+}
+
+// Busy days: public holidays and the long weekends around them get a quiet line under the date.
+let HOLS = null;
+const HOL_YEARS = ['2027'];
+async function markBusy(el, plan) {
+  try {
+    // The holiday lists shipped with the app (data/holidays-YYYY.json); other years have none to read.
+    const years = [...new Set(plan.days.map(d => d.date.slice(0, 4)))].filter(y => HOL_YEARS.includes(y));
+    if (!HOLS) HOLS = [];
+    for (const y of years) if (!HOLS.some(h => h.date.startsWith(y))) { const j = await loadJSON(`data/holidays-${y}.json`).catch(() => null); if (j?.list) HOLS.push(...j.list); }
+    const all = [...HOLS, ...(S.holidaysExtra() || [])];
+    plan.days.forEach((d, i) => {
+      const n = busyNote(d.date, all), host = el.querySelector(`#day${i} .dh-l`);
+      if (!n || !host || host.querySelector('.dh-busy')) return;
+      host.insertAdjacentHTML('beforeend', `<p class="dh-busy">${esc(n.say)} ${whyChip([n.why], 'Why busy')}</p>`);
+    });
+  } catch { /* no holiday list for these dates: nothing to say */ }
 }
 
 // Food and stay picks under each day, fitted to diet, budget and the trip brief when it is ready.
@@ -856,7 +924,7 @@ function dayCard(d, i, pack, prof, trip) {
     <header class="dh"><div class="dh-l"><p class="dh-k">Day ${i + 1} · ${esc(title)}${d.rest ? ' · rest day' : ''}</p><h3>${esc(fmtDay(d.date))}</h3>${(() => { const st = daySteps(d); return st && st.steps >= 1500 ? `<p class="dh-s">${st.heavy ? 'A walking day, about' : 'About'} ${esc(st.steps.toLocaleString('en-IN'))} steps ${whyChip([st.why], 'How steps are worked out')}</p>` : ''; })()}</div>
       <button class="icbtn noprint" type="button" data-daymenu="${i}" data-route="${esc(route)}" data-date="${esc(d.date)}" data-rest-on="${d.rest ? 1 : ''}" aria-label="Day ${i + 1} options">${icon('more')}</button></header>
     <div class="rainslot noprint" data-rain="${esc(d.date)}"></div>
-    <ol class="tl">${d.items.map((it, k) => hopLine(d.items[k - 1], it) + item(it, prof, d.date, trip, i, k, pack)).join('')}</ol>
+    <ol class="tl">${d.items.map((it, k) => hopLine(prevStop(d.items, k), it, !!pack.costs, i, k) + item(it, prof, d.date, trip, i, k, pack)).join('')}</ol>
     <div class="dpicks noprint" data-dp="${i}"></div>
     ${d.gapIdeas?.length ? `<p class="gapline">${d.rest && !d.event ? 'If you feel like a short outing' : `If ${esc(d.event?.title || 'the event')} leaves a gap`}: ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(', ')}</p>` : ''}
   </article>`;
@@ -864,10 +932,18 @@ function dayCard(d, i, pack, prof, trip) {
 
 // Between two stops: how far, and on foot or by road (Wanderlog's most loved detail). Estimates from
 // straight-line distance; a hop longer than the time the plan leaves says so.
-function hopLine(a, b) {
-  const h = hop(a, b);
+// The stop before item k, looking past a meal with no fixed place (lunch "somewhere near"), never past a journey.
+function prevStop(items, k) {
+  for (let j = k - 1; j >= 0; j--) { const x = items[j]; if (x.kind === 'travel') return null; if (x.place) return x; if (x.kind !== 'meal') return null; }
+  return null;
+}
+
+function hopLine(a, b, india, di, k) {
+  const h = hop(a, b, india);
   if (!h) return '';
-  return `<li class="hop${h.tight ? ' tight' : ''} noprint"><span>${h.walk ? `${h.min} min walk` : `${h.min} min by road, ${h.km} km`}${h.tight ? `, ${h.gap} min planned: you may run late` : ''}</span></li>`;
+  const ff = india ? fairFare(h.leg, b.s) : null;
+  const how = h.walk ? `${h.min} min walk` : `${h.min} min by ${h.leg.short === 'Auto' ? 'auto' : h.leg.short === 'Cab' ? 'cab' : 'road'}${ff ? `, about ${inr(ff.meter)}` : `, ${h.km} km`}`;
+  return `<li class="hop${h.tight ? ' tight' : ''} noprint"><button type="button" data-hop="${di}:${k}">${esc(how)}${h.tight ? `<span>, ${esc(h.gap)} min planned: you may run late</span>` : ''}</button></li>`;
 }
 
 // "Entry: short." from older AI answers is not a price: drop it.
@@ -908,7 +984,7 @@ function itemSheet(it, date, trip, pack) {
   const need = p ? bookingNeed(p, date) : null;
   const gh = p ? goldenHour(it, pack.towns.find(t => t.id === p.town), date) : null;
   if (gh && !(it.why || []).includes(gh.why)) it.why = [...(it.why || []), gh.why];
-  const notes = [p?.tip && cleanTip(p.tip), p?.hoursGuess ? 'Hours are not published online: check before going.' : '', need && need.level !== 'gate' && need.level !== 'free' ? need.why[0] : ''].filter(Boolean);
+  const notes = [p?.tip && cleanTip(p.tip), climb(p)?.say, p?.hoursGuess ? 'Hours are not published online: check before going.' : '', need && need.level !== 'gate' && need.level !== 'free' ? need.why[0] : ''].filter(Boolean);
   const html = `${p?.photo ? `<img class="ps-img" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : ''}
     <p class="ps-when">${esc(when)}${p?.rating ? ` · ${esc(p.rating)}★ on Google${p.reviews ? ` (${esc(Number(p.reviews).toLocaleString('en-IN'))})` : ''}` : ''}${p?.cat?.length ? ` · ${esc(p.cat.slice(0, 2).join(', '))}` : ''}</p>
     ${notes.length ? `<div class="ps-notes">${notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
@@ -1058,6 +1134,28 @@ function bkLine(bk) {
   return bk.done >= bk.n ? `All ${bk.n} booked` : `${bk.done} of ${bk.n} booked`;
 }
 
+// The dates bookings open, for the calendar: trains at 08:00 (60 days ahead) and Tatkal the day before,
+// tickets and permits from the booking rules, and a bed for each base two weeks ahead. Only rows not yet booked.
+export function bookReminders(trip, pack, plan, alarms = bookingAlarms(trip, pack, plan), now = today()) {
+  const { bp, trains, evs, stays, keys } = bookAheadData(trip, pack, plan, alarms);
+  const out = [];
+  let k = 0;
+  const open = key => !trip.booked?.[key];
+  evs.forEach(e => { const key = keys[k++]; const by = addDays(e.startDate, /safari|permit/i.test(e.title) ? -90 : -21);
+    if (open(key) && by > now) out.push({ date: by, time: '09:00', what: `Book: ${e.title}`, detail: `For ${fmtDay(e.startDate)} ${e.startTime || ''}. ${trip.title}` }); });
+  stays.forEach(x => { const key = keys[k++]; const by = addDays(x.in, -14);
+    if (open(key) && by > now) out.push({ date: by, time: '09:00', what: `Book a stay in ${townName(pack, x.town)}`, detail: `${fmtDay(x.in)} to ${fmtDay(x.out)}. ${trip.title}` }); });
+  trains.forEach(a => { const key = keys[k++]; if (!open(key)) return;
+    const j = /back/.test(a.what) ? trip.retDate : trip.outDate; if (!j) return;
+    const w = trainWindows(j);
+    const which = `${/back/.test(a.what) ? 'the train back' : 'the train out'} on ${fmtDay(j)}`;
+    if (w.general.date > now) out.push({ date: w.general.date, time: '08:00', what: `Train tickets open: ${which}`, detail: 'General quota opens at 08:00, 60 days before the journey. Log in a few minutes early.', url: 'https://www.irctc.co.in/nget/train-search' });
+    if (w.tatkalAC.date > now) out.push({ date: w.tatkalAC.date, time: '10:00', what: `Tatkal opens (AC 10:00, non-AC 11:00): ${which}`, detail: 'Only if the general booking did not confirm. Tatkal tickets are not refunded if cancelled.', url: 'https://www.irctc.co.in/nget/train-search' }); });
+  bp.ahead.forEach(r => { const key = keys[k++];
+    if (open(key) && r.by && r.by > now) out.push({ date: r.by, time: '09:00', what: `${r.opensLater ? 'Sales open' : 'Book'}: ${r.place.name}`, detail: `For ${r.dates.map(fmtDay).join(' and ')}. ${LEVELS[r.level].label}`, url: r.url || '' }); });
+  return out.sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
+}
+
 function bookCard(trip, pack, plan, alarms) {
   const { bp, trains, evs, stays, keys, done } = bookAheadData(trip, pack, plan, alarms);
   let k = 0;
@@ -1078,7 +1176,9 @@ function bookCard(trip, pack, plan, alarms) {
       return `<li class="bkrow"><span class="bkn"><b>${esc(r.place.name)}</b><span class="small mute">${esc(LEVELS[r.level].label)} · for ${esc(r.dates.map(fmtDay).join(' and '))}</span></span><span class="row">${tick()}${when(r)}${l ? `<a class="btn sm" href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : ''}</span></li>`; })
   ];
   const later = bp.onDay.map(r => `<li><span>${esc(r.place.name)}</span> <span class="mute">${esc(LEVELS[r.level].short)}</span></li>`);
+  const rem = bookReminders(trip, pack, plan, alarms);
   return { n: ahead.length, done, keys, trains: trains.length, html: `<div class="bookcard">
+    ${rem.length ? `<button type="button" class="remind" id="remind">${icon('calendar')}<span><b>Remind me on each date</b><span class="small mute">${rem.length} booking date${rem.length > 1 ? 's' : ''} into your calendar, with alarms. The next: ${esc(fmtDay(rem[0].date))} ${esc(rem[0].time)}</span></span></button>` : ''}
     ${ahead.length ? `<ul class="clean bklist">${ahead.join('')}</ul>` : '<p class="mute">Nothing in this plan needs booking ahead.</p>'}
     ${later.length ? `<details class="bkday"><summary>${later.length} more stop${later.length > 1 ? 's' : ''} need no booking${icon('chev')}</summary><ul class="clean small">${later.join('')}</ul></details>` : ''}
   </div>` };
