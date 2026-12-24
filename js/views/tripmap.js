@@ -4,7 +4,7 @@
 // drag a pin, tap the map to add a stop, move, reorder or remove stops, add restaurants as meals.
 import * as S from '../store.js';
 import { needLeaflet } from '../lazy.js';
-import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON } from '../ui.js';
+import { esc, $, $$, fmtDay, toHM, toMin, toast, whyChip, fresh, inr, enc, copy, download, csvRow, addDays, loadJSON, sheet, removeWithUndo } from '../ui.js';
 import { tripPack } from '../live/trip.js';
 import { buildPlan, legBetween } from '../engine.js';
 import { dayStops, dayLegs, applyEats, legInfo, legLinks, kmBetween } from '../tripgeo.js';
@@ -66,7 +66,7 @@ function planModel(trip, pack) {
     rebuild: () => planModel(trip, pack),
     town: di => pack.towns.find(t => t.id === plan.days[di].to)?.name || pack.name,
     days: plan.days.map((d, i) => { const stops = dayStops(d, pack).map(s => ({ ...s, at: s.time })); return { i, date: d.date, stops, legs: dayLegs(stops, pack, legBetween) }; }),
-    canMove: s => s.place && !s.eat && s.kind !== 'travel' && s.kind !== 'stay',
+    canMove: s => s.place && !s.eat && s.kind !== 'travel' && s.kind !== 'stay' && s.kind !== 'event',
     remove(di, s) { if (s.eat) trip.eats = (trip.eats || []).filter(x => !(x.id === s.id && x.date === plan.days[di].date)); else { trip.skip = [...new Set([...(trip.skip || []), s.id])]; if (trip.pins) delete trip.pins[s.id]; } },
     move(di, s, to) { trip.pins = { ...(trip.pins || {}), [s.id]: plan.days[to].date }; trip.skip = (trip.skip || []).filter(x => x !== s.id); },
     addEat(di, f, meal) {
@@ -114,8 +114,8 @@ function draw(el, trip, M, r) {
 
   el.innerHTML = `
   <section class="band zone" style="padding-bottom:12px"><div class="wrap">
-    <p class="small mute"><a href="#/">Plan</a> / <a href="${esc(M.back)}">${esc(M.backLabel)}</a> / Map</p>
-    <h1>${esc(trip.title)}</h1>
+    <a class="backlink noprint" href="${esc(M.back)}">${icon('back')}${esc(M.backLabel)}</a>
+    <h1 class="h-mid">${esc(trip.title)}</h1>
     <div class="daytabs noprint" role="tablist">
       <a role="tab" class="${all ? 'on' : ''}" href="#/map/${esc(trip.id)}?day=all"><b>All days</b><span class="small mute">${M.days.length} day${M.days.length > 1 ? 's' : ''}</span></a>
       ${M.days.map(d => `<a role="tab" class="${d.i === di ? 'on' : ''}" href="${hrefDay(d.i)}"><b>Day ${d.i + 1}</b><span class="small mute">${esc(d.date ? fmtDay(d.date) : d.title || '')}</span></a>`).join('')}
@@ -125,22 +125,15 @@ function draw(el, trip, M, r) {
     <div>
       <div class="row tmbar">
         ${cur ? `
-        <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''} ${whyChip(['Legs under 1 km are walks; short hops in Indian towns are autos; longer ones cabs.', 'Thicker arrows mean longer rides. Colour shows cost: green free, blue under Rs 200, orange under Rs 800, red above.', 'Times assume normal traffic. Costs are per ride, not per person.'])}</span>
+        <span class="small mute">${cur.stops.length} stops · ${Math.round(total.min)} min on the move${total.cost ? ` · about ${inr(total.cost)} in rides` : ''}</span>
         <span class="nearby" role="group" aria-label="Show near these stops"><span class="small mute">Near these stops:</span>
           <button class="ghost sm" id="eatnear" type="button" aria-pressed="false">${CHIP.food}</button>
           <button class="ghost sm" id="ess" type="button" aria-pressed="false">${CHIP.ess}</button>
           ${M.custom ? `<button class="ghost sm" id="miss" type="button" aria-pressed="false">${CHIP.miss}</button>` : ''}</span>
         ${M.custom && cur.stops.length > 2 ? '<button class="ghost sm" id="opt" type="button">Shortest route</button>' : ''}
         <span class="small" id="wxday" aria-live="polite"></span>` : `<span class="small mute" id="holi" aria-live="polite"></span><span class="small mute">Each colour is one day. Pick a day to play its route and edit it.${(() => { const t = M.days.flatMap(d => d.legs).reduce((s, l) => ({ min: s.min + l.min, cost: s.cost + (l.cost || 0), km: s.km + (+l.km || 0) }), { min: 0, cost: 0, km: 0 }); return t.min ? ` Whole trip: about ${Math.round(t.km)} km and ${t.min < 90 ? `${Math.round(t.min)} minutes` : `${Math.round(t.min / 60 * 10) / 10} hours`} on the move${t.cost ? `, about ${inr(t.cost)} in local rides` : ''}.` : ''; })()}</span>`}
-        <a class="ghost sm" href="#/pack/${esc(trip.id)}">Packing list</a>
-        <details class="more"><summary class="ghost sm">Save or share</summary><div class="menu">
-          <button id="ics" type="button">Add every stop to my calendar</button>
-          <button id="wa" type="button">Copy the plan for WhatsApp</button>
-          ${M.custom ? '<button id="share" type="button">Copy a share link</button><button id="csv" type="button">Google My Maps file</button>' : ''}
-          <a href="#/doc/${esc(trip.id)}?print=1">Export the whole trip as PDF</a>
-          <a href="#/kit/${esc(trip.id)}">Trip kit: checklist and bookings</a>
-          <button id="prt" type="button">Print this page</button>
-        </div></details>
+        <button class="ghost sm" id="saveshare" type="button">${icon('send')}Save or share</button>
+        <div hidden><button id="ics" type="button"></button><button id="wa" type="button"></button><button id="share" type="button"></button><button id="csv" type="button"></button><button id="prt" type="button"></button></div>
       </div>
       ${cur ? `<div class="legend small mute" aria-hidden="true"><span><i style="background:#1f9d55"></i>Free</span><span><i style="background:#2340a8"></i>Under Rs 200</span><span><i style="background:#ff6a13"></i>Under Rs 800</span><span><i style="background:#b3261e"></i>More</span><span><i class="thin"></i>Short ride</span><span><i class="thick"></i>Long ride</span></div>` : ''}
       ${cur ? '<div id="dcheck" class="dcheck small" aria-live="polite"></div>' : ''}
@@ -156,7 +149,7 @@ function draw(el, trip, M, r) {
       <div id="missout" aria-live="polite"></div>
       <div id="essout" aria-live="polite"></div>
       ${cur ? sideList(cur, M, trip) : M.days.map(d => `<p><a href="${hrefDay(d.i)}"><b>${esc(dayName(d))}</b>${d.title ? ` · ${esc(d.title)}` : ''}</a><br><span class="small mute">${esc(d.stops.filter(s => s.kind !== 'stay' || M.custom).map(s => s.name).join(', ') || 'Rest or travel')}</span></p>`).join('')}
-      ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask Claude about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
+      ${M.custom ? `<div class="askbox" id="askbox" hidden><h3>Ask about this trip</h3><textarea id="mq" rows="2" maxlength="600" placeholder="Is Day 1 too packed? What am I missing near Udaipur? Swap something for a sunset spot."></textarea><button class="btn sm" id="mask" type="button">Ask</button><div id="mout" aria-live="polite"></div></div>` : ''}
       ${M.custom ? `<p class="small mute" style="margin-top:12px"><a href="#/eat?trip=${esc(trip.id)}&day=${Math.max(0, di)}">Find food for this day</a> · <button class="linkish small" id="del" type="button">Delete this itinerary</button></p>` : ''}
     </aside>
   </div></section>`;
@@ -217,6 +210,19 @@ function draw(el, trip, M, r) {
 
   const stopOf = id => cur?.stops.find(s => String(s.id) === id);
   el.addEventListener('click', async e => {
+    if (e.target.closest('#saveshare')) {
+      const id = esc(trip.id);
+      const v = await sheet({ title: 'Save or share', items: [
+        { value: 'wa', label: 'Copy for WhatsApp', sub: 'The day by day plan as text', icon: icon('send') },
+        { value: 'ics', label: 'Add to my calendar', sub: 'Every stop with its time', icon: icon('calendar') },
+        { href: `#/doc/${id}?print=1`, label: 'PDF of the whole trip', sub: 'Summary first, then each day', icon: icon('ticket') },
+        { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Checklist and bookings', icon: icon('check') },
+        ...(M.custom ? [{ value: 'share', label: 'Copy a share link', icon: icon('pin') }, { value: 'csv', label: 'Google My Maps file', icon: icon('pin') }] : []),
+        { value: 'prt', label: 'Print this page', icon: icon('ticket') }
+      ] });
+      if (v && !String(v).startsWith('#')) el.querySelector('#' + v)?.click();
+      return;
+    }
     const t = e.target;
     if (t.id === 'opt') { const o = M.optimize(cur.i); return save(o.after < o.before - 0.05 ? `Reordered: ${o.after} km of rides instead of ${o.before} km. Timed stops and meals stayed put.` : 'This order is already the shortest.'); }
     const rm = t.closest('[data-rm]'); if (rm) { const s = stopOf(rm.dataset.rm); if (s) { M.remove(cur.i, s); return save(`${s.name} removed`); } }
@@ -247,7 +253,7 @@ function draw(el, trip, M, r) {
     if (t.id === 'indoor') { const mb = document.getElementById('miss'); if (!mb) return; if (missLayer) { map.removeLayer(missLayer); missLayer = null; } return showMissed(cur, M, mb, { indoor: true }); }
     const mz = t.closest('[data-missadd]');
     if (mz) { const m2 = missRows[+mz.dataset.missadd]; if (m2) { M.add(cur.i, { name: m2.title, lat: m2.lat, lng: m2.lng, found: m2.title }); return save(`${m2.title} added to Day ${cur.i + 1}. Shortest route can fit it in.`); } }
-    if (t.id === 'del' && confirm('Delete this itinerary?')) { S.deleteTrip(trip.id); location.hash = '#/'; return; }
+    if (t.id === 'del') { const keep = JSON.parse(JSON.stringify(trip)); removeWithUndo('Itinerary', () => { S.deleteTrip(trip.id); location.hash = '#/'; }, () => { S.saveTrip(keep); location.hash = `#/map/${keep.id}?day=0`; }); return; }
     if (t.id === 'mask') return askClaude(trip, M, cur, t, save);
     const ma = t.closest('[data-madd]');
     if (ma) {
@@ -295,7 +301,7 @@ async function askClaude(trip, M, cur, btn, save) {
     out.innerHTML = `<p>${esc(r2.answer)}</p>
       ${r2.add.map(a => `<p class="small"><button class="ghost sm" type="button" data-madd="${a.day - 1}" data-name="${esc(a.name)}">Add ${esc(a.name)} to Day ${a.day}</button> <span class="mute">${esc(a.why)}</span></p>`).join('')}
       ${r2.remove.map(id => { const o = byId(id); return o ? `<p class="small"><button class="ghost sm" type="button" data-mrm="${o.d.i}|${esc(id)}">Remove ${esc(o.x.name)} from Day ${o.d.i + 1}</button></p>` : ''; }).join('')}
-      <p class="small mute">${j.cached ? 'Saved answer, no cost.' : `Cost about $${j.usage.usd.toFixed(4)}.`}</p>`;
+      <p class="small mute">${j.cached ? 'Saved answer, no cost.' : j.free ? 'Answered by Raahi AI.' : `Cost about $${j.usage.usd.toFixed(4)}.`}</p>`;
   } catch (e) { out.innerHTML = `<p class="small">${esc(e.message || 'Claude is not available right now')}</p>`; }
   btn.disabled = false;
 }
@@ -352,10 +358,24 @@ const noteKey = s => String(s.name || '').trim().toLowerCase().slice(0, 80);
 const myNote = (trip, s) => (trip.mynotes && trip.mynotes[noteKey(s)]) || '';
 const withNotes = (trip, days) => days.map(d => ({ ...d, stops: d.stops.map(s => ({ ...s, mine: myNote(trip, s) })) }));
 
+// Where the journey starts and ends: the traveller's home, on the first and last day.
+function homeRow(trip, M, cur, dir) {
+  const h = trip.home; if (!h?.name || h.lat == null) return '';
+  const last = M.days[M.days.length - 1];
+  if ((dir === 'out' && cur.i !== 0) || (dir === 'back' && cur !== last)) return '';
+  const end = dir === 'out' ? cur.stops.find(s => s.lat != null) : [...cur.stops].reverse().find(s => s.lat != null);
+  if (!end || kmBetween(h, end) < 15) return '';
+  const [a, b] = dir === 'out' ? [h, end] : [end, h];
+  const ll = p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}`;
+  const road = Math.round(kmBetween(h, end) * 1.25);
+  return `<div class="tmhome ${dir}">${icon('home')}<span><b>${dir === 'out' ? `From home: ${esc(h.name)}` : `Back home to ${esc(h.name)}`}</b><span class="small mute">About ${road} km by road · <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=transit&hl=en" target="_blank" rel="noopener">Bus or train</a> · <a href="https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=driving&hl=en" target="_blank" rel="noopener">Drive</a>${trip.custom ? '' : ` · <a href="#/travel?trip=${esc(trip.id)}">Trains and flights</a>`}</span></span></div>`;
+}
+
 function sideList(cur, M, trip) {
   const days = M.days;
   return `<h3>Day ${cur.i + 1}${cur.date ? ` · ${esc(fmtDay(cur.date))}` : ''}${cur.title ? ` · ${esc(cur.title)}` : ''}</h3>
   ${cur.missing ? `<p class="small" style="color:var(--bad)">${cur.missing} place${cur.missing > 1 ? 's' : ''} could not be found and ${cur.missing > 1 ? 'are' : 'is'} not on the map.</p>` : ''}
+  ${homeRow(trip, M, cur, 'out')}
   <ol class="tmlist${M.canShift ? ' can-drag' : ''}">${cur.stops.map((s, k) => {
     const leg = cur.legs[k - 1];
     const id = esc(String(s.id));
@@ -363,7 +383,7 @@ function sideList(cur, M, trip) {
     const t = s.at ?? s.time;
     const L2 = leg ? legLinks(cur.stops[k - 1], s, leg, { india: M.india }) : null;
     const modeIc = leg ? legIcon(leg) : '';
-    const legRow = leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lgic">${icon(modeIc)}</span><span class="lgtxt">${legText(leg)}</span> ${whyChip(leg.why)}<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${L2.ola ? ` <a href="${esc(L2.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}</span></li>` : '';
+    const legRow = leg ? `<li class="tmleg" data-leg="${k - 1}" style="--lc:${costColour(leg.cost)}"><span class="lgic">${icon(modeIc)}</span><span class="lgtxt">${legText(leg)}</span> ${whyChip(leg.why)}<span class="leglinks"><a href="${esc(L2.directions)}" target="_blank" rel="noopener">Directions</a>${L2.transit ? ` <a href="${esc(L2.transit)}" target="_blank" rel="noopener">Bus or metro</a>` : ''}${L2.uber ? ` <a href="${esc(L2.uber)}" target="_blank" rel="noopener">Uber</a>` : ''}${L2.ola ? ` <a href="${esc(L2.ola)}" target="_blank" rel="noopener">Ola</a>` : ''}</span></li>` : '';
     const timeUi = M.setTime
       ? `<span class="tchip" role="group" aria-label="Time for ${esc(s.name)}"><button type="button" class="tstep" data-tstep="-15" data-id="${id}" aria-label="15 minutes earlier">${icon('minus')}</button><b>${t != null ? esc(toHM(t)) : 'Any time'}</b><button type="button" class="tstep" data-tstep="15" data-id="${id}" aria-label="15 minutes later">${icon('plus')}</button></span>${s.est ? '<span class="small mute">estimated</span>' : ''}`
       : t != null ? `<span class="tchip ro"><b>${esc(toHM(t))}</b>${s.end && s.end !== s.time ? `<span class="small mute">to ${esc(toHM(s.end))}</span>` : ''}</span>` : '';
@@ -386,6 +406,7 @@ function sideList(cur, M, trip) {
       </div>
     </li>`;
   }).join('')}</ol>
+  ${homeRow(trip, M, cur, 'back')}
   ${M.add ? `<form class="addstop" onsubmit="return false"><span class="addic">${icon('plus')}</span><label class="sr" for="find-name">Add a place to this day</label><input id="find-name" placeholder="Add a place, for example Sajjangarh" autocomplete="off"><button class="btn sm" id="find-add" type="button">Add</button></form>` : ''}
   ${M.custom ? '' : `<p class="small mute">Changes rebuild the day around what you keep. <a href="${esc(M.back)}">Back to the full plan</a></p>`}`;
 }

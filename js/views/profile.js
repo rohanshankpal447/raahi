@@ -1,5 +1,6 @@
 import * as S from '../store.js';
-import { esc, $, $$, toast, download, whyChip } from '../ui.js';
+import { esc, $, $$, toast, download, chipify, removeWithUndo } from '../ui.js';
+import { icon } from '../icons.js';
 import { DIET_LABEL } from '../crave.js';
 import { travelStats } from '../stats.js';
 
@@ -8,7 +9,7 @@ const Q_INTERESTS = { heritage: 'Forts, palaces, ruins', nature: 'Lakes, hills, 
 function quiz(el, p) {
   const opt = (name, val, label, sub, on) => `<label class="card" style="cursor:pointer;display:grid;gap:2px"><span class="row"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''} style="width:auto;min-height:auto"> <b>${label}</b></span>${sub ? `<span class="small mute">${sub}</span>` : ''}</label>`;
   el.innerHTML = `
-  <section class="hero"><div class="wrap"><h1>Your travel style</h1><p>Seven quick questions. Raahi uses the answers for every plan, and keeps learning from your Loved it and Not for me taps.</p></div></section>
+  <section class="hero"><div class="wrap"><h1>Your travel style</h1><p>Seven quick questions. Raahi uses the answers for every plan, and learns from the stops you remove.</p></div></section>
   <form class="band" id="qz"><div class="wrap grid" style="gap:26px;max-width:860px">
     <div><h3>1. How full should a day be?</h3><div class="grid g3">${opt('pace', 'light', 'Light', 'About 5 hours of sights, long lunches', p.pace === 'light')}${opt('pace', 'medium', 'Balanced', 'About 7.5 hours, a sunset most days', p.pace === 'medium')}${opt('pace', 'intense', 'Packed', 'Up to 10 hours, dawn to dinner', p.pace === 'intense')}</div></div>
     <div><h3>2. Starting before 7 AM for a sunrise or a safari?</h3><div class="grid g2">${opt('early', '1', 'Happily', '', p.earlyRiser)}${opt('early', '0', 'Rather not', '', !p.earlyRiser)}</div></div>
@@ -41,47 +42,59 @@ export async function render(el, r = { query: {} }) {
   const names = p.feedbackNames || {};
   const liked = Object.keys(p.feedback || {}).filter(k => p.feedback[k] === 'like').map(k => names[k] || k);
   const skipped = Object.keys(p.feedback || {}).filter(k => p.feedback[k] === 'skip').map(k => names[k] || k);
+  const st = travelStats(S.trips());
+  const opt = (list, cur) => list.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const sw = (id, on, label) => `<label class="setrow swrow"><span>${esc(label)}</span><span class="switch sm"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span class="track" aria-hidden="true"></span></span></label>`;
   el.innerHTML = `
-  <section class="band zone"><div class="wrap">
-    <h1>${esc(p.name)}'s travel style</h1>
-    <p><a class="ghost" href="#/profile?quiz=1">Take the 7-question quiz</a></p>
-    <p class="mute">Raahi uses this to decide pace, what to include and where to stay. Tapping "Loved it" or "Not for me" on a plan nudges these numbers, so the next plan fits better.</p>
-  </div></section>
-  ${(st => st.trips ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card footprint"><h3>Your travel footprint</h3>
-    <div class="fp-n">${[[st.trips, 'trips'], [st.days, 'days on the road'], [st.towns.length, 'towns'], [st.states.length, 'states'], [st.countries.length, st.countries.length === 1 ? 'country' : 'countries'], [st.km.toLocaleString('en-IN'), 'km between towns']].map(([n, l]) => `<span><b>${esc(n)}</b>${esc(l)}</span>`).join('')}</div>
-    ${st.states.length ? `<p class="small mute">States: ${esc(st.states.join(', '))}</p>` : ''}${st.towns.length ? `<p class="small mute">Towns: ${esc(st.towns.slice(0, 30).join(', '))}</p>` : ''}</div></div></section>` : '')(travelStats(S.trips()))}
-  <section class="band"><div class="wrap grid g2">
-    <form class="card grid" id="pf">
-      <div class="grid g2"><label class="f">Name<input id="p-name" value="${esc(p.name)}"></label><label class="f">Home city<input id="p-home" value="${esc(p.home)}"></label>
-      <label class="f">Home station code<input id="p-rail" value="${esc(p.homeRail)}"></label><label class="f">Home airport code<input id="p-air" value="${esc(p.homeAir)}"></label>
-      <label class="f">UPI ID for settling up<input id="p-upi" value="${esc(p.upi || '')}" placeholder="name@okhdfcbank"></label>
-      <label class="f">Pace<select id="p-pace">${['light', 'medium', 'intense'].map(x => `<option ${x === p.pace ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label class="f">Stay budget<select id="p-budget">${['budget', 'mid', 'premium'].map(x => `<option ${x === p.budget ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-      <label class="f">Food<select id="p-diet">${['any', 'nonveg', 'halal', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => `<option value="${x}" ${x === p.diet ? 'selected' : ''}>${DIET_LABEL[x]}</option>`).join('')}</select></label></div>
-      <label class="row"><input type="checkbox" id="p-early" style="width:auto;min-height:auto" ${p.earlyRiser ? 'checked' : ''}> Happy to start before 7 AM (sunrise spots, morning safaris)</label>
-      <label class="row"><input type="checkbox" id="p-gems" style="width:auto;min-height:auto" ${p.gems ? 'checked' : ''}> Prefer hidden gems over crowded icons</label>
-      <h3>Interests ${whyChip(['Each stop scores higher when its categories match your interests. Must-sees still make the cut.'])}</h3>
-      <div class="grid" style="gap:8px">${S.INTERESTS.map(k => `<label class="sl"><span>${k}</span><input type="range" min="0" max="100" value="${Math.round((p.weights[k] ?? .5) * 100)}" data-w="${k}"><output>${Math.round((p.weights[k] ?? .5) * 100)}</output></label>`).join('')}</div>
-      <label class="f">Places already visited, one per line (towns or sights)<textarea id="p-vis">${esc((p.visited || []).join('\n'))}</textarea></label>
-      <div class="row"><button class="btn" type="submit">Save</button><button class="ghost" id="p-del" type="button">Delete profile</button></div>
+  <section class="band zone"><div class="wrap setwrap">
+    <h1>Your travel style</h1>
+    <p class="mute">Every plan uses this. Removing a stop nudges it, so the next plan fits better.</p>
+    ${st.trips ? `<div class="card footprint"><div class="fp-n">${[[st.trips, st.trips === 1 ? 'trip' : 'trips'], [st.days, st.days === 1 ? 'day' : 'days'], [st.towns.length, st.towns.length === 1 ? 'town' : 'towns'], [st.km, 'km']].map(([n, l]) => `<span><b>${esc(String(n))}</b>${esc(l)}</span>`).join('')}</div>${st.towns.length ? `<p class="small mute">${esc(st.towns.slice(0, 12).join(', '))}${st.towns.length > 12 ? ` and ${st.towns.length - 12} more` : ''}</p>` : ''}</div>` : ''}
+    <a class="setgroup setrow nav quizrow" href="#/profile?quiz=1"><span><b>${p.quizDone ? 'Retake the quiz' : 'Seven quick questions'}</b><span class="small mute">Set your style in about a minute</span></span>${icon('chev')}</a>
+    <form id="pf">
+      <h2 class="set-h">You</h2>
+      <div class="setgroup">
+        <label class="setrow f">Name<input id="p-name" value="${esc(p.name)}"></label>
+        <label class="setrow f">Home city<input id="p-home" value="${esc(p.home)}"></label>
+      </div>
+      <h2 class="set-h">How you travel</h2>
+      <div class="setgroup">
+        <label class="setrow f">Pace<select id="p-pace">${opt([['light', 'Light'], ['medium', 'Balanced'], ['intense', 'Full days']], p.pace)}</select></label>
+        <label class="setrow f">Where you sleep<select id="p-budget">${opt([['budget', 'Simple'], ['mid', 'Comfortable'], ['premium', 'Premium']], p.budget)}</select></label>
+        <label class="setrow f">Food<select id="p-diet">${opt(['any', 'nonveg', 'halal', 'vegetarian', 'eggetarian', 'jain', 'vegan'].map(x => [x, DIET_LABEL[x]]), p.diet)}</select></label>
+        ${sw('p-early', p.earlyRiser, 'Happy to start before 7 AM')}
+        ${sw('p-gems', p.gems, 'Hidden gems over crowded icons')}
+      </div>
+      ${liked.length || skipped.length ? `<h2 class="set-h">Learned from your trips</h2><div class="setgroup">${liked.length ? `<p class="setrow"><span><b>Loved</b><span class="small mute">${esc(liked.join(', '))}</span></span></p>` : ''}${skipped.length ? `<p class="setrow"><span><b>Not for me</b><span class="small mute">${esc(skipped.join(', '))}</span></span></p>` : ''}</div>` : ''}
+      <details class="setadv"><summary class="set-h">Fine-tune: interests, home codes, places visited</summary>
+        <p class="small mute">Each stop scores higher when it matches what you love. Must-sees still make the cut.</p>
+        <div class="setgroup"><div class="setrow f">${S.INTERESTS.map(k => `<label class="sl"><span>${esc(k)}</span><input type="range" min="0" max="100" value="${Math.round((p.weights[k] ?? .5) * 100)}" data-w="${k}"><output>${Math.round((p.weights[k] ?? .5) * 100)}</output></label>`).join('')}</div></div>
+        <div class="setgroup">
+          <label class="setrow f">Home station code<input id="p-rail" value="${esc(p.homeRail)}"></label>
+          <label class="setrow f">Home airport code<input id="p-air" value="${esc(p.homeAir)}"></label>
+          <label class="setrow f">UPI ID for settling up<input id="p-upi" value="${esc(p.upi || '')}" placeholder="name@okhdfcbank"></label>
+          <label class="setrow f">Places already visited, one per line<textarea id="p-vis">${esc((p.visited || []).join('\n'))}</textarea></label>
+        </div>
+      </details>
     </form>
-    <div class="grid" style="align-content:start">
-      <div class="card"><h3>Learned from your feedback</h3>
-        <p><b>Loved:</b> ${liked.length ? esc(liked.join(', ')) : '<span class="mute">nothing yet</span>'}</p>
-        <p><b>Not for me:</b> ${skipped.length ? esc(skipped.join(', ')) : '<span class="mute">nothing yet</span>'}</p></div>
-      <div class="card"><h3>Backup</h3><p class="small mute">Profiles, trips and expense groups live in this browser. Download a backup before switching phones.</p>
-        <div class="row"><button class="ghost" id="bk" type="button">Download backup</button><label class="ghost" for="rs">Restore backup</label><input id="rs" type="file" accept="application/json" hidden></div></div>
-    </div>
+    <h2 class="set-h">Backup</h2>
+    <div class="setgroup"><div class="setrow"><span class="small mute">Profiles, trips and expense groups live in this browser. Save a copy before switching phones.</span></div>
+      <div class="setrow"><div class="row"><button class="ghost sm" id="bk" type="button">Download backup</button><label class="ghost sm" for="rs">Restore</label><input id="rs" type="file" accept="application/json" hidden></div></div></div>
+    <p><button class="linkbtn danger" id="p-del" type="button">Delete this profile</button></p>
   </div></section>`;
+  chipify(el);
 
   $$('[data-w]').forEach(r => r.addEventListener('input', () => r.nextElementSibling.textContent = r.value));
   $('#pf').addEventListener('submit', e => {
     e.preventDefault();
     Object.assign(p, { name: $('#p-name').value.trim() || p.name, home: $('#p-home').value.trim(), homeRail: $('#p-rail').value.trim().toUpperCase(), homeAir: $('#p-air').value.trim().toUpperCase(), upi: $('#p-upi').value.trim(), pace: $('#p-pace').value, budget: $('#p-budget').value, diet: $('#p-diet').value, dietSet: true, earlyRiser: $('#p-early').checked, gems: $('#p-gems').checked, visited: $('#p-vis').value.split('\n').map(x => x.trim()).filter(Boolean) });
     $$('[data-w]').forEach(r => p.weights[r.dataset.w] = +r.value / 100);
-    S.upsertProfile(p); dispatchEvent(new Event('raahi:profiles')); toast('Saved');
+    S.upsertProfile(p); dispatchEvent(new Event('raahi:profiles')); if (!e.quiet) toast('Saved');
   });
-  $('#p-del').addEventListener('click', () => { if (S.profiles().length < 2) { toast('Keep at least one profile'); return; } if (confirm(`Delete ${p.name}?`)) { S.deleteProfile(p.id); dispatchEvent(new Event('raahi:profiles')); render(el); } });
+  // Changes save as they happen, like a phone's settings.
+  let saveT = 0;
+  $('#pf').addEventListener('change', () => { clearTimeout(saveT); saveT = setTimeout(() => { const ev = new Event('submit', { cancelable: true }); $('#pf').dispatchEvent(ev); }, 250); });
+  $('#p-del').addEventListener('click', () => { if (S.profiles().length < 2) { toast('Keep at least one profile'); return; } const keep = JSON.parse(JSON.stringify(p)); removeWithUndo(p.name, () => { S.deleteProfile(p.id); dispatchEvent(new Event('raahi:profiles')); render(document.getElementById('view')); }, () => { S.upsertProfile(keep); dispatchEvent(new Event('raahi:profiles')); render(document.getElementById('view')); }); });
   $('#bk').addEventListener('click', () => download('raahi-backup.json', S.exportAll(), 'application/json'));
   $('#rs').addEventListener('change', async e => { try { S.importAll(await e.target.files[0].text()); dispatchEvent(new Event('raahi:profiles')); toast('Restored'); render(el); } catch (err) { toast(err.message); } });
 }

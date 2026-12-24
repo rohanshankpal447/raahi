@@ -39,7 +39,7 @@ export async function render(el, r) {
   const q = r.query, prof = S.active();
   const trip = q.trip ? S.getTrip(q.trip) : null;
   let to = fromParam(q.to) || (trip?.dests?.[0] ? { ...trip.dests[0] } : null);
-  let from = fromParam(q.from);
+  let from = fromParam(q.from) || (trip?.home?.lat != null ? { ...trip.home } : null);
   if (!from && prof.home) { try { from = prof.homeGeo?.name === prof.home ? prof.homeGeo : (await searchPlaces(prof.home, 1))[0]; if (from) { prof.homeGeo = from; S.upsertProfile(prof); } } catch {} }
   const tab = TABS.some(t => t[0] === q.tab) ? q.tab : 'flights';
   const dep = q.dep || trip?.outDate || trip?.start?.date || addDays(today(), 30);
@@ -122,7 +122,7 @@ async function flights(below, c) {
       <div class="grid g4">${provs.map(s => `<a class="card prov" href="${esc(s.url(f))}" target="_blank" rel="noopener"><h3>${esc(s.name)}</h3><p class="small mute">Open this search</p></a>`).join('')}</div>
       <p class="small mute" style="margin-top:10px">Compare the final payable amount after convenience fees, not the first listed fare.</p>`;
     const live = $('#fl-live');
-    if (!C.cfg().keys.travelpayouts || !C.isOn('flights', 'travelpayouts')) { live.innerHTML = `<p class="small mute" style="margin-top:14px">Want fares inside Raahi? Add a free Travelpayouts token in <a href="#/settings">Connectors</a>.</p>`; return; }
+    if (!C.cfg().keys.travelpayouts || !C.isOn('flights', 'travelpayouts')) { live.innerHTML = `<p class="small mute" style="margin-top:14px">Want fares inside Raahi? Add a free Travelpayouts token in <a href="#/settings">Settings</a>.</p>`; return; }
     live.innerHTML = '<div class="card loading">Loading recent fares.</div>';
     try {
       let fares = await cheapFares(f.from, f.to, f.dep, f.ret);

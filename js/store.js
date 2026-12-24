@@ -58,6 +58,16 @@ export function deleteProfile(id) {
 }
 
 // Learning: a liked or skipped stop nudges the interest weights of its categories.
+// Take back a removal's lesson (Undo): the weights move back and the verdict is forgotten.
+export function unlearn(profile, place, verdict) {
+  const step = verdict === 'like' ? -0.08 : 0.08;
+  (place.cat || []).forEach(c => {
+    if (c in profile.weights) profile.weights[c] = Math.max(0, Math.min(1, +(profile.weights[c] + step).toFixed(2)));
+  });
+  delete profile.feedback[place.id]; if (profile.feedbackNames) delete profile.feedbackNames[place.id];
+  upsertProfile(profile);
+}
+
 export function learn(profile, place, verdict) {
   const step = verdict === 'like' ? 0.08 : -0.08;
   (place.cat || []).forEach(c => {

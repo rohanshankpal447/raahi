@@ -12,12 +12,15 @@ Raahi keeps no destination data in the repo. When someone searches a place, `js/
 | Wikipedia summaries | Two-line descriptions and photos for guide picks | None | `js/live/wiki.js` |
 | Google Places (New), Maps JavaScript API | Ratings, review counts, hours, photos, hidden gems | User or site key | `js/live/google.js` |
 | Claude | Durations, best times, tips, on request | User key | `js/live/ai.js` |
+| Trip chat AI (Groq, Gemini, Pollinations or Netlify AI Gateway) | Reads the travel agent chat into a trip | Site env vars, see README section 8 | `js/live/chat.js`, `netlify/functions/chat.mjs` |
 | Travelpayouts (Aviasales data) | Recent flight fares | User token, via relay | `js/live/partners.js` |
 | Viator Partner API | Tours with prices and ratings | User key, via relay | `js/live/partners.js` |
 | Open-Meteo | Forecast or last year's weather for trip dates | None | `js/weather.js` |
 | ExchangeRate-API open access, then Frankfurter (European Central Bank rates) | Currency rates for the second currency and the converter; cached 12 hours | None | `js/fx.js` |
 | Nominatim reverse, then BigDataCloud client lookup | State and country of a point, for phrases, money and emergency numbers in live mode and the PDF | None | `js/live/where.js` |
 | Open-Meteo current | Weather now and sunset in live travel mode | None | `js/views/live.js` |
+| Instagram link previews (`/api/reel`) | The public title and caption of a reel, when Instagram shows one to link previews; otherwise the traveller pastes the caption | None | `netlify/functions/reel.mjs`, `js/views/reels.js` |
+| Wikivoyage region pages | Towns and other destinations of a state or country, offered by the travel agent | None | `js/live/wikivoyage.js` |
 | REST Countries | Capital, currency, languages, calling code, driving side and time zones for trips abroad (Trip kit) | None | `js/live/country.js` |
 | Nager.Date | Public holidays on your dates for trips abroad (Trip kit) | None | `js/live/country.js` |
 | OSRM on OpenStreetMap (FOSSGIS server, then the OSRM demo server) | Road routes drawn on the trip map, with real road distance for ride time and fare; cached 30 days on the device; straight lines if both fail | None | `js/live/route.js` |

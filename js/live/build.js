@@ -7,9 +7,12 @@ import * as wiki from './wiki.js';
 import * as wd from './wikidata.js';
 import * as gp from './google.js';
 import { parseOsm, parseText } from './hours.js';
-import { sunTable, km as dist } from './geo.js';
+import { sunTable, km as dist, searchPlaces, hilly } from './geo.js';
+import { roadRoute } from './route.js';
+import { aiTask } from './aitask.js';
 import { googleKey, isOn } from '../connectors.js';
 import { today, slug } from '../ui.js';
+import { BIG_PARK } from '../booking.js';
 
 const VERSION = 4;
 // If OpenStreetMap's servers fail, skip them for five minutes so other towns load fast.
@@ -58,8 +61,10 @@ export function classify(name, tags = {}, gtypes = [], desc = '', more = '') {
   const add = c => { if (!r.cat.includes(c)) r.cat.push(c); };
   if (has(/national park|tiger reserve|sanctuary|safari|wildlife|reserve forest|\breserve$/) || t.boundary === 'protected_area' && /^(2|4)$/.test(t.protect_class || '') || g.includes('national_park')) {
     add('wildlife'); add('nature'); r.dur = 3.5;
-    if (!has(/bird/)) { r.kind = 'safari'; r.slots = [['06:30', '10:00'], ['14:30', '18:00']]; r.permit = true; r.why = 'Drive times shown are typical park slots: confirm on the official booking site'; return r; }
-    else { r.best = 'morning'; r.dur = 2.5; r.why = 'Birds are most active early'; }
+    if (has(/bird/)) { r.best = 'morning'; r.dur = 2.5; r.why = 'Birds are most active early'; }
+    // Jeep slots and permits are for national parks and tiger reserves; a wildlife sanctuary is usually a morning drive or walk of a couple of hours.
+    else if (has(/national park|tiger reserve|safari|jeep|canter/) || t.protect_class === '2' || g.includes('national_park')) { r.kind = 'safari'; r.slots = [['06:30', '10:00'], ['14:30', '18:00']]; r.permit = true; r.why = 'Drive times shown are typical park slots: confirm on the official booking site'; return r; }
+    else { r.best = 'morning'; r.dur = 2; r.why = 'A wildlife sanctuary: mornings give the best chance of sightings. Duration assumed'; }
   } else if (t.tourism === 'zoo' || g.includes('zoo')) { add('wildlife'); r.dur = 2; r.best = 'morning'; }
   // A place inside a fort (its description mentions the fort) is not itself a fort visit.
   if (/fort|qila|kila|castle|\bdurg\b/i.test(name) || /^(hill )?(fort|castle)/i.test(desc) || /^\w+garh$/i.test(name.trim()) || /castle|fort/.test(t.historic || '')) { add('heritage'); add('photography'); r.dur = Math.max(r.dur, 2); r.best ||= 'morning'; r.why ||= 'Forts are hot and shadeless by noon: go early'; }
@@ -96,14 +101,34 @@ export function classify(name, tags = {}, gtypes = [], desc = '', more = '') {
 // Which Wikipedia articles near a town are places to visit.
 const WP_DROP = /\b(village|census town|city in|town in|city of|district|tehsil|taluka|municipality|municipal|neighbourhood|neighborhood|suburb|locality|human settlement|princely state|constituency|railway station|railway junction|metro station|bus (station|stand|terminal)|airport|school|college|university|institute|hospital|company|festival|fair|tv |radio|broadcast|newspaper|stadium|cricket ground|road|highway|street|river|canal|mine|power (plant|station)|cantonment|office|bank|club|hotel|shopping mall|cinema|court|police|prison|jail|legislat|geological|census|sports|polo)\b/i;
 const WP_KEEP = /\b(fort|palace|mahal|haveli|temple|mandir|mosque|masjid|church|cathedral|basilica|gurdwara|dargah|monastery|gompa|stupa|tomb|mausoleum|cenotaph|chhatri|memorial|monument|stepwell|baori|baoli|kund|lake|reservoir|sagar|garden|park|sanctuary|reserve|waterfall|falls|cave|beach|museum|gallery|zoo|hill|peak|viewpoint|ghat|market|bazaar|heritage|archaeolog|ruins|gate|darwaza|observatory|astronomical|national park|island|dam|castle|square|landmark|tourist attraction|old town|shrine)\b/i;
+// A town named after its fort (Kumbhalgarh, Golconda): the article with the town's own name is the fort, and it is the main sight.
+const SAME_NAME_SIGHT = /\b(fort|fortress|palace|temple|monument|castle|stepwell|caves?|ruins|citadel|shrine|monastery|stupa)\b/i;
 export function wpIsSight(title, desc, townName) {
-  if (norm(title) === norm(townName)) return false;
+  if (norm(title) === norm(townName)) return SAME_NAME_SIGHT.test(desc || '') && !/^\W*(?:a |the )?(?:\w+ )?(?:city|town|village|municipality|tehsil|district|hill station|census town|neighbourhood|suburb)\b/i.test(desc || '');
+  if (/\b(diocese|archdiocese|eparchy|deanery|parish of|bishopric)\b/i.test(title)) return false;
   if (/^(list of|hill forts of|history of|culture of|tourism in|geography of|economy of|siege of|battle of|sack of|treaty of|massacre)\b/i.test(title) || /world heritage site.*(group|serial)|group of/i.test(desc)) return false;
   if (WP_DROP.test(desc)) return false;
   return WP_KEEP.test(`${title} ${desc}`);
 }
+// Wikipedia sometimes has an article's coordinates wrong (a Kerala park pinned inside Udaipur): an article that says it is in another Indian state is not here.
+const STATES = ['Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Andaman and Nicobar', 'Chandigarh', 'Delhi', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry', 'Sri Lanka', 'Nepal', 'Bangladesh', 'Pakistan', 'Bhutan'];
+const STATE_RX = new RegExp(`\\b(?:in|state of)\\s+(?:the\\s+)?(?:Indian\\s+)?(?:state\\s+of\\s+)?(${STATES.join('|')})\\b|\\b(${STATES.join('|')})(?:\\s+[Ss]tate|,\\s*India)\\b`, 'g');
+export function elsewhere(intro, townRegion) {
+  if (!intro || !townRegion) return false;
+  const named = new Set([...String(intro).matchAll(STATE_RX)].map(m => m[1] || m[2]));
+  if (!named.size) return false;
+  const home = STATES.filter(st => String(townRegion).includes(st));
+  if (!home.length && !/india/i.test(townRegion)) return false;
+  if (home.some(st => String(intro).includes(st))) return false;
+  return ![...named].some(st => home.includes(st));
+}
 // Wikipedia adds a place after a comma to tell articles apart (Taragarh Fort, Bundi): drop it for display.
-const cleanTitle = (title) => title.replace(/\s*\([^)]*\)$/, '').replace(/,\s*[^,]+$/, '').trim();
+const cleanTitle = (title, townName, desc = '') => {
+  const t = title.replace(/\s*\([^)]*\)$/, '').replace(/,\s*[^,]+$/, '').trim();
+  // "Kumbhalgarh" the fort reads as "Kumbhalgarh Fort" next to the town of the same name.
+  if (townName && norm(t) === norm(townName)) { const k = (String(desc).match(SAME_NAME_SIGHT) || [])[1]; if (k) return `${t} ${/fortress|citadel/i.test(k) ? 'Fort' : k[0].toUpperCase() + k.slice(1).toLowerCase()}`; }
+  return t;
+};
 
 const DEFAULT_HOURS = { heritage: ['09:00', '17:30'], art: ['10:00', '17:00'], spiritual: ['06:00', '20:00'], nature: ['06:00', '18:30'], wildlife: ['06:00', '18:00'], shopping: ['10:00', '21:30'], food: ['11:00', '22:30'], adventure: ['08:00', '17:30'], photography: ['06:00', '19:00'] };
 
@@ -113,6 +138,7 @@ function scoreCand(c) {
   if (c.wpLength) s += Math.min(2, c.wpLength / 9000); // a long article marks a landmark
   else if (c.links) s += Math.min(1.2, c.links / 12);
   if (c.wv) s += c.wvType === 'see' ? 1.6 : 1.2;
+  if (c.ai) s += 1.3 - Math.min(0.9, (c.aiRank || 0) * 0.08);
   if (c.tags?.tourism === 'attraction') s += 0.4;
   if (/castle|fort|palace/.test(c.tags?.historic || '')) s += 0.4;
   if (c.reviews) s += Math.min(3, Math.log10(c.reviews + 1) - 1) + (c.rating >= 4.5 ? 0.4 : 0) - (c.rating && c.rating < 3.8 ? 1 : 0);
@@ -125,11 +151,13 @@ const GENERIC = new Set(['mahal', 'palace', 'temple', 'mandir', 'fort', 'lake', 
 // Not places a traveller visits, even when a map or guide lists them.
 const JUNK = /\b(hospital|clinic|post office|police|bank|atm|embassy|consulate|school|college|university|office|petrol|fuel|bus stand|bus stop|railway station|airport|utsav|festival|fair|shop|store|showroom|agency|rental|climbing gym)\b/i;
 const COUNTRY = /^(united states|united kingdom|india|china|japan|france|germany|italy|spain|portugal|canada|australia|russia|brazil|netherlands|belgium|switzerland|austria|ireland)$/i;
-const isJunk = name => !name || JUNK.test(name) || COUNTRY.test(name.trim());
+// A category, not a place: "Hindu temples", "Tibetan Buddhist temple", "Waterfall".
+const NO_NAME = /^(the\s+)?((hindu|buddhist|tibetan|jain|sikh|christian|muslim|local|famous)\s+)*(temples?|monaster(y|ies)|gompas?|churche?s?|mosques?|gurudwaras?|shrines?|waterfalls?|lakes?|villages?|forts?|museums?|viewpoints?|view points?|caves?|parks?|gardens?|markets?)$/i;
+const isJunk = name => !name || JUNK.test(name) || COUNTRY.test(name.trim()) || NO_NAME.test(name.trim());
 
 // One town: candidates from every source, merged by name and distance.
 export async function buildTown(town, onStep = () => {}) {
-  const key = `town:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() && isOn('maps', 'googleplaces') ? 'g' : ''}`;
+  const key = `town:${slug(town.name)}:${town.lat.toFixed(2)},${town.lng.toFixed(2)}:${googleKey() && isOn('maps', 'googleplaces') ? 'g' : ''}:${isOn('maps', 'aiguide') ? 'a' : ''}`;
   const hit = cacheGet(key);
   if (hit) return hit;
   const radius = /city|county|district|state_district|region|administrative|national_park|protected_area/.test(town.type) ? 25000 : /village|hamlet/.test(town.type) ? 12000 : 18000;
@@ -153,16 +181,24 @@ export async function buildTown(town, onStep = () => {}) {
   const findMatch = (name, lat, lng) => cands.find(c => same(c.name, name) && (lat == null || c.lat == null || near(c, lat, lng, distinct(c.name, name) ? 6000 : 1500))) || (lat != null ? cands.find(c => near(c, lat, lng, 120) && norm(c.name).split(' ').some(w => w.length > 3 && !GENERIC.has(w) && norm(name).split(' ').includes(w))) : null);
 
   if (wpn.status === 'fulfilled') wpn.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
-    const name = cleanTitle(x.title, town.name);
+    const name = cleanTitle(x.title, town.name, x.desc);
     if (findMatch(name, x.lat, x.lng)) return;
     cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, wpLength: x.length, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
   });
   if (wds.status === 'fulfilled') wds.value.filter(x => wpIsSight(x.title, x.desc, town.name)).forEach(x => {
-    const name = cleanTitle(x.title, town.name);
+    const name = cleanTitle(x.title, town.name, x.desc);
     const m = cands.find(c => c.wikipedia === x.title) || findMatch(name, x.lat, x.lng);
     if (m) { m.links = x.links; m.photo ||= x.photo; m.desc ||= x.desc; return; }
     cands.push({ name, lat: x.lat, lng: x.lng, tags: {}, wikipedia: x.title, links: x.links, desc: x.desc, photo: x.photo, wiki: x.url, src: ['Wikipedia'] });
   });
+  // Check what the articles say about where they are; drop the ones that say another state.
+  {
+    const titles = cands.filter(c => c.wikipedia && c.src.length === 1 && c.src[0] === 'Wikipedia').map(c => c.wikipedia);
+    if (titles.length && /india/i.test(town.region || town.label || '')) {
+      const said = await budget(wiki.intros(titles), 6000).catch(() => ({}));
+      for (let i = cands.length - 1; i >= 0; i--) if (cands[i].wikipedia && elsewhere(said[cands[i].wikipedia], town.region || town.label)) cands.splice(i, 1);
+    }
+  }
   const osmOk = o.status === 'fulfilled' && o.value.length > 0;
   if (o.status === 'fulfilled') o.value.forEach(e => {
     const t = e.tags, name = t['name:en'] || t.name;
@@ -197,8 +233,63 @@ export async function buildTown(town, onStep = () => {}) {
     });
   });
 
-  // Wikipedia photos and blurbs for the strongest candidates.
+  // Remote or little-mapped places: ask the AI local guide, then check its spots on the map.
   for (let i = cands.length - 1; i >= 0; i--) if (isJunk(cands[i].name) && !cands[i].tags?.historic) cands.splice(i, 1);
+  const strong = cands.filter(c => scoreCand(c) >= 1).length;
+  let guide = null, guideTried = false;
+  if (strong < 10 && isOn('maps', 'aiguide')) {
+    guideTried = true;
+    onStep(`Asking the AI local guide about ${town.name}`);
+    const have = cands.slice().sort((a, b) => scoreCand(b) - scoreCand(a)).slice(0, 20).map(c => c.name);
+    guide = await budget(aiTask('places', { town: town.name, region: town.region || '', lat: +town.lat.toFixed(3), lng: +town.lng.toFixed(3), have }), 55000).catch(() => null);
+  }
+  if (guide?.sights?.length) {
+    const fresh = [];
+    guide.sights.forEach((x, rank) => {
+      // A spot the AI puts far from this town belongs to another town: leave it out here.
+      if (x.lat != null && x.lng != null && dist(x, town) >= 70) return;
+      const ok = x.lat != null && dist(x, town) < 70;
+      const lat = ok ? x.lat : null, lng = ok ? x.lng : null;
+      // The AI's spot is an estimate, so a place of the same name nearby is the same place.
+      const m = cands.find(c => same(c.name, x.name) && (c.lat == null || dist(c, town) < 70)) || findMatch(x.name, lat, lng);
+      const add = { ai: true, aiRank: rank, aiKind: x.kind, aiTip: x.tip, aiDur: x.dur, aiBest: x.best };
+      if (m) { Object.assign(m, add); m.blurb ||= x.why; m.hoursText ||= x.hours; m.price ||= x.fee; m.src.push('AI guide'); return; }
+      const c = { name: x.name, lat, lng, approx: true, tags: {}, desc: x.kind, blurb: x.why, hoursText: x.hours, price: x.fee, ...add, src: ['AI guide'] };
+      cands.push(c); fresh.push(c);
+    });
+    // The AI's coordinates are estimates: a map search near the town confirms or corrects each one.
+    await Promise.all(fresh.slice(0, 12).map(async c => {
+      const r = await searchPlaces(`${c.name}, ${town.name}`, 3).catch(() => []);
+      const hit = r.find(y => dist(y, town) < 60 && norm(y.name).split(' ').some(w => w.length > 3 && norm(c.name).includes(w)));
+      if (hit) { c.lat = hit.lat; c.lng = hit.lng; c.approx = false; c.src.push('OpenStreetMap'); }
+    }));
+  }
+
+  // One entry per real place: same name, or one name inside the other ("Golu Devata" and
+  // "Golu Devata Temple of Chitai") close by or with an estimated spot. The richer entry stays.
+  {
+    const words = n => norm(n).split(' ').filter(w => w.length > 2 && !GENERIC.has(w));
+    const rich = c => (c.src?.length || 0) + (c.approx ? 0 : 1) + (c.wikipedia ? 1 : 0);
+    for (let i = cands.length - 1; i >= 0; i--) {
+      const a = cands[i], wa = words(a.name);
+      const j = cands.findIndex((b, k) => k !== i && (() => {
+        const wb = words(b.name); if (!wa.length || !wb.length) return false;
+        const sameName = norm(a.name) === norm(b.name);
+        const inside = Math.min(wa.length, wb.length) >= 2 && (wa.every(w => wb.includes(w)) || wb.every(w => wa.includes(w)));
+        if (!sameName && !inside) return false;
+        return a.approx || b.approx || a.lat == null || b.lat == null || dist(a, b) < (sameName ? 15 : 8);
+      })());
+      if (j < 0) continue;
+      const b = cands[j], [keep, drop] = rich(b) >= rich(a) ? [b, a] : [a, b];
+      keep.src = [...new Set([...(keep.src || []), ...(drop.src || [])])];
+      for (const k of ['blurb', 'hoursText', 'price', 'aiTip', 'wikipedia', 'photo', 'wiki']) keep[k] ||= drop[k];
+      if (drop.ai && !keep.ai) Object.assign(keep, { ai: true, aiRank: drop.aiRank, aiKind: drop.aiKind, aiDur: drop.aiDur, aiBest: drop.aiBest });
+      if (keep.approx && !drop.approx && drop.lat != null) Object.assign(keep, { lat: drop.lat, lng: drop.lng, approx: false });
+      cands.splice(cands.indexOf(drop), 1);
+    }
+  }
+
+  // Wikipedia photos and blurbs for the strongest candidates.
   cands.forEach(c => c.s0 = scoreCand(c));
   cands.sort((a, b) => b.s0 - a.s0);
   const top = cands.slice(0, 40);
@@ -225,10 +316,12 @@ export async function buildTown(town, onStep = () => {}) {
     const k = classify(c.name, c.tags, c.gtypes || [], c.desc || '', c.blurb || '');
     const h = c.gHours || parseOsm(c.ohText) || parseText(c.hoursText);
     const def = DEFAULT_HOURS[k.cat[0]] || ['09:00', '18:00'];
+    if (c.ai && c.aiDur && !k.slots) k.dur = Math.max(0.5, Math.min(8, c.aiDur));
+    if (c.ai && c.aiBest && c.aiBest !== 'any' && !k.best) k.best = c.aiBest;
     const p = {
       id: `${tid}-${slug(c.name)}`, town: tid, name: c.name, cat: k.cat, dur: k.dur, best: k.best || undefined,
       lat: c.lat ?? town.lat, lng: c.lng ?? town.lng, approx: c.lat == null || undefined,
-      q: `${c.name}, ${town.name}`, tip: c.price ? `Entry: ${c.price}` : (c.fee === 'yes' ? 'Ticketed entry' : ''),
+      q: `${c.name}, ${town.name}`, tip: [c.price && /\d|free|₹|rs\b|inr/i.test(c.price) ? `Entry: ${c.price}` : (c.fee === 'yes' ? 'Ticketed entry' : ''), c.aiTip].filter(Boolean).join('. '),
       blurb: (c.blurb || c.desc || '').slice(0, 280), photo: c.gPhoto || c.photo || '', wiki: c.wiki || '', web: c.web || '',
       rating: c.rating || null, reviews: c.reviews || 0, gUrl: c.gUrl || '', src: [...new Set(c.src)], score: Math.round((c.s0 || scoreCand(c)) * 10) / 10
     };
@@ -242,20 +335,26 @@ export async function buildTown(town, onStep = () => {}) {
     if (k.slots) { p.slots = k.slots; p.permit = true; }
     if (h?.sessions) p.sessions = h.sessions; else if (h) { p.open = h.open; p.close = h.close; }
     if (h?.closed?.length && h.closed.length < 7) p.closed = h.closed;
+    // "Closed on Fridays" in a tip or description: keep it off that weekday.
+    const shut = [...`${c.aiTip || ''} ${c.blurb || ''} ${c.hoursText || ''}`.matchAll(/closed (?:on )?(?:every )?(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:days?)?\b/gi)]
+      .map(m => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(m[1].toLowerCase().slice(0, 3))).filter(d => d >= 0);
+    if (shut.length) p.closed = [...new Set([...(p.closed || []), ...shut])];
     if (!h && !k.slots) { p.open = def[0]; p.close = def[1]; p.hoursGuess = true; }
     const whys = [];
     if (c.wv) whys.push('Recommended by Wikivoyage travellers');
+    if (c.ai) whys.push(`Suggested by the AI local guide${c.approx ? '; its map spot is approximate, so check it on Google Maps' : ''}`);
     if (c.wpLength > 6000) whys.push('Well documented on Wikipedia');
     if (c.reviews) whys.push(`${c.rating} on Google from ${c.reviews.toLocaleString('en-IN')} reviews`);
     if (k.why) whys.push(k.why);
     if (p.hoursGuess) whys.push(`Opening hours are not published online: assumed ${def[0]} to ${def[1]}, check before going`);
+    else if (c.ai && c.hoursText && !c.gHours && !c.ohText) whys.push('Hours from the AI local guide: check locally');
     p.why = whys.join('. ');
     return p;
   });
   // One wildlife park per area: the best known keeps its safari drives (two allowed), others nearby are the same forest.
   const parks = places.filter(p => p.kind === 'safari').sort((a, b) => b.score - a.score);
   parks.slice(1).forEach(p => { if (dist(p, parks[0]) < 40) places.splice(places.indexOf(p), 1); });
-  if (parks[0]) { parks[0].repeat = 2; parks[0].why += '. Up to two drives: each one is a separate chance to see wildlife'; }
+  if (parks[0] && BIG_PARK.test(`${parks[0].name} ${parks[0].q || ''}`)) { parks[0].repeat = 2; parks[0].why += '. Up to two drives: each one is a separate chance to see wildlife'; }
   // Priority: the clear leaders are must-sees, then good, then optional.
   const sorted = places.slice().sort((a, b) => b.score - a.score);
   const s3 = Math.max(2.4, sorted[Math.min(4, sorted.length - 1)]?.score ?? 0);
@@ -271,33 +370,85 @@ export async function buildTown(town, onStep = () => {}) {
   const out = {
     town: { id: tid, name: town.name, full: town.label || town.name, lat: town.lat, lng: town.lng, region: town.region || '', q: `${town.name}, ${town.region || ''}`.replace(/, $/, ''),
       airports: hub.status === 'fulfilled' ? hub.value.airports : [], stations: hub.status === 'fulfilled' ? hub.value.stations : [] },
-    places: [...places, ...meals], wv: wvUrl, notes, built: today()
+    places: [...places, ...meals], wv: wvUrl, notes, built: today(),
+    guide: guide ? { eat: guide.eat || [], stay: guide.stay || [], tips: guide.tips || [] } : null
   };
   // A partial result is kept for a day only, so a later visit tries the missing source again.
-  if (places.length && !notes.length) cachePut(key, out, osmOk && art.status === 'fulfilled' ? TTL : 864e5);
+  if (places.length && !notes.length) cachePut(key, out, osmOk && art.status === 'fulfilled' && (!guideTried || guide) ? TTL : 864e5);
   return out;
+}
+
+// Worth a stop on a long drive: well-known sights within a few km of the road (like Google Maps'
+// "explore along your route"). line: the road as [[lat, lng], ...]. Returns planner places marked onRoute.
+export async function wayStops(a, b, line, roadKm = 0) {
+  if (!line?.length || roadKm < 120) return [];
+  const at = f => line[Math.min(line.length - 1, Math.round(f * (line.length - 1)))];
+  const found = (await Promise.all([0.3, 0.5, 0.7].map(f => { const [lat, lng] = at(f); return wiki.nearby(lat, lng, 10000, 60).catch(() => []); }))).flat();
+  // How far off the road: the nearest of about 200 points along it.
+  const step = Math.max(1, Math.floor(line.length / 200));
+  const off = x => { let m = Infinity; for (let i = 0; i < line.length; i += step) m = Math.min(m, dist(x, { lat: line[i][0], lng: line[i][1] })); return m; };
+  const seen = new Set();
+  let c = found.filter(x => { const k = norm(x.title); if (seen.has(k)) return false; seen.add(k); return x.lat != null && x.length >= 6000 && wpIsSight(x.title, x.desc, '') && dist(x, a) > 25 && dist(x, b) > 25; })
+    .map(x => ({ ...x, off: off(x) })).filter(x => x.off <= 8).sort((x, y) => y.length - x.length).slice(0, 5);
+  // Wikipedia sometimes pins an article in the wrong state: drop those, as for the towns.
+  const intro = await wiki.intros(c.map(x => x.title)).catch(() => ({}));
+  c = c.filter(x => !elsewhere(intro[x.title], a.region || b.region)).slice(0, 3);
+  return c.map(x => {
+    const name = cleanTitle(x.title, '', x.desc);
+    const k = classify(name, {}, [], x.desc, intro[x.title] || '');
+    if (k.kind === 'safari' || k.slots) return null;
+    const def = DEFAULT_HOURS[k.cat[0]] || ['09:00', '18:00'];
+    const detour = Math.max(1, Math.round(x.off * 2));
+    return { id: `way-${a.id || slug(a.name)}-${slug(name)}`, town: a.id || slug(a.name), onRoute: `${a.id || slug(a.name)}~${b.id || slug(b.name)}`, name, cat: k.cat, dur: Math.min(1.5, Math.max(0.75, k.dur)),
+      lat: x.lat, lng: x.lng, q: `${name}, ${a.region || b.region || ''}`.replace(/, $/, ''), tip: '', blurb: (intro[x.title] || x.desc || '').slice(0, 280), photo: x.photo || '', wiki: x.url || '', web: '',
+      rating: null, reviews: 0, gUrl: '', src: ['Wikipedia'], score: Math.round(Math.min(4, x.length / 8000) * 10) / 10, prio: x.length >= 15000 ? 3 : 2, detour,
+      open: def[0], close: def[1], hoursGuess: true,
+      why: [`About ${detour} km there and back off the ${a.name} to ${b.name} road`, 'Well documented on Wikipedia', `Opening hours are not published online: assumed ${def[0]} to ${def[1]}, check before going`].join('. ') };
+  }).filter(Boolean);
 }
 
 // A whole trip: one or more towns combined into the planner's destination shape.
 export async function buildDest(towns, onStep) {
   const parts = await Promise.all(towns.map(t => buildTown(t, onStep)));
+  // Real road distances between the towns in order (OSRM). Its times are for open roads, so
+  // they are stretched: 30 percent more everywhere, and no faster than 25 km/h in the hills.
+  const legs = [], way = [];
+  if (parts.length > 1) {
+    const road = await Promise.race([roadRoute(parts.map(p => p.town)).catch(() => null), new Promise(r => setTimeout(() => r(null), 15000))]);
+    (road || []).forEach((l, i) => {
+      const a = parts[i].town, b = parts[i + 1].town, hill = hilly(a) && hilly(b);
+      const hrs = Math.max(l.min / 60 * 1.3, hill ? l.km / 25 : l.km / 55);
+      if (l.km > 0) legs.push({ a: a.id, b: b.id, km: Math.round(l.km), hrs: Math.round(hrs * 4) / 4, road: true, hill });
+    });
+    // Sights on the way for the long drives; a slow answer is skipped, never waited for.
+    await Promise.all((road || []).map(async (l, i) => {
+      const a = parts[i].town, b = parts[i + 1].town, leg = legs.find(x => x.a === a.id && x.b === b.id);
+      if (!leg || l.km < 120) return;
+      onStep?.(`Looking for stops on the road to ${b.name}`);
+      const got = await Promise.race([wayStops(a, b, l.line, l.km).catch(() => []), new Promise(r => setTimeout(() => r([]), 9000))]);
+      const have = new Set(parts.flatMap(p => p.places.map(x => norm(x.name))));
+      const fresh = got.filter(x => !have.has(norm(x.name)));
+      if (fresh.length) { leg.route = fresh[0].onRoute; way.push(...fresh); }
+    }));
+  }
   const first = parts[0].town;
   const sun = sunTable(first.lat, first.lng);
   const india = first.lat > 6 && first.lat < 37.5 && first.lng > 68 && first.lng < 97.5;
   const bookings = [];
   parts.forEach(p => p.places.filter(x => x.permit).forEach(x => bookings.push({ what: `${x.name} safari or entry permits`, for: x.id, alwaysOpen: true, url: `https://www.google.com/search?q=${encodeURIComponent(x.name + ' safari booking official site')}`, rule: 'Parks sell drives through an official forest department site; book as soon as dates are fixed in peak season' })));
-  const tips = [`Sunrise is about ${sun.rise[new Date().getMonth()]} and sunset about ${sun.set[new Date().getMonth()]} this month.`];
+  const tips = [`Sunrise is about ${sun.rise[new Date().getMonth()]} and sunset about ${sun.set[new Date().getMonth()]} this month.`, ...parts.flatMap(p => (p.guide?.tips || []).map(t => `${p.town.name}: ${t}`))];
   const guessed = parts.filter(p => p.places.some(x => x.hoursGuess)).map(p => p.town.name);
-  if (guessed.length) tips.push(`Some opening hours in ${guessed.join(', ')} are not published online: the Why chip says which ones were assumed.`);
+  if (guessed.length) tips.push(`Some opening hours in ${guessed.join(', ')} are not published online: tap a stop to see if its hours were assumed.`);
   return {
     id: 'live-' + parts.map(p => p.town.id).join('-'), live: true,
     name: parts.map(p => p.town.name).join(', '), region: first.region, center: [first.lat, first.lng],
-    loop: parts.map(p => p.town.id), towns: parts.map(p => p.town), legs: [], places: parts.flatMap(p => p.places),
+    loop: parts.map(p => p.town.id), towns: parts.map(p => p.town), legs, places: [...parts.flatMap(p => p.places), ...way],
     sun, bookings, tips, notes: parts.flatMap(p => p.notes),
+    guide: Object.fromEntries(parts.filter(p => p.guide).map(p => [p.town.id, p.guide])),
     bands: india ? { budget: [1200, 3000], mid: [3000, 6500], upper: [6500, 13000], luxury: [13000, 35000] } : null,
     costs: india ? { cabDay: 3200, suvDay: 4400, foodDay: 1100, entriesDay: 300 } : null,
     updated: parts.map(p => p.built).sort()[0],
-    sources: ['OpenStreetMap contributors (ODbL)', 'Wikivoyage and Wikipedia (CC BY-SA)', ...(parts.some(p => p.places.some(x => x.src?.includes('Google'))) ? ['Google Places'] : [])],
+    sources: ['OpenStreetMap contributors (ODbL)', 'Wikivoyage and Wikipedia (CC BY-SA)', ...(parts.some(p => p.places.some(x => x.src?.includes('Google'))) ? ['Google Places'] : []), ...(parts.some(p => p.guide) ? ['AI local guide (Google Gemini), approximate'] : [])],
     links: parts.filter(p => p.wv).map(p => ({ label: `Wikivoyage: ${p.town.name}`, url: p.wv }))
   };
 }

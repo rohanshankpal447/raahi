@@ -526,3 +526,265 @@ test('every connector builds an https link', async () => {
   for (const list of Object.values(C.PROVIDERS)) for (const p of list) if (p.url) { assert.match(p.url(arg), /^https:\/\/[^\s]+$/, p.id); n++; }
   assert.ok(n >= 45, `${n} link connectors`);
 });
+
+test('the travel agent reads a whole trip from one sentence and asks only for what is missing', async () => {
+  const A = await import('../js/agent.js');
+  const p = A.parseTripPrompt('From Mumbai to Rajasthan for 5 days in February, mid budget, 2 of us, must see Ranthambore, Bundi and Chittorgarh', '2026-12-23');
+  assert.equal(p.home, 'Mumbai'); assert.equal(p.dest, 'Rajasthan'); assert.deepEqual(p.places, ['Ranthambore', 'Bundi', 'Chittorgarh']);
+  assert.equal(p.days, 5); assert.equal(p.month, 2); assert.equal(A.budgetBand(p), 'mid'); assert.equal(p.travellers, 2);
+  assert.deepEqual(A.missing({ ...p, budget: A.budgetBand(p) }), ['start']);
+  const g = A.parseTripPrompt('I live in Pune and want to go to Goa this weekend with friends, cheap', '2026-12-23');
+  assert.equal(g.home, 'Pune'); assert.equal(g.dest, 'Goa'); assert.equal(g.start, '2026-12-26'); assert.equal(g.end, '2026-12-27'); assert.equal(g.budget, 'low');
+  const j = A.parseTripPrompt('Japan 8 days in April, budget 2 lakh for 2, must visit Tokyo, Kyoto, Osaka', '2026-12-23');
+  assert.equal(j.dest, 'Japan'); assert.equal(j.amount, 200000); assert.equal(j.travellers, 2); assert.equal(A.budgetBand(j), 'high');
+  const u = A.parseTripPrompt('Udaipur 20 to 24 Feb, honeymoon, high budget', '2026-12-23');
+  assert.equal(u.dest, 'Udaipur'); assert.equal(u.start, '2027-02-20'); assert.equal(u.end, '2027-02-24'); assert.equal(u.days, 5);
+  const l = A.parseTripPrompt('Want to see Ladakh in June for 10 days from Chandigarh', '2026-12-23');
+  assert.deepEqual(l.places, ['Ladakh']); assert.equal(l.home, 'Chandigarh'); assert.equal(l.month, 6);
+  assert.equal(A.startInMonth(2, '2026-12-23'), '2027-02-05');
+});
+
+test('travel reels give up their links and place names', async () => {
+  const R = await import('../js/reels.js');
+  const cap = 'Sunset 📍 Sajjangarh Monsoon Palace, Udaipur\nBest cafe in Bundi!\n#udaipurdiaries #rajasthantourism #travel #reelsinstagram https://www.instagram.com/reel/C9xYz12AbcD/?igsh=abc';
+  assert.deepEqual(R.reelLinks(cap), ['https://www.instagram.com/reel/C9xYz12AbcD/']);
+  const names = R.placeCandidates(cap).map(x => x.name);
+  assert.deepEqual(names, ['Sajjangarh Monsoon Palace, Udaipur', 'Bundi', 'Udaipur', 'Rajasthan']);
+  assert.ok(R.sameName('Udaipur', 'Udaipur City')); assert.ok(!R.sameName('Travel', 'Udaipur'));
+});
+
+test('every ride gets a public transport link except a walk', async () => {
+  const G = await import('../js/tripgeo.js');
+  const a = { lat: 25.44, lng: 75.64, name: 'Fort' }, b = { lat: 25.45, lng: 75.66, name: 'Lake' };
+  assert.match(G.legLinks(a, b, { short: 'Auto' }).transit, /travelmode=transit/);
+  assert.equal(G.legLinks(a, b, { short: 'Walk' }).transit, undefined);
+});
+
+test('a long story-like trip message is read without AI', async () => {
+  const A = await import('../js/agent.js');
+  const msg = 'rajasthan trip - feb 19 evening train from mumbai to sawai maddhopur, we will visit ranthambore for saturday afternoon safari then sunday morning safari, both in canters....then visit bundi to just explore it.... then chittorgarh... then we have to attend friend wedding by tuesday evening 5pm...then leave bundi to mumbai by wednesday night 9pm train';
+  const p = A.parseTripPrompt(msg, '2026-12-23');
+  assert.equal(p.home, 'Mumbai'); assert.equal(p.dest, 'Rajasthan');
+  assert.deepEqual(p.places, ['Sawai Maddhopur', 'Ranthambore', 'Bundi', 'Chittorgarh']);
+  assert.equal(p.outDate, '2027-02-19'); assert.equal(p.outMode, 'train');
+  assert.equal(p.start, '2027-02-20'); assert.equal(p.end, '2027-02-24'); assert.equal(p.days, 5);
+  assert.equal(p.retFrom, 'Bundi'); assert.equal(p.retTime, '21:00'); assert.equal(p.retMode, 'train');
+  assert.deepEqual(p.events.map(e => [e.title, e.place, e.date, e.start]), [['Afternoon safari', 'Ranthambore', '2027-02-20', '14:30'], ['Morning safari', 'Ranthambore', '2027-02-21', '06:30'], ['Wedding', 'Bundi', '2027-02-23', '17:00']]);
+  assert.ok(p.events[0].note.includes('assumed'));
+  assert.deepEqual(A.missing({ ...p }), ['budget', 'who']);
+});
+
+test('chat AI: providers, requests, answers and cleaning', async () => {
+  const C = await import('../netlify/lib/chat-core.mjs');
+  const env = o => k => o[k];
+  assert.deepEqual(C.providers(env({})), []);
+  assert.deepEqual(C.providers(env({ GEMINI_API_KEY: 'g', GOOGLE_GEMINI_BASE_URL: 'https://gw.netlify/' })).map(p => [p.id, p.free, p.base]), [['gateway', false, 'https://gw.netlify']]);
+  assert.deepEqual(C.providers(env({ GEMINI_API_KEY: 'g', GOOGLE_GEMINI_BASE_URL: 'https://gw', RAAHI_AI_GATEWAY: 'off' })), []);
+  assert.deepEqual(C.providers(env({ GROQ_API_KEY: 'q', RAAHI_GEMINI_KEY: 'k', GEMINI_API_KEY: 'g', GOOGLE_GEMINI_BASE_URL: 'https://gw' })).map(p => p.id), ['groq', 'gemini', 'gateway']);
+  assert.deepEqual(C.providers(env({ GROQ_API_KEY: 'q', RAAHI_AI: 'off' })), []);
+  assert.deepEqual(C.datesIn('leave feb 19 and back 24th Feb', '2026-12-23'), ['2027-02-19', '2027-02-24']);
+  assert.match(C.calendarHint('2026-12-23', {}, 'feb 19 evening'), /^2027-02-19 Fri, 2027-02-20 Sat/);
+  const [groq, gem] = C.providers(env({ GROQ_API_KEY: 'q', RAAHI_GEMINI_KEY: 'k' }));
+  const input = { messages: [{ role: 'user', content: 'Goa trip' }, { role: 'assistant', content: 'From where?' }, { role: 'user', content: 'Pune, feb 19' }], trip: { dest: 'Goa' }, today: '2026-12-23' };
+  const r1 = C.request(groq, input);
+  assert.equal(r1.url, 'https://api.groq.com/openai/v1/chat/completions'); assert.equal(r1.headers.authorization, 'Bearer q');
+  assert.equal(r1.body.messages[0].role, 'system'); assert.match(r1.body.messages.at(-1).content, /Current trip: \{"dest":"Goa"\}/);
+  assert.match(r1.body.messages.at(-1).content, /2027-02-19 Fri/);
+  const r2 = C.request(gem, input);
+  assert.match(r2.url, /\/v1beta\/models\/gemini-flash-lite-latest:generateContent$/); assert.equal(r2.headers['x-goog-api-key'], 'k');
+  assert.deepEqual(r2.body.contents.map(c => c.role), ['user', 'model', 'user']);
+  assert.throws(() => C.request(groq, { ...input, messages: [{ role: 'assistant', content: 'hi' }] }), /traveller/);
+  assert.equal(C.readAnswer(gem, { candidates: [{ content: { parts: [{ text: '{"a":1}' }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }).text, '{"a":1}');
+  assert.deepEqual(C.parseJson('```json\n{"x":2}\n```'), { x: 2 });
+  const c = C.clean({ reply: 'Lovely \u2014 a safari trip', ask: 'home', question: 'Where from?', options: ['Mumbai'], ready: false,
+    trip: { home: 'Mumbai', places: [{ name: 'Ranthambore', search: 'Sawai Madhopur, Rajasthan' }, 'Bundi', { name: 'bundi' }], start: '2027-02-20', end: '2027-02-19', outMode: 'Train', travellers: '2', budget: 'posh',
+      events: [{ title: 'Safari', place: 'Ranthambore', date: '2027-02-20', start: '14:30', end: '18:00' }, { title: 'No date', start: '10:00' }] } });
+  assert.equal(c.reply, 'Lovely, a safari trip');
+  assert.deepEqual(c.trip.places.map(p => p.name), ['Ranthambore', 'Bundi']);
+  assert.equal(c.trip.end, ''); assert.equal(c.trip.outMode, 'train'); assert.equal(c.trip.travellers, 2); assert.equal(c.trip.budget, '');
+  assert.equal(c.trip.events.length, 1); assert.equal(c.trip.events[0].endDate, '2027-02-20');
+  assert.ok(!/[\u2013\u2014]/.test(C.systemPrompt('2026-12-23').replace('\u2013 or \u2014', '')));
+});
+
+test('nights follow fixed plans: sleep near the park before a morning safari', async () => {
+  const fs = await import('node:fs');
+  const E = await import('../js/engine.js');
+  const pack = JSON.parse(fs.readFileSync(new URL('./fixtures/hadoti.json', import.meta.url)));
+  const prof = { name: 'T', pace: 'medium', weights: { heritage: .7, nature: .6, wildlife: .5 }, visited: [], feedback: {} };
+  const t = { start: { date: '2027-02-20', time: '09:00', town: 'swm' }, end: { date: '2027-02-24', time: '21:00', town: 'bundi' }, towns: ['swm', 'bundi', 'cor'],
+    events: [{ title: 'Wedding', town: 'bundi', startDate: '2027-02-23', startTime: '17:00', endDate: '2027-02-24', endTime: '12:00', prepHrs: 2 }],
+    nightAt: { '2027-02-20': 'swm' }, nightWhy: { '2027-02-20': 'Morning safari starts at 06:30 the next morning' } };
+  const r = E.suggestRoute(pack, t, prof);
+  assert.deepEqual(r.nights, ['swm', 'bundi', 'cor', 'bundi']);
+  t.events.push({ title: 'Morning safari', town: 'swm', startDate: '2027-02-21', startTime: '06:30', endDate: '2027-02-21', endTime: '10:00', prepHrs: 0.5, note: 'Time assumed' });
+  t.nights = E.suggestRoute(pack, t, prof).nights;
+  const plan = E.buildPlan(pack, t, prof);
+  const saf = plan.days[1].items.find(x => x.kind === 'event' && /Morning safari/.test(x.title));
+  assert.ok(saf && saf.why.includes('Time assumed'));
+  // Short of nights: a town that already has its night is not dropped for lack of one.
+  const t2 = { ...t, start: { ...t.start, date: '2027-02-21' }, nightAt: { '2027-02-21': 'swm' } };
+  const n2 = E.suggestRoute(pack, t2, prof).nights;
+  assert.deepEqual(n2, ['swm', 'cor', 'bundi']);
+});
+
+test('AI tasks: inputs checked, answers cleaned, grounding only on request', async () => {
+  const T = await import('../netlify/lib/ai-tasks.mjs');
+  assert.throws(() => T.TASKS.places.build({}), /Missing town/);
+  const b = T.TASKS.places.build({ town: 'Jageshwar', region: 'Uttarakhand, India', lat: 29.637, lng: 79.855, have: ['Jageshwar Temple'] });
+  assert.match(b.text, /Jageshwar, Uttarakhand/); assert.match(b.key, /^jageshwar\|29\.64,79\.86$/);
+  const c = T.TASKS.places.clean({ sights: [{ name: 'Dandeshwar Temple', kind: 'Temple', lat: 29.63, lng: 79.84, hours: '6:00-19:00', dur: 1, best: 'morning', why: 'Older \u2014 and quieter' }, { name: 'No coords', lat: 0, lng: 0 }, { kind: 'temple' }], eat: [{ name: 'Dhaba', veg: true, price: 'cheap' }], stay: [{ name: 'KMVN Tourist Rest House', kind: 'government rest house', price: 'low' }], tips: ['Carry cash'] });
+  assert.equal(c.sights.length, 2); assert.equal(c.sights[0].kind, 'temple'); assert.equal(c.sights[0].hours, '6:00-19:00');
+  assert.equal(c.sights[0].why, 'Older, and quieter'); assert.equal(c.sights[1].lat, null);
+  assert.equal(c.eat[0].price, 'mid'); assert.equal(c.stay[0].name, 'KMVN Tourist Rest House');
+  const r = T.TASKS.resolve.clean({ places: [{ name: 'Jageshwar Dham', lat: 29.637, lng: 79.855, region: 'Uttarakhand' }, { name: 'Bad' }] });
+  assert.deepEqual(r.places.map(p => p.name), ['Jageshwar Dham']);
+  assert.throws(() => T.TASKS.brief.build({ trip: {} }), /destinations/);
+  const br = T.TASKS.brief.build({ trip: { dests: [{ name: 'Bangkok', region: 'Thailand' }], diet: 'vegetarian', travellers: 1, solo: true, budget: 'low' } });
+  assert.match(br.text, /Diet: vegetarian/); assert.match(br.text, /solo/);
+  const p = { kind: 'gemini', base: 'https://g', key: 'k', model: 'm' };
+  const g = T.taskRequest(p, 'places', 'x', { ground: true });
+  assert.deepEqual(g.body.tools, [{ google_search: {} }]); assert.equal(g.body.generationConfig.responseMimeType, undefined);
+  const n = T.taskRequest(p, 'places', 'x');
+  assert.equal(n.body.tools, undefined); assert.equal(n.body.generationConfig.responseMimeType, 'application/json');
+});
+
+test('static map fits every pin and numbers them', async () => {
+  const { staticMap } = await import('../js/staticmap.js');
+  const html = staticMap([{ lat: 25.44, lng: 75.64, n: 1 }, { lat: 25.45, lng: 75.66, n: 2 }, { lat: 25.43, lng: 75.62, n: 3 }], { w: 240, h: 160 });
+  assert.match(html, /basemaps\.cartocdn\.com\/rastertiles\/voyager\/1[2-5]\//);
+  const pins = [...html.matchAll(/<circle cx="(\d+)" cy="(\d+)"/g)].map(m => [+m[1], +m[2]]);
+  assert.equal(pins.length, 3);
+  assert.ok(pins.every(([x, y]) => x >= 10 && x <= 230 && y >= 10 && y <= 150), 'pins inside the box');
+  assert.equal(staticMap([]), '');
+});
+
+test('Claude tasks run on the free AI with the same checks', async () => {
+  const T = await import('../netlify/lib/ai-tasks.mjs');
+  const K = await import('../netlify/lib/claude-core.mjs');
+  const t = T.fromClaudeTask(K.TASKS.ask, K.SYSTEM);
+  assert.match(t.system, /JSON schema/); assert.match(t.system, /"answer"/);
+  assert.throws(() => t.build({ question: 'x' }), /Type a question/);
+  const b = t.build({ question: 'Is day 2 too packed?', dest: 'Bundi', days: [{ date: '2027-02-21', town: 'Bundi', items: [{ id: 'bundi-fort', name: 'Taragarh Fort', time: '10:00' }] }], options: [{ id: 'bundi-lake', name: 'Jait Sagar' }] });
+  const out = t.clean({ answer: 'A little \u2014 drop the fort', remove: ['bundi-fort', 'made-up'], add: [{ id: 'bundi-lake', date: '2027-02-21' }, { id: 'x', date: '2027-02-21' }], pace: 'light' }, b.known);
+  assert.deepEqual(out.remove, ['bundi-fort']); assert.deepEqual(out.add, [{ id: 'bundi-lake', date: '2027-02-21' }]); assert.equal(out.pace, 'light');
+  const r = T.taskRequest({ kind: 'openai', base: 'https://x/v1', key: 'k', model: 'm' }, t, b.text);
+  assert.equal(r.body.messages[0].content, t.system); assert.equal(r.body.response_format.type, 'json_object');
+});
+
+test('weather advice: what to pack and how each day changes', async () => {
+  const { wearAdvice } = await import('../js/wear.js');
+  const plan = { days: [
+    { date: '2027-02-20', items: [{ s: 870, kind: 'event', title: 'Afternoon safari', place: null }, { s: 600, place: { name: 'Bundi Palace', cat: ['heritage'] } }] },
+    { date: '2027-02-21', items: [{ s: 390, place: { name: 'Ranthambore safari', cat: ['wildlife'], kind: 'safari' } }, { s: 780, place: { name: 'Taragarh Fort', cat: ['heritage', 'adventure'] } }] }] };
+  const rows = [{ date: '2027-02-20', town: 'Bundi', min: 9, max: 27, rain: 10 }, { date: '2027-02-21', town: 'Sawai Madhopur', min: 8, max: 35, rain: 60 }];
+  const a = wearAdvice(rows, 'forecast', plan);
+  const items = a.pack.map(x => x.item).join(' | ');
+  assert.match(items, /3 tops, 2 bottoms, 3 sets/); assert.match(items, /fleece/); assert.match(items, /Neutral colours/); assert.match(items, /umbrella/); assert.match(items, /Walking shoes/);
+  assert.match(a.days[1].lines.join(' '), /Ranthambore safari at 06:30 in about 8°/);
+  assert.match(a.days[1].lines.join(' '), /Taragarh Fort falls in the heat \(35°\)/);
+  assert.match(a.days[1].lines.join(' '), /Rain likely/);
+  assert.equal(wearAdvice([], 'forecast', plan).pack.length, 0);
+});
+
+test('timetables: transport task asks for real services and cleans times', async () => {
+  const T = await import('../netlify/lib/ai-tasks.mjs');
+  assert.throws(() => T.TASKS.transport.build({ from: 'Mumbai' }), /Missing to/);
+  const b = T.TASKS.transport.build({ from: 'Mumbai', to: 'Sawai Madhopur', date: '2027-02-19', weekday: 'Friday', dir: 'out', after: '17:00' });
+  assert.match(b.text, /Leave after: 17:00/); assert.match(T.TASKS.transport.system, /Never invent a train/);
+  const c = T.TASKS.transport.clean({ hub: { name: 'Sawai Madhopur Jn', km: 2 }, options: [{ number: '12955', name: 'JP SF Exp', from: 'Mumbai Central', dep: '18:40', to: 'Sawai Madhopur', arr: '6:25', days: 1 }, { name: 'X', dep: 'evening', arr: '07:00' }] });
+  assert.equal(c.options.length, 1); assert.equal(c.options[0].arr, '06:25'); assert.equal(c.options[0].days, 1); assert.equal(c.options[0].mode, 'train');
+});
+
+test('AI allowance: left() peeks without taking', async () => {
+  const mem = new Map();
+  const store = { get: async k => mem.get(k) ?? null, setJSON: async (k, v) => { mem.set(k, v); } };
+  const b = new K.DayBudget({ store, perDay: 2, usdPerDay: 1, now: () => Date.parse('2026-12-23T10:00:00Z') });
+  assert.equal(await b.left(), true);
+  assert.equal(await b.take(), null); assert.equal(await b.left(), true);
+  await b.spend(1.2); assert.equal(await b.left(), false);
+  assert.ok(await b.take());
+});
+
+test('budget: a bike trip pays fuel, not a cab', async () => {
+  const T = await import('../js/costs.js');
+  const pack = { costs: { cabDay: 3200, suvDay: 4400, foodDay: 1100, entriesDay: 300 }, bands: { mid: [3000, 6500] }, towns: [{ id: 'kaza', name: 'Kaza', lat: 32.23, lng: 78.07 }, { id: 'kalpa', name: 'Kalpa', lat: 31.53, lng: 78.27 }], legs: [] };
+  const trip = { travellers: 3, outMode: 'bike', home: { name: 'Delhi', lat: 28.61, lng: 77.21 }, start: { date: '2027-06-12', town: 'kalpa' }, end: { date: '2027-06-13', town: 'kaza' }, nights: ['kalpa'], events: [] };
+  const plan = { days: [{ from: 'kalpa', to: 'kalpa', items: [] }, { from: 'kalpa', to: 'kaza', items: [] }] };
+  const c = T.costLines(trip, pack, plan, { budget: 'mid' });
+  assert.ok(c.lines.some(l => /Fuel for the bikes/.test(l[0])) && !c.lines.some(l => /Cab/.test(l[0])));
+});
+
+test('a transit network far from its town is dropped (an AI gave Bundi the Delhi Metro)', async () => {
+  const { fillTransit } = await import('../js/live/transit.js');
+  const realFetch = globalThis.fetch;
+  const at = { 'Delhi Metro': [28.61, 77.21], 'Jaipur Metro': [26.91, 75.79] };
+  globalThis.fetch = async u => {
+    u = decodeURIComponent(String(u));
+    const sys = Object.keys(at).find(k => u.includes(k));
+    const id = u.match(/entity=(Q\w+)/)?.[1];
+    const body = u.includes('wbsearchentities') ? { search: [{ id: sys === 'Delhi Metro' ? 'Q1' : 'Q2' }] }
+      : { claims: { P625: [{ mainsnak: { datavalue: { value: { latitude: id === 'Q1' ? 28.61 : 26.91, longitude: id === 'Q1' ? 77.21 : 75.79 } } } }] } };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const towns = [{ name: 'Bundi', lat: 25.44, lng: 75.64 }, { name: 'Jaipur', lat: 26.92, lng: 75.79 }];
+  const box = { innerHTML: '' };
+  await fillTransit(box, { transit: [{ city: 'Bundi', has: true, system: 'Delhi Metro' }, { city: 'Jaipur', has: true, system: 'Jaipur Metro' }] }, towns);
+  globalThis.fetch = realFetch;
+  assert.ok(!box.innerHTML.includes('Delhi Metro'), 'Delhi Metro dropped for Bundi');
+  assert.ok(box.innerHTML.includes('Jaipur Metro'), 'Jaipur Metro kept');
+});
+
+test('a leading list of places is several stops, typed any way', async () => {
+  const A = await import('../js/agent.js');
+  const cases = [
+    ['Bundi and Chittorgarh from Mumbai, 20 to 24 Feb, 2 people', ['Bundi', 'Chittorgarh'], 'Mumbai'],
+    ['bundi, chittorgarh and udaipur for 6 days', ['Bundi', 'Chittorgarh', 'Udaipur'], ''],
+    ['mount abu and kumbhalgarh 3 days', ['Mount Abu', 'Kumbhalgarh'], ''],
+  ];
+  for (const [q, places, home] of cases) {
+    const r = A.parseTripPrompt(q, '2026-12-23');
+    assert.deepEqual(r.places, places, q);
+    assert.equal(r.home, home, q);
+  }
+  assert.deepEqual(A.parseTripPrompt('me and my wife to Goa for 4 days', '2026-12-23').places, []);
+  assert.equal(A.parseTripPrompt('family and friends trip to Coorg', '2026-12-23').dest, 'Coorg');
+});
+
+test('what someone says they love becomes planner interests, and the trip leans that way', async () => {
+  const A = await import('../js/agent.js');
+  assert.deepEqual(A.parseTripPrompt('Coorg for the weekend from Bengaluru, coffee estates and waterfalls', '2026-12-23').interests, ['nature']);
+  assert.deepEqual(A.parseTripPrompt('Rajasthan 5 days, forts, street food and a safari', '2026-12-23').interests.sort(), ['food', 'heritage', 'wildlife']);
+  assert.deepEqual(A.likesOf('Kerala with kids'), []);
+});
+
+test('everyday phrasings: honeymoon in X, Hinglish days, weekday ranges, a bare month', async () => {
+  const A = await import('../js/agent.js');
+  const p = q => A.parseTripPrompt(q, '2026-12-24');
+  assert.equal(p('Plan a honeymoon in Kerala for 6 days in March').dest, 'Kerala');
+  assert.equal(p('manali kasol 5 din').days, 5);
+  assert.equal(p('darjeeling gangtok 7 days dec').month, 12);
+  const h = p('Hampi from Bengaluru this Friday to Sunday');
+  assert.deepEqual([h.dest, h.home, h.start, h.end], ['Hampi', 'Bengaluru', '2026-12-25', '2026-12-27']);
+  const c = p('Coorg next fri to mon with friends');
+  assert.deepEqual([c.dest, c.start, c.end], ['Coorg', '2027-01-01', '2027-01-04']);
+  assert.equal(p('udaipur sat to mon').dest, 'Udaipur');
+});
+
+test('persona phrasings: kinds of trip are not places, numbers end names, who comes along', async () => {
+  const { parseTripPrompt } = await import('../js/agent.js');
+  const P = s => parseTripPrompt(s, '2026-12-24');
+  assert.equal(P('family trip with 2 kids to Goa 5 days in january').dest, 'Goa');
+  assert.equal(P('solo trip to Hampi 3 nights').dest, 'Hampi');
+  const bp = P('backpacking in Himachal for 10 days on a tight budget, Manali Kasol Tosh');
+  assert.equal(bp.dest, 'Himachal'); assert.deepEqual(bp.places, ['Manali', 'Kasol', 'Tosh']);
+  assert.equal(P('Leh Ladakh bike trip 8 days in June').dest, 'Leh Ladakh');
+  assert.equal(P('Rishikesh rafting and yoga 4 days').dest, 'Rishikesh');
+  assert.equal(P('Diwali in Jaipur with friends').dest, 'Jaipur');
+  assert.deepEqual(P('road trip Jaipur to Udaipur 5 days by car with parents').places, ['Jaipur', 'Udaipur']);
+  const par = P('taking my parents to Varanasi for 3 days next month, they cannot walk much');
+  assert.equal(par.travellers, 3); assert.equal(par.pace, 'light');
+  assert.equal(P('Kerala 6 days with wife from Bengaluru').travellers, 2);
+  assert.equal(P('want to see Delhi Agra Jaipur in a week from March 3').home, '');
+  assert.equal(P('junagadh 3 days from ahmedabad').dest, 'Junagadh');
+  assert.equal(P('a week in Margao from Pune').dest, 'Margao');
+});

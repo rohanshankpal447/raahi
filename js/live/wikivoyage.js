@@ -63,3 +63,15 @@ export function parseListings(wt) {
   });
   return out;
 }
+
+// For a region or country ("Rajasthan", "Kerala", "Japan"): the towns and other destinations
+// Wikivoyage lists for it, so the travel agent can offer them as picks. Null for a single town.
+export async function regionPicks(name) {
+  const a = await article(name).catch(() => null);
+  if (!a?.wikitext) return null;
+  const sec = title => { const m = a.wikitext.match(new RegExp(`==\\s*${title}\\s*==([\\s\\S]*?)(?:\\n==[^=]|$)`, 'i')); return m ? m[1] : ''; };
+  const links = txt => [...txt.matchAll(/\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]/g)].map(x => x[1].trim()).filter(x => !/^(file|image|category):/i.test(x));
+  const cities = [...new Set(links(sec('Cities')))].slice(0, 12), other = [...new Set(links(sec('Other destinations')))].slice(0, 8);
+  if (!cities.length && !other.length) return null;
+  return { title: a.title, url: a.url, cities, other };
+}

@@ -176,3 +176,65 @@ test('new connectors build working links', () => {
   assert.ok(by('weather', 'windy').url({ lat: 25.44, lng: 75.64, name: 'Bundi' }).endsWith('?25.440,75.640,10'));
   assert.ok(C.CAT_LABEL.cabs && C.CAT_LABEL.weather);
 });
+
+test('reader: leave words and travel mode around the date', async () => {
+  const { parseTripPrompt } = await import('../js/agent.js');
+  const a = parseTripPrompt('mumbai to ranthambore 4 days, leaving 12 feb by train', '2026-12-23');
+  assert.equal(a.outDate, '2027-02-12'); assert.equal(a.outMode, 'train');
+  const b = parseTripPrompt('mumbai to bundi, 4 days by train from 12 feb', '2026-12-23');
+  assert.equal(b.outDate, ''); assert.equal(b.outMode, 'train'); assert.equal(b.start, '2027-02-12');
+  const c = parseTripPrompt('delhi to jaipur by overnight train on 12 feb, 3 days', '2026-12-23');
+  assert.equal(c.outDate, '2027-02-12'); assert.equal(c.start, '2027-02-13');
+});
+
+test('reader: friends in text speak, bikes and road trips, budget said once', async () => {
+  const { parseTripPrompt } = await import('../js/agent.js');
+  const a = parseTripPrompt('spiti valley 7 days from delhi in june on bikes, 3 frnds, budget', '2026-12-23');
+  assert.equal(a.travellers, 3); assert.equal(a.outMode, 'bike'); assert.equal(a.retMode, 'bike'); assert.equal(a.budget, 'low');
+  const b = parseTripPrompt('road trip from bangalore to coorg this weekend', '2026-12-23');
+  assert.equal(b.outMode, 'car'); assert.equal(b.start, '2026-12-26');
+  const c = parseTripPrompt('mumbai to ranthambore 4 days, leaving 12 feb by train', '2026-12-23');
+  assert.equal(c.retMode, '');
+});
+
+test('a Wikipedia article that says it is in another state is not a sight here', async () => {
+  const b = await import('../js/live/build.js');
+  assert.equal(b.elsewhere('Agasthyavanam Biological Park is a protected area in the Western Ghats in Kerala State, India.', 'Rajasthan, India'), true);
+  assert.equal(b.elsewhere('Chittorgarh Fort was captured by Alauddin Khalji, the Sultan of Delhi, in 1303.', 'Rajasthan, India'), false);
+  assert.equal(b.elsewhere('The temple lies in Madhya Pradesh and Rajasthan border region.', 'Rajasthan, India'), false);
+  assert.equal(b.elsewhere('Fort Kochi is a region in the city of Kochi in Kerala, India.', 'Kerala, India'), false);
+  assert.equal(b.wpIsSight('Diocese of Udaipur', 'Roman Catholic diocese in Rajasthan', 'Udaipur'), false);
+});
+
+test('a town named after its fort keeps the fort, and a sanctuary is not a jeep safari', async () => {
+  const b = await import('../js/live/build.js');
+  assert.equal(b.wpIsSight('Kumbhalgarh', 'Fort at Rajsamand District of Rajasthan', 'Kumbhalgarh'), true);
+  assert.equal(b.wpIsSight('Udaipur', 'City in Rajasthan, India', 'Udaipur'), false);
+  assert.equal(b.wpIsSight('Hampi', 'Village and temple town in Karnataka, India', 'Hampi'), false);
+  assert.equal(b.classify('Kumbhalgarh Wildlife Sanctuary').kind, null);
+  assert.equal(b.classify('Ranthambore National Park').kind, 'safari');
+});
+
+test('stops on the way: a well-known fort near the road on a long drive', async () => {
+  const b = await import('../js/live/build.js');
+  const A = { id: 'jaipur', name: 'Jaipur', lat: 26.91, lng: 75.79, region: 'Rajasthan, India' }, B = { id: 'ajmer', name: 'Ajmer', lat: 26.45, lng: 74.64, region: 'Rajasthan, India' };
+  const line = Array.from({ length: 60 }, (_, i) => [+(A.lat + (B.lat - A.lat) * i / 59).toFixed(5), +(A.lng + (B.lng - A.lng) * i / 59).toFixed(5)]);
+  const real = globalThis.fetch;
+  globalThis.fetch = async u => {
+    u = String(u);
+    const ok = body => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
+    if (u.includes('list=geosearch')) return ok({ query: { geosearch: [{ title: 'Roopangarh Fort', lat: 26.70, lon: 75.215 }, { title: 'Kishangarh railway station', lat: 26.6, lon: 74.9 }, { title: 'Far Fort', lat: 27.2, lon: 75.2 }] } });
+    if (u.includes('description')) return ok({ query: { pages: [{ title: 'Roopangarh Fort', description: 'Fort in Rajasthan, India', length: 17000, thumbnail: { source: 'https://upload.wikimedia.org/r.jpg' } }, { title: 'Kishangarh railway station', description: 'Railway station in Rajasthan', length: 9000 }, { title: 'Far Fort', description: 'Fort in Rajasthan, India', length: 30000 }] } });
+    if (u.includes('extracts')) return ok({ query: { pages: [{ title: 'Roopangarh Fort', extract: 'Roopangarh Fort is a 17th century fort in Rajasthan.' }, { title: 'Far Fort', extract: 'A fort.' }] } });
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  try {
+    const got = await b.wayStops(A, B, line, 135);
+    assert.equal(got.length, 1, JSON.stringify(got.map(x => x.name)));
+    const f = got[0];
+    assert.equal(f.name, 'Roopangarh Fort'); assert.equal(f.onRoute, 'jaipur~ajmer'); assert.equal(f.town, 'jaipur'); assert.equal(f.prio, 3);
+    assert.ok(f.detour >= 2 && f.detour <= 8, `detour ${f.detour}`);
+    assert.match(f.why, /off the Jaipur to Ajmer road/); assert.match(f.why, /assumed/);
+    assert.deepEqual(await b.wayStops(A, B, line, 80), [], 'short drives get no stops');
+  } finally { globalThis.fetch = real; }
+});

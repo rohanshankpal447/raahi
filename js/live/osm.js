@@ -2,21 +2,32 @@
 // Public Overpass servers: the first one that answers is remembered for the rest of the session.
 import { relayJSON } from './net.js';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-let best = 0;
+// The server that answered last time goes first, remembered for six hours on this device.
+let best = (() => { try { const x = JSON.parse(localStorage.getItem('raahi.osmBest') || 'null'); return x && Date.now() - x.at < 6 * 3600e3 ? x.i : 0; } catch { return 0; } })();
+const remember = i => { best = i; try { localStorage.setItem('raahi.osmBest', JSON.stringify({ i, at: Date.now() })); } catch { /* private mode */ } };
 
+// Hedged requests: when a server is slow, the next one starts after a few seconds and the first good answer wins,
+// so one rate-limited server no longer costs half a minute. A failure starts the next try at once.
 async function overpass(ql, needName = true) {
-  let j = null;
-  const direct = async i => {
-    try {
-      const r = await fetch(OVERPASS[i], { method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
-      if (r.ok) { const x = await r.json(); best = i; return x; } // a server error page is not JSON, so it falls through
-    } catch { /* try the next server */ }
-    return null;
-  };
-  // Best known server first, then Raahi's relay (it reaches servers some networks cannot), then the rest.
-  j = await direct(best);
-  if (!j) j = await relayJSON(OVERPASS[0], { body: 'data=' + encodeURIComponent(ql) }).catch(() => null);
-  for (let k = 1; k < OVERPASS.length && !j; k++) j = await direct((best + k) % OVERPASS.length);
+  const body = 'data=' + encodeURIComponent(ql);
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const order = [best, ...OVERPASS.map((_, i) => i).filter(i => i !== best)];
+  const direct = i => fetch(OVERPASS[i], { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl?.signal })
+    .then(async r => { if (!r.ok) throw new Error(String(r.status)); const x = await r.json(); remember(i); return x; });
+  const steps = [() => direct(order[0]), () => direct(order[1]), () => relayJSON(OVERPASS[order[0]], { body, timeout: 25000 }), ...order.slice(2).map(i => () => direct(i))];
+  const j = await new Promise(resolve => {
+    let next = 0, open = 0, done = false;
+    const finish = x => { if (done) return; done = true; clearInterval(tick); clearTimeout(cap); resolve(x); };
+    const launch = () => {
+      if (done || next >= steps.length) { if (!open && !done) finish(null); return; }
+      open++;
+      steps[next++]().then(x => { open--; if (x) finish(x); else launch(); }, () => { open--; launch(); });
+    };
+    const tick = setInterval(launch, 3500);
+    const cap = setTimeout(() => finish(null), 30000);
+    launch();
+  });
+  try { ctl?.abort(); } catch { /* nothing to stop */ }
   if (!j) throw new Error('OpenStreetMap is busy, try again in a minute');
   return (j.elements || []).map(e => ({ osm: `${e.type}/${e.id}`, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, tags: e.tags || {} }))
     .filter(e => e.lat && (!needName || e.tags.name));

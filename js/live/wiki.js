@@ -21,6 +21,17 @@ export async function summaries(titles) {
 // Wikipedia articles near a point (radius up to 10 km), with short description, size and photo.
 const API = 'https://en.wikipedia.org/w/api.php';
 const getJ = u => getJSON(u);
+// The first sentence of each article, 20 at a time: where an article says a place really is.
+export async function intros(titles) {
+  const out = {};
+  const list = [...new Set(titles.filter(Boolean))].slice(0, 60);
+  const batches = [];
+  for (let i = 0; i < list.length; i += 20) batches.push(list.slice(i, i + 20));
+  await Promise.all(batches.map(b => getJ(`${API}?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=2&exlimit=20&format=json&formatversion=2&origin=*&titles=${encodeURIComponent(b.join('|'))}`)
+    .then(j => (j.query?.pages || []).forEach(p => { out[p.title] = p.extract || ''; })).catch(() => {})));
+  return out;
+}
+
 export async function nearby(lat, lng, radius = 10000, limit = 150) {
   const gs = await getJ(`${API}?action=query&list=geosearch&gscoord=${lat.toFixed(5)}|${lng.toFixed(5)}&gsradius=${Math.min(10000, Math.round(radius))}&gslimit=${limit}&format=json&formatversion=2&origin=*`);
   const list = gs.query?.geosearch || [];

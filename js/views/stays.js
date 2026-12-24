@@ -1,7 +1,8 @@
 // Agoda-style stays search: live list and map from OpenStreetMap and Google, prices on the sites you choose.
 import * as S from '../store.js';
 import { needLeaflet } from '../lazy.js';
-import { esc, $, $$, addDays, today, fmtDay, toast, whyChip, fresh } from '../ui.js';
+import { esc, $, $$, addDays, today, fmtDay, toast, fresh, sheet } from '../ui.js';
+import { icon } from '../icons.js';
 import { buildStays } from '../live/build.js';
 import { attach, resolve } from '../live/ac.js';
 import { fromParam, toParam } from '../live/geo.js';
@@ -38,28 +39,30 @@ export async function render(el, r) {
   const site = q.site || 'all';
 
   el.innerHTML = `
-  <section class="band zone"><div class="wrap">
+  <section class="hero"><div class="wrap">
     <h1>Stays</h1>
-    <form class="search" id="hf" autocomplete="off" style="margin-top:10px">
+    <p>Hotels, homestays and hostels that fit your budget, with prices from the sites you pick.</p>
+    <form class="search" id="hf" autocomplete="off">
       <label>Where<input id="h-where" value="${esc(place?.name || '')}" placeholder="City, town or area" required></label>
       <label>Check in<input id="h-in" type="date" value="${esc(inD)}"></label>
       <label>Check out<input id="h-out" type="date" value="${esc(outD)}"></label>
       <label>Guests<input id="h-n" type="number" min="1" max="20" value="${esc(n)}"></label>
-      <label>Prices from<select id="h-site"><option value="all">All my sites</option>${provs.map(s => `<option value="${s.id}" ${s.id === site ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+      <input type="hidden" id="h-site" value="${esc(site)}">
       <div class="go"><button class="btn" type="submit">Search</button></div>
     </form>
     ${legs.length > 1 ? `<div class="row" style="margin-top:10px">${legs.map((l, i) => `<a class="chip ${i === ti ? 'acc' : ''}" href="#/stays?trip=${esc(trip.id)}&town=${i}">${esc(l.place.name)}: ${esc(fmtDay(l.in))} to ${esc(fmtDay(l.out))}</a>`).join('')}</div>` : ''}
   </div></section>
   <section class="band"><div class="wrap">
     <div id="sites"></div>
-    <div class="row filt">
-      <label class="f">Price band ${whyChip(['Bands come from star ratings in OpenStreetMap or Google price levels; they are estimates.', `Your profile asks for ${prof.budget || 'mid'} stays, so those rank first under Best for you.`])}<select id="f-band"><option value="all">Any</option>${BANDS.map(b => `<option>${b}</option>`).join('')}</select></label>
-      <label class="f">Type<select id="f-type"><option value="all">Any</option></select></label>
-      <label class="f">Sort<select id="f-sort"><option value="fit">Best for you</option><option value="rating">Rating</option><option value="dist">Distance from centre</option><option value="name">Name</option></select></label>
-      <div class="tabs" style="align-self:flex-end;margin:0"><button type="button" data-v="list" class="on">List</button><button type="button" data-v="map">Map</button></div>
+    <div class="xbar filt">
+      <label class="f sr-wrap"><span class="sr">Price band</span><select id="f-band"><option value="all">Any price</option>${BANDS.map(b => `<option value="${b}">${b[0].toUpperCase() + b.slice(1)}</option>`).join('')}</select></label>
+      <button class="sortbtn" type="button" id="f-more">${icon('more')}<span id="f-more-t">Best for you</span></button>
+      <button class="icbtn" type="button" data-v="map" id="f-view" aria-label="Show on a map" aria-pressed="false">${icon('map')}</button>
     </div>
+    <div id="f-hold" hidden><div class="f-pan"><label class="f">Type<select id="f-type"><option value="all">Any</option></select></label>
+      <label class="f">Sort<select id="f-sort"><option value="fit">Best for you</option><option value="rating">Rating</option><option value="dist">Distance from centre</option><option value="name">Name</option></select></label></div></div>
     <div id="out"><div class="card loading">Pick a place to see stays.</div></div>
-    <p class="small mute" style="margin-top:14px">Final prices with taxes and fees show on each booking site: Raahi does not see room prices until a partner account (Agoda, Booking.com or Travelpayouts hotels) approves this site. Listings come from OpenStreetMap${C.googleKey() ? ' and Google' : ''}.</p>
+
   </div></section>`;
 
   const where = $('#h-where');
@@ -70,13 +73,14 @@ export async function render(el, r) {
     const p = await resolve(where); if (!p) { toast('Pick a place'); return; }
     go(`#/stays?p=${encodeURIComponent(toParam(p))}&in=${$('#h-in').value}&out=${$('#h-out').value}&n=${$('#h-n').value}&site=${$('#h-site').value}`);
   });
-  $('#h-site').addEventListener('change', () => { if (place) go(`#/stays?${new URLSearchParams({ ...q, site: $('#h-site').value })}`); });
   if (!place) return;
 
   const city = place.name;
   const h = name => ({ city: name ? `${name}, ${city}` : city, inD: $('#h-in').value, outD: $('#h-out').value, adults: n, rooms });
   const chosen = site === 'all' ? provs : provs.filter(p => p.id === site);
-  $('#sites').innerHTML = `<h2>${esc(city)} on your sites</h2><div class="grid g4" style="margin-bottom:18px">${chosen.map(s => `<a class="card prov" href="${esc(s.url(h()))}" target="_blank" rel="noopener"><h3>${esc(s.name)}</h3><p class="small mute">All stays, your dates and guests</p></a>`).join('')}</div>`;
+  const pill = x => `<a class="pill" href="${esc(x.url(h()))}" target="_blank" rel="noopener">${esc(x.name)}</a>`;
+  $('#sites').innerHTML = `<p class="cmp">Every stay in ${esc(city)} on ${chosen.slice(0, 3).map(pill).join('')}${chosen.length > 3 ? `<button class="pill" type="button" id="cmp-more">${chosen.length - 3} more</button>` : ''}</p>`;
+  $('#cmp-more')?.addEventListener('click', () => sheet({ title: `Stays in ${city}`, sub: 'Your dates and guests are filled in.', html: `<div class="ps-links">${chosen.map(pill).join('')}</div>` }));
 
   $('#out').innerHTML = `<div class="card loading">Finding stays in ${esc(city)}.</div>`;
   let stays = [];
@@ -95,20 +99,34 @@ export async function render(el, r) {
       $('#out').innerHTML = '<div id="map" role="region" aria-label="Map of stays"></div>';
       map = L.map('map').setView([place.lat, place.lng], 13);
       addBase(map);
-      list.forEach(s => L.circleMarker([s.lat, s.lng], { radius: 7, color: '#0e1736', weight: 1.5, fillColor: s.band === want ? '#c6a15b' : '#2340a8', fillOpacity: .85 }).addTo(map)
+      list.forEach(s => L.circleMarker([s.lat, s.lng], { radius: 7, color: '#0e1736', weight: 1.5, fillColor: s.band === want ? '#3355ff' : '#2340a8', fillOpacity: .85 }).addTo(map)
         .bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.type)} · ${esc(s.band)}${s.rating ? ` · ${esc(s.rating)}` : ''}<br>${chosen.slice(0, 3).map(x => `<a href="${esc(x.url(h(s.name)))}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(' · ')}`));
       if (list.length > 1) map.fitBounds(list.map(s => [s.lat, s.lng]), { padding: [24, 24], maxZoom: 15 });
       return;
     }
-    $('#out').innerHTML = list.length ? `<div class="pgrid">${list.map(s => `<article class="pcard">
+    shown = list;
+    // A photo, the name and one line; prices and links are one tap away in a sheet.
+    $('#out').innerHTML = list.length ? `<div class="pgrid">${list.map((s, i) => `<article class="pcard"><button type="button" class="pc-tap" data-stay="${i}">
       ${s.photo ? `<img src="${esc(s.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-      <div class="pc-b"><h3><a href="${esc(s.gUrl || C.mapsSearch(`${s.name}, ${city}`))}" target="_blank" rel="noopener">${esc(s.name)}</a></h3>
-      <div class="row" style="gap:6px"><span class="chip">${esc(s.type)}</span><span class="chip ${s.band === want ? 'acc' : ''}">${esc(s.band)}</span>${s.stars ? `<span class="chip">${esc(s.stars)} star</span>` : ''}</div>
-      <p class="small">${s.rating ? `<b>${esc(s.rating)}</b> on Google (${esc((s.reviews || 0).toLocaleString('en-IN'))}) · ` : `<a href="${esc(C.mapsSearch(`${s.name}, ${city}`))}" target="_blank" rel="noopener">Google reviews</a> · `}${esc(s.dist)} km from centre</p>
-      <div class="row" style="gap:6px">${chosen.slice(0, site === 'all' ? 4 : 1).map(x => `<a class="${site === 'all' ? 'ghost' : 'btn'} sm" href="${esc(x.url(h(s.name)))}" target="_blank" rel="noopener">${site === 'all' ? esc(x.name) : `Price on ${esc(x.name)}`}</a>`).join('')}${s.web ? `<a class="ghost sm" href="${esc(s.web)}" target="_blank" rel="noopener">Own site</a>` : ''}</div>
-      </div></article>`).join('')}</div>` : '<p class="mute">No stays listed here in this filter. The site links above search everything.</p>';
+      <span class="pc-t">${esc(s.name)}</span>
+      <span class="pc-m">${esc([s.type, s.band, s.rating ? `${s.rating} on Google` : '', `${s.dist} km from centre`].filter(Boolean).join(' · '))}</span>${s.band === want ? '<span class="chip acc small">Fits your budget</span>' : ''}</button></article>`).join('')}</div>` : '<p class="mute">No stays listed here in this filter. The sites above search everything.</p>';
   };
+  let shown = [];
+  $('#out').addEventListener('click', e => {
+    const b = e.target.closest('[data-stay]'); if (!b) return;
+    const s = shown[+b.dataset.stay]; if (!s) return;
+    sheet({ title: s.name, sub: [s.type, s.band, s.stars ? `${s.stars} star` : '', s.rating ? `${s.rating} on Google (${(s.reviews || 0).toLocaleString('en-IN')})` : '', `${s.dist} km from centre`].filter(Boolean).join(' · '),
+      html: `${s.photo ? `<img class="ps-img" src="${esc(s.photo)}" alt="" referrerpolicy="no-referrer">` : ''}<p class="ps-h">Prices for your dates</p><div class="ps-links">${chosen.map(x => `<a class="pill" href="${esc(x.url(h(s.name)))}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join('')}</div>
+        <p class="ps-h">More</p><div class="ps-links"><a class="pill" href="${esc(s.gUrl || C.mapsSearch(`${s.name}, ${city}`))}" target="_blank" rel="noopener">Google Maps and reviews</a>${s.web ? `<a class="pill" href="${esc(s.web)}" target="_blank" rel="noopener">Their website</a>` : ''}</div>
+        <p class="small mute">Bands come from star ratings in OpenStreetMap or Google price levels, so they are estimates. Final prices with taxes show on each site.</p>` });
+  });
+  const sortName = () => $('#f-sort').selectedOptions[0]?.text || 'Best for you';
+  $('#f-more').addEventListener('click', async () => {
+    const pan = $('.f-pan'), hold = $('#f-hold');
+    await sheet({ title: 'Sort and type', html: '<div class="f-slot"></div>', onOpen: sh => sh.querySelector('.f-slot').append(pan) });
+    hold.append(pan); $('#f-more-t').textContent = `${sortName()}${$('#f-type').value !== 'all' ? `, ${$('#f-type').value}` : ''}`;
+  });
   ['#f-band', '#f-type', '#f-sort'].forEach(id => $(id).addEventListener('change', draw));
-  $$('.filt [data-v]').forEach(b => b.addEventListener('click', () => { view = b.dataset.v; $$('.filt [data-v]').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
+  $('#f-view').addEventListener('click', () => { view = view === 'map' ? 'list' : 'map'; const b = $('#f-view'); b.setAttribute('aria-pressed', String(view === 'map')); b.setAttribute('aria-label', view === 'map' ? 'Show as a list' : 'Show on a map'); b.classList.toggle('on', view === 'map'); draw(); });
   draw();
 }

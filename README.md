@@ -5,6 +5,13 @@
 A free, installable travel superapp: search any place, plan around your own style, and open flights, stays and tours on the sites you choose.
 
 - **Live, not preloaded**: type any town, city or park on earth. Places, opening hours, photos and traveller picks are fetched live from OpenStreetMap, Wikivoyage and Wikipedia, plus Google ratings and reviews when you add a key.
+- **Travel agent start**: type or say the whole trip in one sentence (home city, where to, how long, budget, who, must-see places). Raahi says what it understood, asks only for what is missing one step at a time, offers a region's towns from Wikivoyage, then builds the plan.
+- **Home and back**: the plan, map, PDF and live mode show the journey from your home to the first town and back, with trains, flights, buses and public transport links. A long overnight train starts the plan the day you arrive; a long drive or ride gets a night on the way; real trains (from the AI) set Day 1 to the actual arrival time and station, and the last day leaves time to reach an out-of-town station.
+- **Bookings you can tick off**: one list (beds for each base, trains when a leg may be by train, tickets for fixed events, limited-seat places) on the trip page and in the PDF, with a Mark booked toggle and a count of what is left.
+- **Weather, packing and what to wear**: last year's or the forecast weather per day, what to pack from it and the plan (layers for cold mornings, temple dress, safari colours), and a line per day on how it changes the day.
+- **Mountain roads**: real road distances between towns, stretched for hill driving, so Kalpa to Kaza reads about 8 hours, not 2.
+- **Reels**: paste the Instagram travel reels you saved (link and caption) or share them to Raahi from your phone; Raahi finds the places, groups them by area and plans a trip around them.
+- **Voice**: a mic on the trip box and the food boxes, using the browser's own speech recognition.
 - **Planner**: one form on the Plan tab (places in order, dates and times, travellers, pace, trains, a fixed event) builds a day-by-day itinerary from that live data and your profile. Every choice has a **Why** chip that explains it.
 - **Export PDF**: the whole trip as one A4 document with live links for every place, ride, booking, stay search and phrase.
 - **Live travel mode**: a header switch that turns Raahi into an on-trip companion: next stop with directions and cab links, running late, ticking stops off, food that fits your mood near you, sights nearby, phrases in the language of each leg (tap to show in large letters), money converter, weather, sunset and emergency numbers.
@@ -16,8 +23,8 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Explore**: Tripadvisor-style pages with top sights, hidden gems, things to do, food, a map and how to get there.
 - **Flights, trains and buses**: nearest airports and stations found automatically, one search opened on your flight sites (Skyscanner, Google Flights, MakeMyTrip, ixigo, Cleartrip), redBus for buses, recent fares inside the app with a Travelpayouts token, IRCTC booking windows, and a time, cost and daylight comparison of every mode.
 - **Stays**: live list and map of hotels and guesthouses, sortable, with one tap to price each on Agoda, Booking.com, MakeMyTrip, Airbnb or Google Hotels.
-- **Connectors**: pick which sites Raahi uses, their order, your keys and your affiliate IDs.
-- **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. "Loved it" and "Not for me" adjust the next plan.
+- **Settings**: pick which sites Raahi uses, their order, your keys and your affiliate IDs.
+- **Profiles that learn**: pace, early starts, budget, diet, interests and places already visited. Stops you remove teach the next plan.
 - **Trip map**: numbered pins in visiting order, animated arrows sized by ride time and coloured by cost, Uber, Ola and Google directions for each leg, weather with sunrise and sunset, a Play button, and edits right on the map.
 - **Map my own itinerary**: paste any plan (notes, an agent's mail, a chat) and get the same map; Shortest route reorders a day without moving timed stops or meals; Ask Claude suggests stops to add or drop.
 - **Eat**: say what you are in the mood for in your own words ("spicy laal maas with a lake view"); diet (non-veg first, halal, vegetarian, Jain, vegan, eggs fine), cuisine themes (Italian, Mexican, Mughlai and more) and allergies, restaurants near each day's stops or Near me now, filters, and Claude's picks; one tap makes a place lunch or dinner.
@@ -29,7 +36,19 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Offline maps you have opened**: the app, the map library and every map tile you have looked at stay on the phone, so a day's map still works in a fort with no signal.
 - **Air quality**: the day's worst daytime AQI beside the weather, about 5 days ahead (Open-Meteo, no key).
 - **Packing list**: built from each day's weather and the places on the plan, ticked off as you pack; Claude can tailor it.
-- **Take it with you**: add every stop to your calendar (.ics), copy the plan for WhatsApp, or send it to Google My Maps.
+- **Take it with you**: add every stop to your calendar (.ics), share through the phone's share sheet, copy the plan or one day as text for WhatsApp, or send it to Google My Maps.
+- **Search everything**: Ctrl K, Cmd K or / opens one box for trips, days, pages and any place on the map; type a whole trip there to start planning.
+- **Keyboard shortcuts**: on a trip, 1, 2 and 3 switch Plan, Book and Essentials; J and K jump a day; P plays the trip; A asks the AI; M opens the map; ? lists them.
+- **Undo everywhere**: removing a stop or deleting a trip, itinerary, group or profile shows Undo instead of an "Are you sure?" dialog.
+- **Make a copy**: duplicate a trip to try another version; add any explored place onto a day of a trip in that town.
+- **Change a stop in place**: swap it for the most similar place nearby, move it to another day (tried first, refused with the reason if it cannot fit), or add a note that shows under the stop and prints in the PDF.
+- **Search runs things**: from Ctrl K you can share, add to calendar, report changed plans, copy or refine the open trip, switch traveller and open the shortcuts.
+- **Night atlas look**: a self-hosted Instrument Serif for titles, a champagne accent, each trip opening on its own photograph, and View Transitions so a trip card grows into its page and tabs slide in from their side.
+- **Play the trip**: the plan as full-screen stories (Polarsteps' Trip Reels, turned into a preview): one card a day with its best photo, the stops after it and the drive, then the trip in numbers and a share button. After the trip it reads Relive the trip.
+- **Rain plan**: on a day with a 50 percent rain forecast, or 10 mm on that date last year, the day offers an indoor plan that swaps open-air stops (lakes, gardens, forts) for covered ones (museums, palaces, temples) in the same town, with Undo and a one-tap way back.
+- **Stops on the way**: drives of 120 km or more look for well-documented sights within about 8 km of the real road (Google Maps' "explore along your route" and Roadtrippers), and fit them into the drive day when your interests match.
+- **Between stops**: each pair of stops shows the walk or the drive between them (Wanderlog's travel times), and warns when the plan leaves less time than the hop needs.
+- **Golden hour and steps**: a Golden hour chip on open-air stops you reach around sunset, and about how many steps each day takes, both explained in the i.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
 - **Long weekends**: holidays plus your own, with the fewest leave days to join them.
 - Works offline once opened, and installs to the home screen.
@@ -107,6 +126,27 @@ To turn it on later:
 4. On the site, open **Connectors** and turn on **Claude-powered planning**.
 
 To turn it off again: switch it off in Connectors (this device), or set `RAAHI_CLAUDE` to `off` and redeploy (everyone).
+
+## 8. The AI trip chat (no Claude)
+
+The chat on the home page sends the conversation to a free AI model through `netlify/functions/chat.mjs` (`/api/chat`). It reads long, story-like messages, never asks for something already said, and fills in the journey, stops, safaris, weddings and other fixed times. When no AI answers, Raahi's own reader (`js/agent.js`) takes over.
+
+It uses the first of these that is set up, and falls through to the next when one is busy:
+
+| Order | Provider | Netlify environment variable | Cost |
+|---|---|---|---|
+| 1 | Groq | `GROQ_API_KEY` (console.groq.com) | Free tier |
+| 2 | Google Gemini | `RAAHI_GEMINI_KEY` (aistudio.google.com, "Get API key") | Free tier |
+| 3 | Pollinations | `POLLINATIONS_KEY` (enter.pollinations.ai) | Free tier |
+| 4 | Netlify AI Gateway | none: Netlify adds it on credit-based plans | Netlify credits, capped at about 6 credits a day (`RAAHI_AI_DAILY_USD` for the chat, default 0.015 dollars; `RAAHI_AI_TASKS_DAILY_USD` for local guides and briefs, default 0.02) |
+
+The same function answers one-shot tasks, cached for every visitor in Netlify Blobs so each is paid for once: `resolve` (misspelt or local place names to real places, checked on the map), `places` (an AI local guide for towns the open data knows little about, its spots checked against the map), `brief` (food plan with what to carry and how much, stay types and local chains, SIM, money, getting around, alerts), and every Claude task (`claude:ask`, `claude:refine` and the rest) when Claude is off. With your own Gemini key, `places`, `brief` and `resolve` also search Google (grounding) for fresher answers; `RAAHI_GEMINI_GROUND=off` stops that.
+
+Switches: `RAAHI_AI=off` turns the chat AI off for everyone; `RAAHI_AI_GATEWAY=off` stops the paid fallback only. Each device can turn it off under Connectors, **AI trip chat**. Optional: `GROQ_MODEL`, `RAAHI_GEMINI_MODEL`, `RAAHI_GATEWAY_MODEL` (default `gemini-flash-lite-latest`), `RAAHI_AI_PER_DEVICE_HOUR` (default 40).
+
+## 9. Feedback inbox
+
+Travellers send feedback by voice or text at `#/feedback` (linked from More, the footer and About). It is stored in Netlify Blobs by `netlify/functions/feedback.mjs`. Read it at `#/inbox` with the inbox key (only its SHA-256 is in the code; `RAAHI_ADMIN_KEY` in Netlify also works). The workflow `.github/workflows/feedback.yml` copies it every 6 hours into `feedback/INBOX.md` on the `feedback` branch, once the repository secret `RAAHI_FEEDBACK_KEY` holds the inbox key.
 
 ## Project layout
 

@@ -1,32 +1,40 @@
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, addDays, today, toast, diffDays, toHM, slug } from '../ui.js';
+import { esc, $, $$, fmtDay, addDays, today, toast, diffDays, toHM, slug, sheet } from '../ui.js';
 import { attach, resolve } from '../live/ac.js';
 import { toParam } from '../live/geo.js';
 import { go } from '../app.js';
 import { icon } from '../icons.js';
 import { fillTimes } from '../custom.js';
+import { agentHero, bindAgent } from './agentui.js';
 
 const TABS = [['plan', 'Plan a trip', 'route'], ['explore', 'Explore', 'compass'], ['flights', 'Flights', 'plane'], ['stays', 'Stays', 'bed'], ['do', 'Things to do', 'ticket'], ['trains', 'Trains', 'train']];
+const TITLES = { plan: 'Plan with a form', explore: 'Explore a place', flights: 'Flights', stays: 'Stays', do: 'Things to do', trains: 'Trains' };
 
 export async function render(el, r) {
   const prof = S.active();
-  const tab = TABS.some(t => t[0] === r.query.tab) ? r.query.tab : 'plan';
+  // The travel agent is the front door. The forms stay for people who want them: #/?tab=form and the other tabs.
+  const agent = !r.query.tab || r.query.tab === 'plan';
+  const tab = r.query.tab === 'form' ? 'plan' : TABS.some(t => t[0] === r.query.tab) ? r.query.tab : 'plan';
   const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= today();
   const start = okDate(r.query.start) ? r.query.start : addDays(today(), 30);
   const end = okDate(r.query.end) && r.query.end >= start ? r.query.end : addDays(start, 4);
-  const trips = S.trips();
+  // On now first, then the next ones by date, then past trips at the end.
+  const t0 = today(), endOf = t => t.end?.date || t.start?.date || '';
+  const stage = t => (t.start?.date || '') <= t0 && endOf(t) >= t0 ? 0 : endOf(t) >= t0 || !t.start?.date ? 1 : 2;
+  const trips = S.trips().slice().sort((a, b) => stage(a) - stage(b) || (stage(a) === 2 ? endOf(b).localeCompare(endOf(a)) : String(a.start?.date || '9').localeCompare(String(b.start?.date || '9'))));
   let recent = [];
   try { recent = Object.values(JSON.parse(localStorage.getItem('raahi.cache') || '{}')).map(x => x.v?.town).filter(Boolean).slice(0, 6); } catch {}
 
   el.innerHTML = `
-  <section class="hero has-art"><div class="hero-art" aria-hidden="true">
-      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(217,184,116,.55)" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
-        <circle cx="20" cy="210" r="6" fill="#d9b874"/><circle cx="360" cy="120" r="4" fill="#f3e2b8"/><circle cx="590" cy="70" r="6" fill="#d9b874"/>
+  <section class="hero has-art${agent && !trips.length ? " solo" : ""}"><div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 600 260" preserveAspectRatio="xMidYMid slice"><path id="hr" d="M20 210 C 140 60, 260 250, 360 120 S 540 40, 590 70" fill="none" stroke="rgba(0,194,255,.55)" stroke-width="2" stroke-dasharray="2 10" stroke-linecap="round"/>
+        <circle cx="20" cy="210" r="6" fill="#00c2ff"/><circle cx="360" cy="120" r="4" fill="#bfeaff"/><circle cx="590" cy="70" r="6" fill="#00c2ff"/>
         <g class="hero-plane"><path d="M-9 0l7-2 4-7h2l-1 7 7 2v2l-7 2 1 7h-2l-4-7-7-2z" fill="#fff"/><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#hr"/></animateMotion></g></svg>
     </div><div class="wrap">
-    <h1>Where to next?</h1>
-    <p>Any place on earth, planned around your pace and interests, with a <b>Why</b> on every choice.</p>
-    <div class="tabs" role="tablist">${TABS.map(([id, label, ic]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${icon(ic)}${label}</button>`).join('')}</div>
+    ${agent ? `<div class="hero-c"><h1>Where to next?</h1>
+    <p class="hero-sub">Say it like you would to a travel agent. Raahi plans every day.</p>
+    ${agentHero(prof)}
+    <p class="hero-alt"><button class="linkish" id="sample" type="button">See a sample trip</button><button class="linkish" id="ways" type="button">More ways to start</button></p></div>` : `<h1>${esc(TITLES[tab])}</h1>
     <form class="search" id="sf" autocomplete="off" data-mode="${tab}">
       <label class="m-where">${tab === 'plan' ? 'Places, in visiting order' : 'Where to?'}<input id="s-where" placeholder="${tab === 'plan' ? 'Add a place: Bundi, Hampi, Kyoto' : 'Bundi, Hampi, Kyoto, Lisbon'}"></label>
       <label class="m-from">From<input id="s-from" value="${esc(prof.home || '')}" placeholder="Your city"></label>
@@ -58,31 +66,52 @@ export async function render(el, r) {
       </fieldset>
       ${S.profiles().length > 1 ? `<fieldset class="pm-ev"><legend>Whose travel style to use</legend><div class="row">${S.profiles().map(p => `<label class="chip"><input type="checkbox" class="t-prof" value="${esc(p.id)}" ${p.id === prof.id ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}</div></fieldset>` : ''}
     </details>` : ''}
-    <p class="small row" style="margin-top:12px"><a class="ghost" href="#/import" style="color:#fff;border-color:rgba(255,255,255,.5)">Already have an itinerary? Map it</a><button class="ghost" id="sample" type="button" style="color:#fff;border-color:rgba(255,255,255,.5)">See a sample: Bundi wedding with Ranthambore and Chittorgarh</button></p>
+    <p class="small hero-alt"><a href="#/">Back to the travel agent</a></p>`}
   </div></section>
 
-  ${!prof.quizDone ? `<section class="band" style="padding-bottom:0"><div class="wrap"><div class="card row" style="justify-content:space-between"><span><b>Plans fit better once Raahi knows your style.</b> <span class="mute">Seven questions, under a minute.</span></span><a class="btn ind" href="#/profile?quiz=1">Set my travel style</a></div></div></section>` : ''}
 
   ${S.settings().live?.on ? `<section class="band" style="padding-bottom:0"><div class="wrap"><a class="card livebanner" href="#/live"><span class="ldot"></span><b>Live travel mode is on.</b> <span class="mute">Open your live view: next stop, food that fits, words to use and help nearby.</span></a></div></section>` : ''}
   ${todayCard(trips)}
-  <section class="band" style="padding-bottom:0"><div class="wrap starts">
-    <a href="#/weekends">${icon('calendar', 'tile')}<b>Find a long weekend</b><span class="small mute">Holidays plus the fewest leave days, then plan straight from the dates.</span></a>
-    <a href="#/import">${icon('route', 'tile')}<b>Map my own itinerary</b><span class="small mute">Paste the plan you have. See every stop on one map with ride times and costs, and edit it there.</span></a>
-    <a href="#/eat">${icon('food', 'tile')}<b>Find food that fits</b><span class="small mute">Pure veg, Jain or anything: restaurants near each day's stops, and Claude's picks.</span></a>
-  </div></section>
 
   ${trips.length ? `<section class="band"><div class="wrap">
     <h2>Your trips</h2>
-    <div class="grid g3">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null; return `<div class="card tripcard">
-      <a class="tc-main" href="${t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`}"><h3>${esc(t.title)}</h3><p class="mute small">${t.custom ? `Your own itinerary · ${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${esc(fmtDay(first))}` : ''}` : `${esc(fmtDay(t.start.date))} to ${esc(fmtDay(t.end.date))} · ${esc(t.travellers)} travellers · ${esc(t.pace)}`}</p>${away != null && away >= 0 && away <= 120 ? `<span class="chip gem small">${away === 0 ? 'Starts today' : away === 1 ? 'Starts tomorrow' : `In ${away} days`}</span>` : ''}${(() => { const n = Object.values(t.booked || {}).filter(Boolean).length; return n ? ` <span class="chip small">${n} booked</span>` : ''; })()}</a>
-      <div class="row tc-acts">${t.custom ? '' : `<a class="ghost sm" href="#/trip/${id}">Plan</a>`}<a class="ghost sm" href="#/map/${id}?day=0">Map</a><a class="ghost sm" href="#/eat?trip=${id}&day=0">Food</a><a class="ghost sm" href="#/pack/${id}">Packing</a><a class="ghost sm" href="#/kit/${id}">Trip kit</a><a class="ghost sm" href="#/doc/${id}?print=1">PDF</a></div>
-    </div>`; }).join('')}</div>
+    <div class="tripgrid">${trips.map(t => { const id = esc(t.id), first = t.start?.date, away = first ? diffDays(today(), first) : null;
+      const href = t.custom ? `#/map/${id}?day=0` : `#/trip/${id}`;
+      const when = t.custom ? `${t.custom.days.length} day${t.custom.days.length > 1 ? 's' : ''}${first ? ` from ${fmtDay(first)}` : ''}` : `${fmtDay(t.start.date)} to ${fmtDay(t.end.date)}`;
+      const last = t.end?.date || first, total = first && last ? diffDays(first, last) + 1 : 0;
+      const soon = away != null && away < 0 && last && diffDays(today(), last) >= 0 ? `Day ${1 - away} of ${total}` : away != null && away >= 0 && away <= 120 ? (away === 0 ? 'Today' : away === 1 ? 'Tomorrow' : `In ${away} days`) : '';
+      // A cover photo and the name, like a trip in Airbnb or Apple Photos; everything else is one tap away.
+      return `<article class="tcard${last && last < today() ? ' past' : ''}"><a class="tc-a" href="${href}"><span class="tc-fill" style="--h:${[...String(t.title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}"></span>${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="view-transition-name:trip-${esc(String(t.id).replace(/[^a-z0-9_-]/gi, ''))}-img">` : ''}
+        <span class="tc-txt">${soon ? `<span class="tc-soon">${esc(soon)}</span>` : ''}<b style="view-transition-name:trip-${esc(String(t.id).replace(/[^a-z0-9_-]/gi, ''))}">${esc(t.title)}</b><span>${esc(when)}</span></span></a>
+        <button class="icbtn tc-more" type="button" data-tripmore="${id}" aria-label="More for ${esc(t.title)}">${icon('more')}</button></article>`; }).join('')}</div>
   </div></section>` : ''}
 
-  ${recent.length ? `<section class="band zone"><div class="wrap"><h2>Recently explored</h2><div class="row">${recent.map(t => `<a class="chip" href="#/explore?p=${esc(encodeURIComponent(toParam({ ...t, region: t.region })))}">${esc(t.name)}</a>`).join('')}</div></div></section>` : ''}
+  ${!agent && recent.length ? `<section class="band zone"><div class="wrap"><p class="small mute">Recently explored: ${recent.map(t => `<a href="#/explore?p=${esc(encodeURIComponent(toParam({ ...t, region: t.region })))}">${esc(t.name)}</a>`).join(' · ')}</p></div></section>` : ''}
 
 `;
 
+  $('#sample')?.addEventListener('click', () => sample(prof));
+  $('#ways')?.addEventListener('click', async () => {
+    const v = await sheet({ title: 'More ways to start', cols: 2, items: [
+      { href: '#/reels', label: 'From saved reels', sub: 'Paste Instagram links', icon: icon('reel') },
+      { href: '#/import', label: 'Map my itinerary', sub: 'Paste a plan you have', icon: icon('route') },
+      { href: '#/weekends', label: 'Long weekends', sub: 'Fewest leave days', icon: icon('calendar') },
+      { href: '#/?tab=form', label: 'Use a form', sub: 'Fields instead of chat', icon: icon('ticket') }
+    ] });
+    if (v) go(v);
+  });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-tripmore]'); if (!b) return;
+    const id = b.dataset.tripmore;
+    sheet({ title: 'This trip', items: [
+      { href: `#/map/${id}?day=0`, label: 'Map', sub: 'Each day on real roads', icon: icon('route') },
+      { href: `#/kit/${id}`, label: 'Trip kit', sub: 'Bookings, SIM, money, checklist', icon: icon('ticket') },
+      { href: `#/eat?trip=${id}&day=0`, label: 'Food', sub: 'Near each day', icon: icon('food') },
+      { href: `#/pack/${id}`, label: 'Packing list', sub: 'From weather and places', icon: icon('bag') },
+      { href: `#/doc/${id}?print=1`, label: 'PDF', sub: 'Summary, then each day', icon: icon('ticket') }
+    ] });
+  });
+  if (agent) { bindAgent(el, prof, r.query.q || ''); return; }
   const stops = [];
   const drawChips = () => {
     const box = $('#chips'); if (!box) return;
@@ -107,7 +136,6 @@ export async function render(el, r) {
     chips.addEventListener('drop', e => { const c = e.target.closest('.stopchip'); if (dragI == null || !c) return; e.preventDefault(); const [m] = stops.splice(dragI, 1); stops.splice(+c.dataset.i, 0, m); dragI = null; drawChips(); });
     chips.addEventListener('dragend', () => { dragI = null; chips.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
   }
-  $$('[data-tab]').forEach(b => b.addEventListener('click', () => go(`#/?tab=${b.dataset.tab}`)));
 
   $('#sf').addEventListener('submit', async e => {
     e.preventDefault();
@@ -142,6 +170,7 @@ export async function render(el, r) {
         dests: stops.map(s => ({ name: s.name, lat: s.lat, lng: s.lng, region: s.region, type: s.type, label: s.label })),
         start: { date: d1, time: t1, town: ids[0], label: val('#s-alabel') }, end: { date: d2, time: t2, town: ids[ids.length - 1], label: val('#s-dlabel') },
         towns: ids, nights: [], events, travellers: n, pace: $('#s-pace').value, profileIds: profs.length ? profs : [prof.id],
+        home: prof.homeGeo?.lat != null ? { name: prof.homeGeo.name, lat: prof.homeGeo.lat, lng: prof.homeGeo.lng, region: prof.homeGeo.region || '' } : null,
         // One step: the trip page suggests the nights and builds the plan straight away. Edit setup is there after.
         quick: true, outDate: t1 < '12:00' ? addDays(d1, -1) : d1, retDate: d2
       };
@@ -149,7 +178,10 @@ export async function render(el, r) {
     } catch (err) { toast(`${err.message || 'Place search is busy'}. Try again in a minute.`); } finally { btn.disabled = false; }
   });
 
-  $('#sample').addEventListener('click', () => {
+}
+
+function sample(prof) {
+  {
     const trip = {
       id: S.uid(), title: 'Bundi wedding (sample)', created: Date.now(),
       dests: [
@@ -162,10 +194,11 @@ export async function render(el, r) {
       towns: ['sawai-madhopur', 'bundi', 'chittorgarh'], nights: ['sawai-madhopur', 'bundi', 'chittorgarh', 'bundi'],
       routeNotes: ['Ranthambore first because the overnight train lands at Sawai Madhopur.', 'Chittorgarh gets a night so the fort is not rushed.', 'The wedding fixes Tuesday night in Bundi.'],
       events: [{ id: S.uid(), title: 'Wedding', town: 'bundi', startDate: '2027-02-23', startTime: '17:00', endDate: '2027-02-24', endTime: '19:00', prepHrs: 2 }],
+      home: { name: 'Mumbai', lat: 19.076, lng: 72.8777, region: 'Maharashtra, India' },
       outDate: '2027-02-19', retDate: '2027-02-24', travellers: 2, pace: 'medium', profileIds: [prof.id]
     };
     S.saveTrip(trip); go(`#/trip/${trip.id}`);
-  });
+  }
 }
 
 // On the road: today's day of a trip in progress, with the next stop for a pasted itinerary.

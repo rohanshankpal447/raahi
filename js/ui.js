@@ -30,7 +30,7 @@ export { WD, MO };
 // A short message at the bottom. With an action ({ label, fn }) it shows a button, like Undo, for longer.
 export function toast(msg, action = null) {
   const t = $('#toast');
-  t.textContent = msg; t.style.display = 'block';
+  t.textContent = msg; t.style.display = 'flex';
   if (action) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'toast-act'; b.textContent = action.label;
@@ -40,11 +40,18 @@ export function toast(msg, action = null) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', action ? 9000 : 2600);
 }
 
+// Delete now, offer Undo for nine seconds (Gmail, Apple Photos): no "Are you sure?" dialog in the way.
+export function removeWithUndo(what, remove, restore) {
+  remove();
+  toast(`${what} deleted`, { label: 'Undo', fn: () => { restore(); toast(`${what} is back`); } });
+}
+
 // "Why" chips: <button class="why" data-why='["reason 1","reason 2"]'>Why</button>
 export function whyChip(reasons, label = 'Why') {
   const list = (Array.isArray(reasons) ? reasons : [reasons]).filter(Boolean);
   if (!list.length) return '';
-  return `<button class="why" type="button" data-why="${esc(JSON.stringify(list))}">${esc(label)}</button>`;
+  // A small "i": tap or hover for the reasons. The label is for screen readers.
+  return `<button class="why" type="button" data-why="${esc(JSON.stringify(list))}" aria-label="${esc(label)}" title="${esc(label)}"><span aria-hidden="true">i</span></button>`;
 }
 
 let popFor = null, shownAt = 0, shownY = 0;
@@ -111,7 +118,7 @@ export function chipify(root = document) {
   if (!VALUE) return;
   root.querySelectorAll('select:not([data-keep]):not([multiple]):not(.chipped)').forEach(sel => {
     const opts = [...sel.options];
-    if (opts.length < 2 || opts.length > 7 || opts.some(o => o.text.length > 24)) return;
+    if (opts.length < 2 || opts.length > 8 || opts.some(o => o.text.length > (opts.length <= 4 ? 48 : 24))) return;
     sel.classList.add('chipped');
     const box = document.createElement('span');
     box.className = 'seg';
@@ -147,5 +154,55 @@ export function chipify(root = document) {
     sel.hidden = true; sel.tabIndex = -1;
     sel.after(box);
     build();
+  });
+}
+
+// A sheet of big tappable tiles that rises from the bottom, used instead of dropdown menus.
+// items: [{ value, label, sub, icon (html), href, danger, on }]. Resolves with the chosen value, or null.
+// A bottom sheet (Apple's sheet, the Vaul drawer on the web): a choice list, or rich content via html.
+// Drag the handle or the top of the sheet down to close it; Escape and the backdrop close it too.
+export function sheet({ title = '', items = [], note = '', cols = 0, html = '', sub = '', onOpen = null } = {}) {
+  document.querySelector('.sheet-bg')?.remove();
+  return new Promise(resolve => {
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet${html ? ' rich' : ''}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${esc(title || 'Choose')}">
+      <div class="sheet-grab" aria-hidden="true"></div>
+      ${title ? `<p class="sheet-t">${esc(title)}</p>` : ''}${sub ? `<p class="sheet-sub">${esc(sub)}</p>` : ''}
+      ${html ? `<div class="sheet-body">${html}</div>` : ''}
+      ${items.length ? `<div class="sheet-grid${cols ? ` c${cols}` : ''}">` : '<div hidden>'}${items.map((it, i) => {
+        const inner = `${it.icon ? `<span class="st-ic">${it.icon}</span>` : ''}<span class="st-l">${esc(it.label)}</span>${it.sub ? `<span class="st-s">${esc(it.sub)}</span>` : ''}`;
+        const cls = `st${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}`;
+        return it.href ? `<a class="${cls}" href="${esc(it.href)}" data-i="${i}"${/^https?:/.test(it.href) ? ' target="_blank" rel="noopener"' : ''}>${inner}</a>` : `<button type="button" class="${cls}" data-i="${i}">${inner}</button>`;
+      }).join('')}</div>
+      ${note ? `<p class="sheet-n">${esc(note)}</p>` : ''}
+      <button type="button" class="sheet-x" data-close>Close</button>
+    </div>`;
+    let mv = null, end = null;
+    const done = v => { document.removeEventListener('keydown', key); if (mv) { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); } bg.classList.add('out'); setTimeout(() => bg.remove(), 160); resolve(v); };
+    const key = e => { if (e.key === 'Escape') done(null); };
+    bg.addEventListener('click', e => {
+      if (e.target === bg || e.target.closest('[data-close]')) return done(null);
+      const t = e.target.closest('[data-i]'); if (!t) return;
+      const it = items[+t.dataset.i];
+      if (!it.href) e.preventDefault();
+      done(it.value ?? it.href ?? it.label);
+    });
+    document.addEventListener('keydown', key);
+    document.body.append(bg);
+    // Drag down to dismiss, from the handle or anywhere while the sheet is scrolled to the top.
+    const sh = bg.querySelector('.sheet');
+    let y0 = null, dy = 0, t0 = 0;
+    sh.addEventListener('pointerdown', e => {
+      if (e.button || (sh.scrollTop > 0 && !e.target.closest('.sheet-grab')) || e.target.closest('a,button,input,textarea,select,[data-no-drag]')) return;
+      y0 = e.clientY; dy = 0; t0 = Date.now(); sh.style.transition = 'none';
+    });
+    mv = e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; };
+    window.addEventListener('pointermove', mv, { passive: true });
+    end = () => { if (y0 == null) return; y0 = null; sh.style.transition = ''; const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+      if (dy > 110 || (fast && dy > 30)) { sh.style.transform = 'translateY(100%)'; done(null); } else sh.style.transform = ''; };
+    window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    if (onOpen) onOpen(sh, done);
+    requestAnimationFrame(() => (bg.querySelector('[data-i]') || sh).focus?.({ preventScroll: true }));
   });
 }

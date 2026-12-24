@@ -1,6 +1,6 @@
 import * as S from '../store.js';
 import { needQR } from '../lazy.js';
-import { esc, $, $$, inr, today, toast, copy, enc, dec, download, whyChip, fresh } from '../ui.js';
+import { esc, $, $$, inr, today, toast, copy, enc, dec, download, whyChip, fresh, removeWithUndo } from '../ui.js';
 import { upi } from '../links.js';
 import { go } from '../app.js';
 import { balances, settleUp, round2 } from '../money.js';
@@ -115,5 +115,5 @@ function group(el, g, r) {
   $('#m-save').addEventListener('click', () => { $$('.m-name').forEach(i => g.members.find(m => m.id === i.dataset.id).name = i.value.trim()); $$('.m-upi').forEach(i => g.members.find(m => m.id === i.dataset.id).upi = i.value.trim()); toast('Saved'); save(); });
   $('#share').addEventListener('click', () => copy(`${location.origin}${location.pathname}#/split/import?d=${enc(g)}`));
   $('#csv').addEventListener('click', () => download(`${g.name}.csv`, ['Date,What,Category,Paid by,Amount', ...g.expenses.map(x => [x.date, `"${x.desc.replace(/"/g, '""')}"`, x.cat, name(x.paidBy), x.amount].join(','))].join('\n'), 'text/csv'));
-  $('#del').addEventListener('click', () => { if (confirm('Delete this group?')) { S.deleteGroup(g.id); go('#/split'); } });
+  $('#del').addEventListener('click', () => { const keep = JSON.parse(JSON.stringify(g)); removeWithUndo('Group', () => { S.deleteGroup(g.id); go('#/split'); }, () => { S.saveGroup(keep); go(`#/split/${keep.id}`); }); });
 }

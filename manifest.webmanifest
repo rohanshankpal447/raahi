@@ -1,12 +1,13 @@
 {
   "name": "Raahi trip planner",
   "short_name": "Raahi",
-  "description": "Day-by-day trip plans that explain every choice, train and flight comparison, stays and a UPI expense splitter.",
+  "description": "Tell Raahi your trip like you would tell a travel agent. Day-by-day plans that explain every choice, from home and back.",
   "start_url": "./#/",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#0e1736",
+  "theme_color": "#0d1226",
+  "share_target": { "action": "./", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } },
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },

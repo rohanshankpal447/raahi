@@ -3,6 +3,7 @@
 // their browser straight to Anthropic (refine only).
 import { cfg } from '../connectors.js';
 import * as S from '../store.js';
+import { chatWanted, chatStatus } from './chat.js';
 
 // A yes is kept for the session; a no is checked again after a minute (a cold function can fail once).
 let st = null, stAt = 0;
@@ -25,18 +26,35 @@ export async function serverStatus() {
 // A request that the site answers with "not switched on" is remembered for this browser session.
 const NO = 'raahi.noClaude';
 const said = () => { try { return sessionStorage.getItem(NO) === '1'; } catch { return false; } };
-// The device switch in Connectors. Off until this person turns it on, so no Claude tokens are used by default.
+// The device switch in Settings. Off until this person turns it on, so no Claude tokens are used by default.
 export const aiWanted = () => S.settings().ai === true;
 export function setAiWanted(on) { const s = S.settings(); s.ai = !!on; S.saveSettings(s); st = null; }
-export const aiOn = async () => {
+// Claude when its switch is on and the site (or this browser's key) has it; otherwise the free AI
+// behind the trip chat answers the same tasks.
+const claudeOn = async () => {
   if (!aiWanted()) return false;
   if (cfg().keys.claude) return true;
   const x = await serverStatus();
   // A clear answer from the site decides; when the check itself failed, let a request try.
   return x.enabled || (!!x.unknown && !said());
 };
+const freeOn = async () => chatWanted() && !!(await chatStatus()).enabled;
+export const aiOn = async () => (await claudeOn()) || freeOn();
+// Which AI answers: 'claude', 'free' or ''. The free one is called "Raahi AI" on screen.
+export const aiKind = async () => (await claudeOn()) ? 'claude' : (await freeOn()) ? 'free' : '';
+export const aiLabel = async () => ((await aiKind()) === 'claude' ? 'Claude' : 'Raahi AI');
+// The free AI is free when the site has its own Gemini or Groq key; on Netlify credits it is not.
+export const freeIsFree = async () => !!(await chatStatus()).providers?.[0]?.free;
 
-// Running total of what Claude answers cost on this device, shown in Connectors.
+async function freeTask(task, input) {
+  const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task: `claude:${task}`, input }) });
+  let j;
+  try { j = JSON.parse(await r.text()); } catch { throw new Error('The AI sent something Raahi could not read'); }
+  if (!r.ok || j.error || !j.result) throw new Error(j.error || 'The AI is not available right now');
+  return { result: j.result, cached: !!j.cached, free: true, usage: { usd: 0 }, model: j.model || j.provider };
+}
+
+// Running total of what Claude answers cost on this device, shown in Settings.
 function tally(usage) {
   if (!usage) return;
   const s = S.settings();
@@ -46,7 +64,10 @@ function tally(usage) {
 }
 
 export async function claude(task, input) {
-  if (!aiWanted()) throw new Error('Claude is off on this device: turn it on in Connectors');
+  if (!(await claudeOn())) {
+    if (await freeOn()) return freeTask(task, input);
+    throw new Error('The AI is off on this device: turn it on in Settings');
+  }
   const r = await fetch('/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task, input }) });
   let j;
   try { j = await r.json(); } catch { throw new Error('Claude is not available right now'); }
@@ -65,7 +86,11 @@ export const profileFor = prof => ({
 const hoursOf = p => p.sessions ? p.sessions.map(s => s.join('-')).join(', ') : p.open ? `${p.open}-${p.close}` : '';
 
 export async function refine(dest, places, prof) {
-  if (!aiWanted()) throw new Error('Claude is off on this device: turn it on in Connectors');
+  if (!(await claudeOn())) {
+    if (!(await freeOn())) throw new Error('The AI is off on this device: turn it on in Settings');
+    const list = places.slice(0, 40).map(p => ({ id: p.id, name: p.name, cat: p.cat, hours: hoursOf(p) }));
+    return (await freeTask('refine', { dest, places: list, profile: profileFor(prof) })).result;
+  }
   const list = places.slice(0, 40).map(p => ({ id: p.id, name: p.name, cat: p.cat, hours: hoursOf(p) }));
   const ss = await serverStatus();
   if (ss.enabled || (ss.unknown && !cfg().keys.claude && !said())) return (await claude('refine', { dest, places: list, profile: profileFor(prof) })).result;

@@ -1,8 +1,8 @@
 // Offline support: a small app shell cached on install, every other file cached when first used.
 // Live place data is cached by the app itself (localStorage), not here.
-const CACHE = 'raahi-v27';
+const CACHE = 'raahi-v183';
 // Only what the home page needs. Every other file is cached the first time it is used (see fetch below).
-const SHELL = ['./', 'index.html', 'assets/styles.css', 'assets/icon.svg', 'manifest.webmanifest', 'js/app.js', 'js/custom.js', 'js/fx.js', 'js/icons.js', 'js/live/ac.js', 'js/live/geo.js', 'js/live/net.js', 'js/store.js', 'js/tripgeo.js', 'js/ui.js', 'js/views/home.js'];
+const SHELL = ['./', 'index.html', 'assets/styles.css', 'assets/icon.svg', 'manifest.webmanifest', 'js/app.js', 'js/custom.js', 'js/fx.js', 'js/icons.js', 'js/live/ac.js', 'js/live/geo.js', 'js/live/net.js', 'js/store.js', 'js/tripgeo.js', 'js/ui.js', 'js/views/home.js', 'assets/fonts/instrument-serif-400.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 // Map tiles you have looked at and the map library stay for offline use; they have their own caches.

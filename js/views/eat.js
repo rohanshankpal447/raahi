@@ -3,7 +3,8 @@
 // rating and distance from the day's stops, Claude's picks, and one tap to make a place that day's
 // lunch or dinner (it then shows in the plan and on the trip map).
 import * as S from '../store.js';
-import { esc, $, $$, fmtDay, toast, whyChip, fresh } from '../ui.js';
+import { esc, $, $$, fmtDay, toast, whyChip, fresh, sheet } from '../ui.js';
+import { icon } from '../icons.js';
 import { attach, resolve } from '../live/ac.js';
 import { fromParam, toParam } from '../live/geo.js';
 import { tripPack } from '../live/trip.js';
@@ -14,10 +15,13 @@ import { findFood, filterFood } from '../live/food.js';
 import { aiOn, claude, profileFor } from '../live/ai.js';
 import { mapsSearch, googleKey, list as clist } from '../connectors.js';
 import { THEMES, parseCrave, craveQuery } from '../crave.js';
+import { micButton, bindMics } from '../voice.js';
 
 const PRICE = ['', '₹', '₹₹', '₹₹₹', '₹₹₹₹'];
 export const DIETS = [['any', 'Anything'], ['nonveg', 'Non-veg first'], ['halal', 'Halal'], ['vegetarian', 'Vegetarian'], ['eggetarian', 'Veg, eggs fine'], ['jain', 'Jain'], ['vegan', 'Vegan']];
 // What this traveller wants right now: diet, favourite cuisines and the craving typed in their own words.
+// One line for the taste button: diet, cuisines and what to avoid.
+const tasteLine = p => [(DIETS.find(([v]) => v === (p.diet || 'any')) || [, 'Anything'])[1], (p.themes || []).length ? `${p.themes.length} cuisine${p.themes.length > 1 ? 's' : ''}` : '', p.avoid ? 'with allergies' : ''].filter(Boolean).join(', ');
 export const wantOf = p => parseCrave(p.crave || '', { diet: p.diet, themes: p.themes || [] });
 let current = null;
 // Which places a diet allows: pure vegetarian kitchens for vegetarian, Jain and vegan; veg options for eggetarian.
@@ -62,11 +66,13 @@ export async function render(el, r) {
   el.innerHTML = `
   <section class="band zone"><div class="wrap">
     <h1>Eat</h1>
-    <p class="mute">Restaurants, cafes and street food near where you will be each day, from live map data${googleKey() ? ' and Google ratings' : ''}. Pick one and it becomes that day's lunch or dinner.</p>
+    <p class="mute">Food near each day of your trip, fitted to your taste. Pick one and it becomes that day's lunch or dinner.</p>
     <div class="card grid" style="margin-top:12px">
       <label class="f craving">What are you in the mood for? ${whyChip(['Type it the way you would say it: "spicy laal maas with a lake view", "cheap rooftop beer and momos", "quiet cafe with good coffee to work".', 'Raahi reads the diet, dishes, cuisine, kind of place and mood from it, ranks the live list by fit, and builds the live searches from it.', 'Saved to your travel style; live travel mode uses it too.'])}
-        <input id="crave" maxlength="160" placeholder="Spicy laal maas with a lake view" value="${esc(prof.crave || '')}" autocomplete="off"></label>
+        <span class="withmic"><input id="crave" maxlength="160" placeholder="Spicy laal maas with a lake view" value="${esc(prof.crave || '')}" autocomplete="off">${micButton('crave', 'Say what you feel like eating')}</span></label>
       <div class="readas small" id="readas" aria-live="polite"></div>
+      <div class="eat-bar"><button type="button" class="sortbtn" id="taste-btn">${icon('food')}<span id="taste-t">${esc(tasteLine(prof))}</span></button></div>
+      <div id="taste-hold" hidden><div class="taste-pan">
       <div class="row" style="align-items:flex-end">
         <label class="f">Your diet<select id="diet">${DIETS.map(([v, l]) => `<option value="${v}" ${v === (prof.diet || 'any') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       </div>
@@ -76,6 +82,7 @@ export async function render(el, r) {
         <label class="f" style="flex:1 1 220px">Avoid or allergic to (optional)<input id="avoid" maxlength="120" placeholder="Peanuts, very spicy food, onion and garlic" value="${esc(prof.avoid || '')}"></label>
         <span class="small mute">${whyChip(['Saved to your travel style, so plans and picks use it everywhere.', 'Non-veg first puts places known for meat and fish dishes up and pure veg kitchens down. Halal uses the halal tag on the map.', 'Vegetarian, Jain and vegan show pure vegetarian kitchens first; eggs fine also shows places with veg options.', 'Allergies go to Claude\'s picks. Always tell the restaurant too.'])}</span>
       </div>
+      </div></div>
       <form class="row" id="eat-f" style="align-items:flex-end">
         <label class="f" style="flex:1 1 240px">Near<input id="eat-where" placeholder="Any town, area or landmark" value="${esc(ctx && !ctx.trip ? ctx.town : '')}"></label>
         <button class="btn" type="submit">Find food</button>
@@ -93,11 +100,17 @@ export async function render(el, r) {
     if (current) { current.f.want = w; if (w.diet && w.diet !== current.f.diet) { current.f.diet = w.diet; current.f.veg = vegFor(w.diet); } current.paint(); }
   };
   readAs();
+  bindMics(el);
   $('#diet', el).addEventListener('change', () => { saveDiet(); if (ctx) results($('#eat-body', el), ctx, S.active(), q); readAs(); toast('Diet saved to your travel style'); });
   $('#avoid', el).addEventListener('change', saveDiet);
   let ct = 0;
   $('#crave', el).addEventListener('input', () => { clearTimeout(ct); ct = setTimeout(() => { saveDiet(); readAs(); }, 350); });
   $('#themes', el).addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (!b) return; const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); saveDiet(); readAs(); });
+  $('#taste-btn', el).addEventListener('click', async () => {
+    const pan = $('.taste-pan', el), hold = $('#taste-hold', el);
+    await sheet({ title: 'Your taste', sub: 'Saved to your travel style, so plans and picks use it everywhere.', html: '<div class="t-slot"></div>', onOpen: sh => sh.querySelector('.t-slot').append(pan) });
+    hold.append(pan); saveDiet(); $('#taste-t', el).textContent = tasteLine(S.active());
+  });
   attach($('#eat-where', el), null);
   $('#eat-f', el).addEventListener('submit', async e => {
     e.preventDefault();
@@ -132,17 +145,18 @@ async function results(box, ctx, prof, q) {
   let picks = null;
   const ai = await aiOn();
 
-  box.innerHTML = `${head.replace('</h2>', ` ${whyChip(['Places, cuisine, vegetarian and hours tags come from OpenStreetMap, where locals map them; many small places have no tags yet.', data.google ? 'Ratings, review counts and price levels come from Google.' : 'Add a Google Maps key in Connectors for ratings, prices and better hours.', ...data.notes])}</h2>`)}
-    <div class="filt row" style="margin:10px 0 14px">
+  box.innerHTML = `${head.replace('</h2>', ` ${whyChip(['Places, cuisine, vegetarian and hours tags come from OpenStreetMap, where locals map them; many small places have no tags yet.', data.google ? 'Ratings, review counts and price levels come from Google.' : 'Add a Google Maps key in Settings for ratings, prices and better hours.', ...data.notes])}</h2>`)}
+    <div class="eat-bar"><button type="button" class="sortbtn" id="ff-btn">${icon('more')}<span id="ff-t">Filters</span></button>${ai ? `<button type="button" class="sortbtn ai" id="ai-go">${icon('spark')}<span>Let the AI pick three</span></button>` : ''}</div>
+    <div id="ff-hold" hidden><div class="filt ff-pan">
       <label class="f">Cuisine<select id="fc"><option value="">Any</option>${cuisines.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
       <label class="f">Vegetarian<select id="fv"><option value="">Any</option><option value="yes" ${f.veg === 'yes' ? 'selected' : ''}>Veg options</option><option value="only" ${f.veg === 'only' ? 'selected' : ''}>Pure veg only</option></select></label>
       <label class="f">Price<select id="fp" ${data.google ? '' : 'disabled title="Needs a Google key"'}><option value="0">Any</option><option value="1">₹ only</option><option value="2">Up to ₹₹</option><option value="3">Up to ₹₹₹</option></select></label>
       <label class="f">Rating<select id="fr" ${data.google ? '' : 'disabled title="Needs a Google key"'}><option value="0">Any</option><option value="4">4.0 and up</option><option value="4.4">4.4 and up</option></select></label>
       <label class="f">Within<select id="fk"><option value="0.5">0.5 km</option><option value="1">1 km</option><option value="1.5" ${f.km === 1.5 ? 'selected' : ''}>1.5 km</option><option value="2" ${f.km === 2 ? 'selected' : ''}>2 km</option><option value="3" ${f.km === 3 ? 'selected' : ''}>3 km</option></select></label>
       <label class="f">Sort<select id="fs"><option value="best">Best for you</option><option value="near">Nearest</option>${data.google ? '<option value="rating">Top rated</option>' : ''}</select></label>
-      <label class="chip" style="align-self:end;min-height:40px"><input type="checkbox" id="fo" style="width:auto;min-height:auto" ${f.open ? 'checked' : ''}> Open now</label>
-    </div>
-    ${ai ? `<div class="card" style="margin-bottom:14px"><div class="row" style="align-items:flex-end"><label class="f" style="flex:1 1 260px">Ask Claude to pick ${whyChip(['Claude ranks the places on this list for your diet, allergies, budget and the day\'s stops, with a reason for each.', 'It only chooses from places shown here, so every pick is real and on the map.'])}<input id="ai-wish" maxlength="200" placeholder="Optional: local thali, quiet place, good for kids"></label><button class="ghost" id="ai-go" type="button">Pick for me</button></div><div id="ai-out"></div></div>` : ''}
+      <label class="setrow swrow"><span>Open now</span><span class="switch sm"><input type="checkbox" id="fo" ${f.open ? 'checked' : ''}><span class="track" aria-hidden="true"></span></span></label>
+    </div></div>
+    ${ai ? `<input type="hidden" id="ai-wish" value=""><div id="ai-out"></div>` : ''}
     <p class="small mute" id="cnt"></p>
     <div class="pgrid eatgrid" id="eat-list"></div>
     <div class="card livesearch" style="margin-top:14px"><b>Search live for exactly this</b> <span class="small mute">Google Maps has current ratings, photos and hours; TripAdvisor has traveller reviews.</span>
@@ -154,7 +168,7 @@ async function results(box, ctx, prof, q) {
       <h3><a href="${esc(x.url || mapsSearch(`${x.name} ${ctx.town}`))}" target="_blank" rel="noopener">${esc(x.name)}</a></h3>
       ${why ? `<p class="small"><b>Claude:</b> ${esc(why)}</p>` : ''}
       ${x.fitWhy?.length ? `<p class="small fitline">Fits what you asked: ${esc(x.fitWhy.join(', '))}</p>` : ''}
-      <div class="row" style="gap:6px">${x.veg === 'only' ? '<span class="chip gem"><span class="veg-dot"></span> Pure veg</span>' : x.veg === 'yes' ? '<span class="chip">Veg options</span>' : ''}${x.jain ? '<span class="chip">Jain food</span>' : ''}${x.vegan ? '<span class="chip">Vegan options</span>' : ''}${x.open === true ? '<span class="chip gem">Open now</span>' : x.open === false ? '<span class="chip">Closed now</span>' : ''}${[x.kind, ...x.cuisine].slice(0, 3).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>
+      <p class="small pc-tags">${[x.veg === 'only' ? '<span class="veg-dot"></span>Pure veg' : x.veg === 'yes' ? 'Veg options' : '', x.jain ? 'Jain food' : '', x.vegan ? 'Vegan options' : '', x.open === true ? '<b class="open">Open now</b>' : x.open === false ? 'Closed now' : '', ...[x.kind, ...x.cuisine].slice(0, 2).map(c => esc(c))].filter(Boolean).join(' · ')}</p>
       <p class="small mute">${x.rating ? `${esc(x.rating)} on Google (${esc((x.reviews || 0).toLocaleString('en-IN'))}) · ` : ''}${x.price ? `${PRICE[x.price]} · ` : ''}${x.km < 0.05 ? 'right there' : `${x.km.toFixed(1)} km`}${x.near ? ` from ${esc(x.near)}` : ''}</p>
       ${x.hoursText && x.open == null ? `<p class="small mute">Hours: ${esc(x.hoursText.slice(0, 80))}</p>` : ''}
       ${ctx.trip ? `<div class="row" style="gap:6px"><button class="ghost sm" type="button" data-eat="${esc(x.id)}" data-meal="lunch">Lunch on Day ${ctx.di + 1}</button><button class="ghost sm" type="button" data-eat="${esc(x.id)}" data-meal="dinner">Dinner on Day ${ctx.di + 1}</button></div>` : ''}
@@ -172,10 +186,18 @@ async function results(box, ctx, prof, q) {
   const bind = (id, key, conv = v => v) => $(id).addEventListener('change', e => { f[key] = e.target.type === 'checkbox' ? e.target.checked : conv(e.target.value); paint(); });
   current = { f, paint };
   bind('#fc', 'cuisine'); bind('#fv', 'veg'); bind('#fp', 'price', Number); bind('#fr', 'rating', Number); bind('#fk', 'km', Number); bind('#fs', 'sort'); bind('#fo', 'open');
+  // The filters live in a sheet; the button says which are set.
+  const ffLine = () => ['Within ' + f.km + ' km', f.cuisine, f.veg === 'only' ? 'pure veg' : f.veg === 'yes' ? 'veg options' : '', f.price ? '₹'.repeat(f.price) : '', f.rating ? `${f.rating}+` : '', f.open ? 'open now' : '', f.sort === 'near' ? 'nearest first' : f.sort === 'rating' ? 'top rated' : ''].filter(Boolean).join(', ');
+  $('#ff-t').textContent = ffLine();
+  $('#ff-btn').addEventListener('click', async () => {
+    const pan = $('.ff-pan'), hold = $('#ff-hold');
+    await sheet({ title: 'Filters', html: '<div class="t-slot"></div>', onOpen: sh => sh.querySelector('.t-slot').append(pan) });
+    hold.append(pan); $('#ff-t').textContent = ffLine();
+  });
   paint();
 
   $('#ai-go')?.addEventListener('click', async e => {
-    const b = e.target; b.disabled = true; b.textContent = 'Asking Claude';
+    const b = e.currentTarget, lab = b.querySelector('span') || b; b.disabled = true; lab.textContent = 'Asking the AI';
     try {
       const p = S.active();
       const pool = list().length >= 5 ? list() : filterFood(data.rows, { km: f.km }, ctx.stops);
@@ -183,10 +205,10 @@ async function results(box, ctx, prof, q) {
       const wish = [$('#ai-wish').value.trim(), p.crave ? `In the mood for: ${p.crave}` : '', p.avoid ? `Avoid: ${p.avoid}` : ''].filter(Boolean).join('. ');
       const j = await claude('eats', { town: ctx.town, meal: q.meal || 'any', profile: profileFor(p), stops: named, candidates: cands, ask: wish });
       picks = j.result.picks;
-      $('#ai-out').innerHTML = `<p class="small">${esc(j.result.note)} <span class="mute">(${j.cached ? 'saved answer, no cost' : `cost about $${j.usage.usd.toFixed(4)}`})</span></p>`;
+      $('#ai-out').innerHTML = `<p class="small">${esc(j.result.note)} <span class="mute">(${j.cached ? 'saved answer' : j.free ? 'Raahi AI' : `cost about $${(j.usage?.usd || 0).toFixed(4)}`})</span></p>`;
       paint();
     } catch (err) { toast(err.message); }
-    b.disabled = false; b.textContent = 'Pick again';
+    b.disabled = false; lab.textContent = 'Pick again';
   });
 
   box.addEventListener('click', e => {

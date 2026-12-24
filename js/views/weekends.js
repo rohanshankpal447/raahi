@@ -72,11 +72,14 @@ export async function render(el, r = { query: {} }) {
     const beyond = v.to.slice(0, 4) > String(data.year || 2027) ? `<p class="small mute">The official list for ${esc(v.to.slice(0, 4))} is not out yet, so breaks after ${esc(String(data.year || 2027))} use only the holidays you add.</p>` : '';
     $('#wk').innerHTML = `<h2>${list.length} break${list.length === 1 ? '' : 's'}</h2>${beyond}` + (list.length ? list.map((w, i) => {
       let strip = ''; for (let k = 0; k < w.days; k++) { const d = addDays(w.start, k); const wd = weekday(d); const h = all.some(x => x.date === d); strip += `<i class="${h ? 'h' : (wd === 0 || wd === 6) ? 'w' : 'l'}" title="${esc(fmtDay(d))}">${'SMTWTFS'[wd]}</i>`; }
-      return `<div class="wk" style="animation-delay:${Math.min(i, 12) * 30}ms"><span class="d">${w.days} days<br><span class="small mute">${w.leave ? w.leave + ' leave' : 'no leave'}</span></span>
+      return `<div class="wk"${i >= 6 && !showAll ? ' hidden' : ''} style="animation-delay:${Math.min(i, 12) * 30}ms"><span class="d">${w.days} days<br><span class="small mute">${w.leave ? w.leave + ' leave' : 'no leave'}</span></span>
         <div><b>${esc(fmtDay(w.start))} to ${esc(fmtDay(w.end))}</b><br><span class="small mute">${esc(w.names.join(', '))}</span><div class="days7" style="margin-top:6px">${strip}</div></div>
-        <a class="ghost sm" href="#/?start=${esc(w.start)}&end=${esc(w.end)}">Plan a trip</a></div>`;
-    }).join('') + '<p class="small mute">Gold: holiday. Navy: weekend. Peach: leave day.</p>' : '<p class="mute">No breaks match. Allow more leave days, widen the dates or clear the search.</p>');
+        <a class="ghost sm" href="#/?q=${esc(encodeURIComponent(`Trip from ${fmtDay(w.start).replace(/^\w+ /, '')} to ${fmtDay(w.end).replace(/^\w+ /, '')}`))}">Plan a trip</a></div>`;
+    }).join('') + (list.length > 6 && !showAll ? `<button class="ghost wk-all" type="button" id="wk-all">Show all ${list.length}</button>` : '') + '<p class="small mute">Gold: holiday. Navy: weekend. Peach: leave day.</p>' : '<p class="mute">No breaks match. Allow more leave days, widen the dates or clear the search.</p>');
+    $('#wk-all')?.addEventListener('click', () => { showAll = true; draw(); });
   };
+  // The next six breaks first; the rest one tap away.
+  let showAll = false;
   let tm = 0;
   $('#wf').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(draw, 120); });
   $('#h-add').addEventListener('click', () => { const d = $('#h-d').value, n = $('#h-n').value.trim() || 'Holiday'; if (!d) return; S.setHolidaysExtra([...extra.filter(x => x.date !== d), { date: d, name: n }]); toast('Added'); render(el, r); });

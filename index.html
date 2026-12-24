@@ -6,13 +6,11 @@
 <title>Raahi trip planner</title>
 <meta name="claude:search" content="A travel superapp: search any place for a live day-by-day plan that explains each choice, Tripadvisor-style explore pages, flights and trains across your chosen sites with live fares, hotel search with map, tours from Klook, GetYourGuide and Viator, a UPI expense splitter and long weekends. Indigo and orange, with tabs like a flight search site.">
 <meta name="description" content="Plan any trip around your travel style with live places, hours and photos: day-by-day plans that explain every choice, flights, trains, stays and tours across the sites you choose, and a group expense splitter with UPI.">
-<meta name="theme-color" content="#0e1736">
+<meta name="theme-color" content="#0d1226">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="assets/fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
@@ -21,28 +19,28 @@
   <nav class="main" aria-label="Main">
     <a href="#/" data-r="home">Plan</a>
     <a href="#/?tab=explore" data-r="explore">Explore</a>
-    <a href="#/travel" data-r="travel">Flights<span class="hide-sm"> and trains</span></a>
-    <a href="#/stays" data-r="stays">Stays</a>
-    <a href="#/eat" data-r="eat">Eat</a>
-    <details class="more"><summary data-r="more">More</summary>
+    <details class="more"><summary data-r="more" aria-label="More">More</summary>
       <div class="menu">
+        <a href="#/live" data-r="live">Live travel mode</a>
+        <a href="#/travel" data-r="travel">Flights, trains and buses</a>
+        <a href="#/stays" data-r="stays">Stays</a>
+        <a href="#/eat" data-r="eat">Food</a>
         <a href="#/saved" data-r="saved">Saved places</a>
-        <a href="#/import" data-r="import">Map my itinerary</a>
-        <a href="#/weekends" data-r="weekends">Long weekends</a>
         <a href="#/split" data-r="split">Split costs</a>
-        <a href="#/profile" data-r="profile">Travel style</a>
-        <a href="#/settings" data-r="settings">Connectors and Claude</a>
-        <a href="#/about" data-r="about">How it works</a>
+        <a href="#/profile" data-r="profile">Your travel style</a>
+        <a href="#/settings" data-r="settings">Settings</a>
+        <a href="#/about" data-r="about">About Raahi</a>
       </div>
     </details>
   </nav>
   <button class="livesw" id="live-sw" type="button" aria-pressed="false" title="Live travel mode: Raahi as your companion while you travel"><span class="ldot"></span><span>Live<span class="hide-sm"> mode</span></span></button>
-  <label class="who" for="who-sel"><span class="sr">Active traveller</span><select id="who-sel"></select></label>
+  <button class="cmdk-btn" id="cmdk" type="button" aria-label="Search Raahi (Ctrl K)" title="Search Raahi (Ctrl K or /)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span class="cmdk-w">Search</span><kbd class="cmdk-k">Ctrl K</kbd></button>
+  <button class="who" id="who-btn" type="button" aria-label="Active traveller"><span class="who-av" aria-hidden="true"></span><span class="who-n"></span></button>
 </header>
 <main id="view" tabindex="-1"><p class="loading">Loading</p></main>
 <footer class="foot">
   <p>Raahi is a planning aid. Prices, timings and rules change: confirm on the booking site before you pay. Map pins are approximate; the Google Maps links search by name.</p>
-  <p><button id="install" class="ghost" hidden>Install app</button> <a href="#/about">How this works</a></p>
+  <p><button id="install" class="ghost" hidden>Install app</button> <a href="#/about">About Raahi</a> · <a href="#/feedback">Send feedback</a></p>
 </footer>
 <div id="pop" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>

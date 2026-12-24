@@ -1,0 +1,40 @@
+# Copies traveller feedback from the site into the "feedback" branch every 6 hours, so the next
+# development session can read it in the repository (feedback/INBOX.md). Needs the repository
+# secret RAAHI_FEEDBACK_KEY (the inbox key). Writes only to the feedback branch, so no site deploy.
+name: Copy feedback into the repo
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feedback
+      - name: Fetch feedback
+        env:
+          KEY: ${{ secrets.RAAHI_FEEDBACK_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "The RAAHI_FEEDBACK_KEY secret is not set"; exit 0; fi
+          mkdir -p feedback
+          curl -fsS -H "x-raahi-key: $KEY" https://raahi-sai7.netlify.app/api/feedback -o feedback/inbox.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('feedback/inbox.json'))
+          with open('feedback/INBOX.md', 'w') as f:
+              f.write(f"# Raahi feedback: {d['count']} messages, newest first\n\n")
+              for x in d['items']:
+                  page = f" from {x['page']}" if x.get('page') else ''
+                  spoken = ' (spoken)' if x.get('voice') else ''
+                  f.write(f"- **{x['at'][:16].replace('T', ' ')}** {x['kind']}{spoken}{page}: {x['text']}\n")
+          PY
+      - name: Commit
+        run: |
+          git config user.name "raahi-feedback-bot"
+          git config user.email "raahi-feedback-bot@users.noreply.github.com"
+          git add feedback
+          git diff --cached --quiet || (git commit -m "Feedback $(date -u +%F)" && git push)

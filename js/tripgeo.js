@@ -45,6 +45,13 @@ export function dayStops(day, pack) {
       if (p) out.push(p);
       continue;
     }
+    // Fixed events (a safari, a wedding) show on the day at their town, so the map and PDF keep them.
+    if (it.kind === 'event' && it.town && !/^(Rest and get ready|Get to the start point)$/.test(it.title)) {
+      const t = town(it.town);
+      const p = pt(t, { id: `ev:${it.town}:${it.s}`, name: it.title, kind: 'event', time: it.s, end: it.e, place: { name: it.title, tip: (it.why || []).filter(w => w !== 'Fixed by you').join('. ') } });
+      if (p) out.push(p);
+      continue;
+    }
     const p = pt(it.place, { id: it.place?.id, name: it.place?.name, kind: it.kind, time: it.s, end: it.e, place: it.place, pinned: !!it.pinned, eat: !!it.place?.eat });
     if (p) out.push(p);
   }
@@ -94,6 +101,8 @@ export function legLinks(a, b, leg, opts = {}) {
   const ll = p => `${(+p.lat).toFixed(6)},${(+p.lng).toFixed(6)}`;
   const mode = leg.short === 'Walk' ? 'walking' : leg.short === 'Long' ? 'transit' : 'driving';
   const out = { directions: `https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=${mode}&hl=en` };
+  // Buses, metro and trains between the two, wherever Google has the timetable.
+  if (leg.short !== 'Walk') out.transit = `https://www.google.com/maps/dir/?api=1&origin=${ll(a)}&destination=${ll(b)}&travelmode=transit&hl=en`;
   if (['Auto', 'Cab', 'Taxi'].includes(leg.short)) {
     out.uber = `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${(+a.lat).toFixed(6)}&pickup[longitude]=${(+a.lng).toFixed(6)}&dropoff[latitude]=${(+b.lat).toFixed(6)}&dropoff[longitude]=${(+b.lng).toFixed(6)}&dropoff[nickname]=${encodeURIComponent(b.name || '')}`;
     if (opts.india !== false) out.ola = `https://book.olacabs.com/?lat=${(+a.lat).toFixed(6)}&lng=${(+a.lng).toFixed(6)}&drop_lat=${(+b.lat).toFixed(6)}&drop_lng=${(+b.lng).toFixed(6)}&drop_name=${encodeURIComponent(b.name || '')}`;
