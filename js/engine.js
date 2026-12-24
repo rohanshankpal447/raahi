@@ -322,7 +322,7 @@ export function buildPlan(pack, trip, prof) {
       stops.forEach(p => {
         cur += drive;
         done[p.id] = (done[p.id] || 0) + 1; doneName[nameKey(p)] = (doneName[nameKey(p)] || 0) + 1;
-        ctx.items.push({ s: cur, e: cur + p.dur * 60, kind: 'place', title: p.name, place: p, why: [`On the ${nameOf(pack, from)} to ${nameOf(pack, to)} road: no detour`, interestReason(p, prof), p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', p.why].filter(Boolean) });
+        ctx.items.push({ s: cur, e: cur + p.dur * 60, kind: 'place', title: p.name, place: p, why: [p.detour ? `On the way from ${nameOf(pack, from)} to ${nameOf(pack, to)}: about ${p.detour} km there and back off the road` : `On the ${nameOf(pack, from)} to ${nameOf(pack, to)} road: no detour`, interestReason(p, prof), p.gem && prof.gems ? 'Hidden gem: your profile likes quieter places' : '', p.why].filter(Boolean) });
         cur += p.dur * 60 + 15;
       });
       const arrive = dep + legMins;
@@ -403,7 +403,7 @@ export function buildPlan(pack, trip, prof) {
   const chosen = new Set([...nights, trip.start.town, trip.end.town]);
   Object.entries(pins).forEach(([id, d]) => { if (!done[id]) lastFail[id] = `You added this to ${fmtDay(d)}, but it did not fit that day: ${lastFail[id] || 'you are not in that town then'}`; });
   const removed = pack.places.filter(p => skips.has(p.id));
-  const leftovers = pack.places.filter(p => chosen.has(p.town) && !done[p.id] && !doneName[nameKey(p)] && !skips.has(p.id) && (p.prio >= 2 || (p.gem && prof.gems) || pins[p.id]))
+  const leftovers = pack.places.filter(p => chosen.has(p.town) && !p.onRoute && !done[p.id] && !doneName[nameKey(p)] && !skips.has(p.id) && (p.prio >= 2 || (p.gem && prof.gems) || pins[p.id]))
     .filter(p => !days.some(d => d.gapIdeas.some(g => g.id === p.id)))
     .map(p => ({ place: p, why: lastFail[p.id] || usable(p, trip.start.date) || 'Lower priority for your interests than what was planned' }));
   return { days, leftovers, removed };

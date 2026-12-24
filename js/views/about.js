@@ -42,7 +42,11 @@ export async function render(el) {
     <details class="faq"><summary>Shortcuts and power tools</summary>
       <ul>
         <li><b>Search everything:</b> Ctrl K, Cmd K or / opens one box for your trips, their days, every page and any place on the map. Type a whole trip there to start planning.</li>
-        <li><b>On a trip:</b> 1, 2 and 3 switch between Plan, Book and Essentials; J and K jump a day; A asks the AI; M opens the map; ? lists them all.</li>
+        <li><b>On a trip:</b> 1, 2 and 3 switch between Plan, Book and Essentials; J and K jump a day; P plays the trip; A asks the AI; M opens the map; ? lists them all.</li>
+        <li><b>Play the trip:</b> the button under a trip's title plays it as full-screen stories, a day at a time. After you are back it becomes Relive the trip.</li>
+        <li><b>Rain plan:</b> when rain is likely on a day (a forecast of 50 percent or more, or a wet date last year), the day offers an indoor plan that swaps open-air stops for covered ones in the same town. One tap switches it back.</li>
+        <li><b>Stops on the way:</b> on drives of 120 km or more, well-known sights within a few km of the road can join the drive day, with the detour in their reason.</li>
+        <li><b>Small signals:</b> Golden hour on stops you reach around sunset, the walk or drive between stops, and about how many steps each day takes. All are estimates; tap the i to see how.</li>
         <li><b>Undo:</b> removing a stop or deleting a trip shows Undo for a few seconds.</li>
         <li><b>Take it anywhere:</b> add every stop to your calendar, copy a day or the whole plan as text for a group chat, or make a copy to try another version.</li>
         <li><b>From Explore:</b> any place in a town your trip visits can go straight onto one of its days.</li>

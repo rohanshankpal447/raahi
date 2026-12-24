@@ -214,3 +214,27 @@ test('a town named after its fort keeps the fort, and a sanctuary is not a jeep 
   assert.equal(b.classify('Kumbhalgarh Wildlife Sanctuary').kind, null);
   assert.equal(b.classify('Ranthambore National Park').kind, 'safari');
 });
+
+test('stops on the way: a well-known fort near the road on a long drive', async () => {
+  const b = await import('../js/live/build.js');
+  const A = { id: 'jaipur', name: 'Jaipur', lat: 26.91, lng: 75.79, region: 'Rajasthan, India' }, B = { id: 'ajmer', name: 'Ajmer', lat: 26.45, lng: 74.64, region: 'Rajasthan, India' };
+  const line = Array.from({ length: 60 }, (_, i) => [+(A.lat + (B.lat - A.lat) * i / 59).toFixed(5), +(A.lng + (B.lng - A.lng) * i / 59).toFixed(5)]);
+  const real = globalThis.fetch;
+  globalThis.fetch = async u => {
+    u = String(u);
+    const ok = body => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
+    if (u.includes('list=geosearch')) return ok({ query: { geosearch: [{ title: 'Roopangarh Fort', lat: 26.70, lon: 75.215 }, { title: 'Kishangarh railway station', lat: 26.6, lon: 74.9 }, { title: 'Far Fort', lat: 27.2, lon: 75.2 }] } });
+    if (u.includes('description')) return ok({ query: { pages: [{ title: 'Roopangarh Fort', description: 'Fort in Rajasthan, India', length: 17000, thumbnail: { source: 'https://upload.wikimedia.org/r.jpg' } }, { title: 'Kishangarh railway station', description: 'Railway station in Rajasthan', length: 9000 }, { title: 'Far Fort', description: 'Fort in Rajasthan, India', length: 30000 }] } });
+    if (u.includes('extracts')) return ok({ query: { pages: [{ title: 'Roopangarh Fort', extract: 'Roopangarh Fort is a 17th century fort in Rajasthan.' }, { title: 'Far Fort', extract: 'A fort.' }] } });
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  try {
+    const got = await b.wayStops(A, B, line, 135);
+    assert.equal(got.length, 1, JSON.stringify(got.map(x => x.name)));
+    const f = got[0];
+    assert.equal(f.name, 'Roopangarh Fort'); assert.equal(f.onRoute, 'jaipur~ajmer'); assert.equal(f.town, 'jaipur'); assert.equal(f.prio, 3);
+    assert.ok(f.detour >= 2 && f.detour <= 8, `detour ${f.detour}`);
+    assert.match(f.why, /off the Jaipur to Ajmer road/); assert.match(f.why, /assumed/);
+    assert.deepEqual(await b.wayStops(A, B, line, 80), [], 'short drives get no stops');
+  } finally { globalThis.fetch = real; }
+});

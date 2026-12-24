@@ -38,12 +38,17 @@ A free, installable travel superapp: search any place, plan around your own styl
 - **Packing list**: built from each day's weather and the places on the plan, ticked off as you pack; Claude can tailor it.
 - **Take it with you**: add every stop to your calendar (.ics), share through the phone's share sheet, copy the plan or one day as text for WhatsApp, or send it to Google My Maps.
 - **Search everything**: Ctrl K, Cmd K or / opens one box for trips, days, pages and any place on the map; type a whole trip there to start planning.
-- **Keyboard shortcuts**: on a trip, 1, 2 and 3 switch Plan, Book and Essentials; J and K jump a day; A asks the AI; M opens the map; ? lists them.
+- **Keyboard shortcuts**: on a trip, 1, 2 and 3 switch Plan, Book and Essentials; J and K jump a day; P plays the trip; A asks the AI; M opens the map; ? lists them.
 - **Undo everywhere**: removing a stop or deleting a trip, itinerary, group or profile shows Undo instead of an "Are you sure?" dialog.
 - **Make a copy**: duplicate a trip to try another version; add any explored place onto a day of a trip in that town.
 - **Change a stop in place**: swap it for the most similar place nearby, move it to another day (tried first, refused with the reason if it cannot fit), or add a note that shows under the stop and prints in the PDF.
 - **Search runs things**: from Ctrl K you can share, add to calendar, report changed plans, copy or refine the open trip, switch traveller and open the shortcuts.
 - **Night atlas look**: a self-hosted Instrument Serif for titles, a champagne accent, each trip opening on its own photograph, and View Transitions so a trip card grows into its page and tabs slide in from their side.
+- **Play the trip**: the plan as full-screen stories (Polarsteps' Trip Reels, turned into a preview): one card a day with its best photo, the stops after it and the drive, then the trip in numbers and a share button. After the trip it reads Relive the trip.
+- **Rain plan**: on a day with a 50 percent rain forecast, or 10 mm on that date last year, the day offers an indoor plan that swaps open-air stops (lakes, gardens, forts) for covered ones (museums, palaces, temples) in the same town, with Undo and a one-tap way back.
+- **Stops on the way**: drives of 120 km or more look for well-documented sights within about 8 km of the real road (Google Maps' "explore along your route" and Roadtrippers), and fit them into the drive day when your interests match.
+- **Between stops**: each pair of stops shows the walk or the drive between them (Wanderlog's travel times), and warns when the plan leaves less time than the hop needs.
+- **Golden hour and steps**: a Golden hour chip on open-air stops you reach around sunset, and about how many steps each day takes, both explained in the i.
 - **Split**: Splitwise-style expenses, fewest settle-up payments, UPI pay links and QR codes.
 - **Long weekends**: holidays plus your own, with the fewest leave days to join them.
 - Works offline once opened, and installs to the home screen.

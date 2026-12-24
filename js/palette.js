@@ -46,6 +46,7 @@ function commands() {
       { label: 'Plan, day by day', icon: 'route', keys: '1', group: 'This trip', run: click('[data-tab=plan]'), words: 'plan days itinerary' },
       { label: 'What to book', icon: 'ticket', keys: '2', group: 'This trip', run: click('[data-tab=book]'), words: 'book bookings tickets' },
       { label: 'Essentials: weather, budget, food', icon: 'sun', keys: '3', group: 'This trip', run: click('[data-tab=more]'), words: 'essentials weather pack budget food stays sim' },
+      { label: 'Play the trip, day by day', icon: 'play', keys: 'P', group: 'This trip', run: click('#trailer'), words: 'trailer preview relive stories play video reel' },
       { label: 'Map of the trip', icon: 'map', keys: 'M', group: 'This trip', href: `#/map/${id}?day=0`, words: 'map route' },
       { label: 'PDF of the trip', icon: 'ticket', group: 'This trip', href: `#/doc/${id}?print=1`, words: 'pdf print export' },
       { label: 'Trip kit and checklist', icon: 'bag', group: 'This trip', href: `#/kit/${id}`, words: 'kit checklist wallet pnr' },
@@ -133,4 +134,4 @@ export function openPalette(prefill = '') {
 }
 
 // The shortcuts, shown with "?".
-export const SHORTCUTS = [['Ctrl K or /', 'Search everything'], ['1, 2, 3', 'Plan, Book, Essentials on a trip'], ['J and K', 'Next and previous day'], ['A', 'Ask the AI about this trip'], ['M', 'Map of the trip'], ['?', 'This list']];
+export const SHORTCUTS = [['Ctrl K or /', 'Search everything'], ['1, 2, 3', 'Plan, Book, Essentials on a trip'], ['J and K', 'Next and previous day'], ['P', 'Play the trip as stories'], ['A', 'Ask the AI about this trip'], ['M', 'Map of the trip'], ['?', 'This list']];

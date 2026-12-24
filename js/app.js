@@ -170,7 +170,7 @@ const showShortcuts = () => palette().then(m => sheet({ title: 'Keyboard shortcu
 const typingIn = el => el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
-  if (e.metaKey || e.ctrlKey || e.altKey || typingIn(document.activeElement) || document.querySelector('.cmdk-bg, .sheet-bg, .lv-show:not([hidden])')) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || typingIn(document.activeElement) || document.querySelector('.cmdk-bg, .sheet-bg, .lv-show:not([hidden]), .trailer')) return;
   if (e.key === '/') { e.preventDefault(); openSearch(); return; }
   if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
   if (!/^#\/trip\//.test(location.hash)) return;
@@ -178,6 +178,7 @@ document.addEventListener('keydown', e => {
   const tab = { 1: 'plan', 2: 'book', 3: 'more' }[k];
   if (tab) { document.querySelector(`[data-tab=${tab}]`)?.click(); return; }
   if (k === 'a') { document.querySelector('#ask-jump')?.click(); return; }
+  if (k === 'p') { document.querySelector('#trailer')?.click(); return; }
   if (k === 'm') { const a = document.querySelector('.tabbar a[href*="#/map/"]'); if (a) location.hash = a.getAttribute('href').slice(1); return; }
   if (k === 'j' || k === 'k') {
     const days = [...document.querySelectorAll('[data-pane=plan] .day')]; if (!days.length) return;

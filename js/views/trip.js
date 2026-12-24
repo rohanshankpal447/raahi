@@ -22,6 +22,7 @@ import { aiTask, aiCached, aiReady, aiWhyNot } from '../live/aitask.js';
 import { hilly } from '../live/geo.js';
 import { micButton, bindMics } from '../voice.js';
 import { wearAdvice } from '../wear.js';
+import { rainSwaps, rainNote, wetDays, goldenHour, daySteps } from '../extras.js';
 import { needLeaflet } from '../lazy.js';
 import { addBase } from '../mapbase.js';
 import { fxPicker, fxConverter, bindFx } from '../fxui.js';
@@ -270,6 +271,7 @@ function itinerary(el, trip, pack, r) {
   <section class="trip-hero${trip.cover ? ' has-cover' : ''}">${coverImg(trip)}<div class="wrap">
     <h1 style="view-transition-name:${vtName(trip.id)}">${esc(trip.title)}</h1>
     <p class="th-meta">${esc(range)} · ${esc(trip.travellers)} traveller${trip.travellers > 1 ? 's' : ''}</p>
+    ${plan.days.flatMap(d => d.items).filter(x => x.place?.photo).length >= 2 ? `<button class="th-play noprint" id="trailer" type="button"><span class="thp-i">${icon('play')}</span>${trip.end.date < today() ? 'Relive the trip' : 'Play the trip'}</button>` : ''}
     <div class="nightbar">${nightsBar}</div>
   </div></section>
   <nav class="tabbar noprint" aria-label="Trip"><div class="wrap">
@@ -402,7 +404,7 @@ function itinerary(el, trip, pack, r) {
           const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 111 * Math.cos(a.lat * Math.PI / 180));
           // Most alike first: the same main kind (a garden for a garden), more shared interests, then how good and how close.
           const like = x => { const c = x.cat || [], pc = p.cat || []; return (c[0] && c[0] === pc[0] ? 3 : 0) + c.filter(k => pc.includes(k)).length * 2 + (x.kind === p.kind ? 1 : 0) + (x.prio || 0) + (x.score || 0) / 10 - km(x, p) / 8; };
-          const alt = pack.places.filter(x => x.id !== p.id && x.town === p.town && x.kind !== 'meal' && !inPlan.has(x.id) && !(trip.skip || []).includes(x.id) && (x.cat || []).some(c => (p.cat || []).includes(c)) && ((x.prio || 0) >= 1 || x.gem))
+          const alt = pack.places.filter(x => x.id !== p.id && x.town === p.town && !x.onRoute && x.kind !== 'meal' && !inPlan.has(x.id) && !(trip.skip || []).includes(x.id) && (x.cat || []).some(c => (p.cat || []).includes(c)) && ((x.prio || 0) >= 1 || x.gem))
             .sort((a, b) => like(b) - like(a))[0];
           if (!alt) { toast(`Nothing similar left in ${townName(pack, p.town)}: try Remove instead`); return; }
           trip.skip = [...new Set([...(trip.skip || []), p.id])];
@@ -413,6 +415,27 @@ function itinerary(el, trip, pack, r) {
       }
       else if (v === 'unpin' && p) { delete trip.pins[p.id]; rerender('Back to the automatic plan'); }
       else if (v === 'uneat' && p) { trip.eats = (trip.eats || []).filter(x => !(x.id === p.id && x.date === d.date)); rerender('Restaurant removed from the day'); }
+      return;
+    }
+    const rp = e.target.closest('[data-rainplan]');
+    if (rp) {
+      const date = rp.dataset.rainplan, was = trip.rainPlan?.[date];
+      if (was) {
+        trip.skip = (trip.skip || []).filter(x => !was.skip.includes(x));
+        was.pins.forEach(id => { if (trip.pins?.[id] === date) delete trip.pins[id]; });
+        delete trip.rainPlan[date]; rerender('Back to the dry-day plan'); return;
+      }
+      const sw = rainSwaps(plan, pack, trip, date); if (!sw.length) return;
+      const v = await sheet({ title: `Indoor plan, ${fmtDay(date)}`, sub: `${rp.dataset.label}. Open-air stops move to covered places in the same town.`, cols: 1,
+        html: `<ul class="swaps">${sw.map(x => `<li><s>${esc(x.out.name)}</s><b>${esc(x.in.name)}</b><small>${esc(x.why)}</small></li>`).join('')}</ul>`,
+        items: [{ value: 'go', label: `Use the indoor plan`, sub: `${sw.length} swap${sw.length > 1 ? 's' : ''}; the outdoor stops come back with one tap`, icon: icon('rain') }] });
+      if (v !== 'go') return;
+      const before = { pins: { ...(trip.pins || {}) }, skip: [...(trip.skip || [])], rain: { ...(trip.rainPlan || {}) } };
+      trip.skip = [...new Set([...(trip.skip || []), ...sw.map(x => x.out.id)])];
+      trip.pins = { ...(trip.pins || {}), ...Object.fromEntries(sw.map(x => [x.in.id, date])) };
+      trip.rainPlan = { ...(trip.rainPlan || {}), [date]: { skip: sw.map(x => x.out.id), pins: sw.map(x => x.in.id) } };
+      S.saveTrip(trip); render(el, { ...r, query: { keepScroll: 1 } });
+      toast(`Indoor plan for ${fmtDay(date)}`, { label: 'Undo', fn: () => { const t = S.getTrip(trip.id); if (!t) return; t.pins = before.pins; t.skip = before.skip; t.rainPlan = before.rain; S.saveTrip(t); if (location.hash.includes(trip.id)) render(document.getElementById('view'), { ...r, query: { keepScroll: 1 } }); } });
       return;
     }
     const dm = e.target.closest('[data-daymenu]');
@@ -460,6 +483,11 @@ function itinerary(el, trip, pack, r) {
     S.learn(me, place, b.dataset.fb);
     toast(b.dataset.fb === 'like' ? `Noted. ${me.name} gets more ${place.cat[0]} next time` : `Noted. ${place.name} is dropped for ${me.name}`);
     render(el, { ...r, query: { keepScroll: 1 } });
+  });
+  // The trip as full-screen stories, one day at a time (loaded only when played).
+  $('#trailer', el)?.addEventListener('click', async () => {
+    const { playTrailer } = await import('./trailer.js');
+    playTrailer(trip, pack, plan, { onShare: () => runTool('share') });
   });
   $('#tools').addEventListener('click', async () => {
     const id = esc(trip.id);
@@ -669,6 +697,17 @@ async function loadWeather(trip, pack, plan) {
         const notable = a.days.filter(d => d.lines.length && !/^Pleasant/i.test(d.lines[0]));
         return `<h3>What to pack</h3><ul class="packlist">${a.pack.slice(0, 5).map(x => `<li><b>${esc(headOf(x.item))}</b><span>${esc(x.why)}</span></li>`).join('')}</ul><a class="pill" href="#/pack/${esc(trip.id)}">Full packing list</a>
         ${notable.length ? `<h3>Days the weather matters</h3><ul class="packlist">${notable.map(d => `<li><b>Day ${d.day}, ${esc(d.town)}</b><span>${esc(d.lines.join(' '))}</span></li>`).join('')}</ul>` : ''}`; })()}`;
+    // Wet days get a line above their plan, with an indoor plan when there is one.
+    wetDays(w).forEach(x => {
+      const slot = document.querySelector(`[data-rain="${x.date}"]`); if (!slot) return;
+      const on = trip.rainPlan?.[x.date];
+      const nt = on ? null : rainNote(plan, pack, trip, x.date);
+      if (nt && !nt.stops) return; // a travel day with nothing to see: the weather tab says enough
+      const head = `<b>${x.forecast ? 'Rain likely' : 'Often wet'}</b> ${esc(x.label)}.`;
+      slot.innerHTML = on ? `<button type="button" class="rainchip on" data-rainplan="${esc(x.date)}">${icon('rain')}<span><b>Indoor plan on.</b> ${esc(x.label)}. Back to the dry-day plan</span></button>`
+        : nt.swaps.length ? `<button type="button" class="rainchip" data-rainplan="${esc(x.date)}" data-label="${esc(x.label)}">${icon('rain')}<span>${head} See the indoor plan</span></button>`
+        : `<p class="rainchip quiet">${icon('rain')}<span>${head} ${nt.open ? 'Nothing covered left nearby to swap in: carry an umbrella and see the open-air stops in the drier hours' : 'Today is mostly under a roof: carry an umbrella'}</span></p>`;
+    });
     const sum = $('#wx-sum');
     if (sum && w.rows.length) { const lo = Math.round(Math.min(...w.rows.map(x => x.min))), hi = Math.round(Math.max(...w.rows.map(x => x.max))); const a = wearAdvice(w.rows, w.mode, plan, { kids: trip.kids }); sum.textContent = `${lo}° to ${hi}°${w.mode === 'forecast' ? ' in the forecast' : ' on these dates last year'}`; void a; }
   } catch (e) {
@@ -807,12 +846,26 @@ function dayCard(d, i, pack, prof, trip) {
   const route = stops.length ? mapsRoute(withRegion(origin), withRegion(dest), stops.slice(0, 8).map(x => withRegion(x.place.q || x.place.name))) : '';
   const title = d.from === d.to ? townName(pack, d.to) : `${townName(pack, d.from)} to ${townName(pack, d.to)}`;
   return `<article class="day ${d.event ? 'ev' : ''}${d.rest ? ' rest' : ''}" id="day${i}">
-    <header class="dh"><div class="dh-l"><p class="dh-k">Day ${i + 1} · ${esc(title)}${d.rest ? ' · rest day' : ''}</p><h3>${esc(fmtDay(d.date))}</h3></div>
+    <header class="dh"><div class="dh-l"><p class="dh-k">Day ${i + 1} · ${esc(title)}${d.rest ? ' · rest day' : ''}</p><h3>${esc(fmtDay(d.date))}</h3>${(() => { const st = daySteps(d); return st && st.steps >= 1500 ? `<p class="dh-s">${st.heavy ? 'A walking day, about' : 'About'} ${esc(st.steps.toLocaleString('en-IN'))} steps ${whyChip([st.why], 'How steps are worked out')}</p>` : ''; })()}</div>
       <button class="icbtn noprint" type="button" data-daymenu="${i}" data-route="${esc(route)}" data-date="${esc(d.date)}" data-rest-on="${d.rest ? 1 : ''}" aria-label="Day ${i + 1} options">${icon('more')}</button></header>
-    <ol class="tl">${d.items.map((it, k) => item(it, prof, d.date, trip, i, k)).join('')}</ol>
+    <div class="rainslot noprint" data-rain="${esc(d.date)}"></div>
+    <ol class="tl">${d.items.map((it, k) => hopLine(d.items[k - 1], it) + item(it, prof, d.date, trip, i, k, pack)).join('')}</ol>
     <div class="dpicks noprint" data-dp="${i}"></div>
     ${d.gapIdeas?.length ? `<p class="gapline">${d.rest && !d.event ? 'If you feel like a short outing' : `If ${esc(d.event?.title || 'the event')} leaves a gap`}: ${d.gapIdeas.map(p => `<a href="${esc(maps(p.q || p.name))}" target="_blank" rel="noopener">${esc(p.name)}</a>`).join(', ')}</p>` : ''}
   </article>`;
+}
+
+// Between two stops: how far, and on foot or by road (Wanderlog's most loved detail). Estimates from
+// straight-line distance; a hop longer than the time the plan leaves says so.
+function hopLine(a, b) {
+  const pa = a?.place, pb = b?.place;
+  if (!pa || !pb || a.kind === 'travel' || b.kind === 'travel' || pa.lat == null || pb.lat == null || pa.approx || pb.approx || pa.id === pb.id) return '';
+  const k = kmBetween(pa, pb) * 1.3;
+  if (k < 0.2) return '';
+  const walk = k < 1.2, min = Math.max(3, Math.round(walk ? k / 4.5 * 60 : k / 22 * 60 + 5));
+  const gap = b.s - a.e, tight = !walk && gap >= 0 && min > gap + 10;
+  const km = k < 10 ? k.toFixed(1) : Math.round(k);
+  return `<li class="hop${tight ? ' tight' : ''} noprint"><span>${walk ? `${min} min walk` : `${min} min by road, ${km} km`}${tight ? `, ${gap} min planned: you may run late` : ''}</span></li>`;
 }
 
 // "Entry: short." from older AI answers is not a price: drop it.
@@ -822,9 +875,10 @@ const durText = m => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m
 
 // One calm line per stop: time, name, and at most one signal (book now, hidden gem, added by you).
 // Everything else (why, tips, hours, links, remove) opens in a sheet when the stop is tapped.
-function item(it, prof, date, trip = {}, di = 0, k = 0) {
+function item(it, prof, date, trip = {}, di = 0, k = 0, pack = null) {
   const p = it.place;
-  const badge = p ? (bookBadge(p, date) || (it.pinned ? '<span class="chip acc">Added by you</span>' : '') || (p.gem ? '<span class="chip gem">Hidden gem</span>' : '')) : '';
+  const gh = p && pack ? goldenHour(it, pack.towns.find(t => t.id === p.town), date) : null;
+  const badge = p ? (bookBadge(p, date) || (it.pinned ? '<span class="chip acc">Added by you</span>' : '') || (gh ? `<span class="chip gold">${gh.kind === 'sunset' ? 'Golden hour' : 'Sunrise light'}</span>` : '') || (p.gem ? '<span class="chip gem">Hidden gem</span>' : '')) : '';
   // "Drive A to B (130 km, about 2.5 h)": the name says where, the small line says how far and how long.
   const kmIn = it.kind === 'travel' ? (it.title.match(/\((\d[\d,]*) km/) || [])[1] : '';
   const meta = [kmIn ? `${kmIn} km` : '', it.e > it.s && it.kind !== 'meal' ? durText(it.e - it.s) : '', p?.rating ? `${p.rating}★` : ''].filter(Boolean).join(' · ');
@@ -850,6 +904,8 @@ function itemSheet(it, date, trip, pack) {
     const rb = C.list('trains', 'link').find(x => x.id === 'redbus'); if (rb) links.push([rb.url({ from: it.fromName, to: it.toName }), 'redBus']);
   }
   const need = p ? bookingNeed(p, date) : null;
+  const gh = p ? goldenHour(it, pack.towns.find(t => t.id === p.town), date) : null;
+  if (gh && !(it.why || []).includes(gh.why)) it.why = [...(it.why || []), gh.why];
   const notes = [p?.tip && cleanTip(p.tip), p?.hoursGuess ? 'Hours are not published online: check before going.' : '', need && need.level !== 'gate' && need.level !== 'free' ? need.why[0] : ''].filter(Boolean);
   const html = `${p?.photo ? `<img class="ps-img" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : ''}
     <p class="ps-when">${esc(when)}${p?.rating ? ` · ${esc(p.rating)}★ on Google${p.reviews ? ` (${esc(Number(p.reviews).toLocaleString('en-IN'))})` : ''}` : ''}${p?.cat?.length ? ` · ${esc(p.cat.slice(0, 2).join(', '))}` : ''}</p>

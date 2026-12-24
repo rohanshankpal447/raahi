@@ -378,12 +378,41 @@ export async function buildTown(town, onStep = () => {}) {
   return out;
 }
 
+// Worth a stop on a long drive: well-known sights within a few km of the road (like Google Maps'
+// "explore along your route"). line: the road as [[lat, lng], ...]. Returns planner places marked onRoute.
+export async function wayStops(a, b, line, roadKm = 0) {
+  if (!line?.length || roadKm < 120) return [];
+  const at = f => line[Math.min(line.length - 1, Math.round(f * (line.length - 1)))];
+  const found = (await Promise.all([0.3, 0.5, 0.7].map(f => { const [lat, lng] = at(f); return wiki.nearby(lat, lng, 10000, 60).catch(() => []); }))).flat();
+  // How far off the road: the nearest of about 200 points along it.
+  const step = Math.max(1, Math.floor(line.length / 200));
+  const off = x => { let m = Infinity; for (let i = 0; i < line.length; i += step) m = Math.min(m, dist(x, { lat: line[i][0], lng: line[i][1] })); return m; };
+  const seen = new Set();
+  let c = found.filter(x => { const k = norm(x.title); if (seen.has(k)) return false; seen.add(k); return x.lat != null && x.length >= 6000 && wpIsSight(x.title, x.desc, '') && dist(x, a) > 25 && dist(x, b) > 25; })
+    .map(x => ({ ...x, off: off(x) })).filter(x => x.off <= 8).sort((x, y) => y.length - x.length).slice(0, 5);
+  // Wikipedia sometimes pins an article in the wrong state: drop those, as for the towns.
+  const intro = await wiki.intros(c.map(x => x.title)).catch(() => ({}));
+  c = c.filter(x => !elsewhere(intro[x.title], a.region || b.region)).slice(0, 3);
+  return c.map(x => {
+    const name = cleanTitle(x.title, '', x.desc);
+    const k = classify(name, {}, [], x.desc, intro[x.title] || '');
+    if (k.kind === 'safari' || k.slots) return null;
+    const def = DEFAULT_HOURS[k.cat[0]] || ['09:00', '18:00'];
+    const detour = Math.max(1, Math.round(x.off * 2));
+    return { id: `way-${a.id || slug(a.name)}-${slug(name)}`, town: a.id || slug(a.name), onRoute: `${a.id || slug(a.name)}~${b.id || slug(b.name)}`, name, cat: k.cat, dur: Math.min(1.5, Math.max(0.75, k.dur)),
+      lat: x.lat, lng: x.lng, q: `${name}, ${a.region || b.region || ''}`.replace(/, $/, ''), tip: '', blurb: (intro[x.title] || x.desc || '').slice(0, 280), photo: x.photo || '', wiki: x.url || '', web: '',
+      rating: null, reviews: 0, gUrl: '', src: ['Wikipedia'], score: Math.round(Math.min(4, x.length / 8000) * 10) / 10, prio: x.length >= 15000 ? 3 : 2, detour,
+      open: def[0], close: def[1], hoursGuess: true,
+      why: [`About ${detour} km there and back off the ${a.name} to ${b.name} road`, 'Well documented on Wikipedia', `Opening hours are not published online: assumed ${def[0]} to ${def[1]}, check before going`].join('. ') };
+  }).filter(Boolean);
+}
+
 // A whole trip: one or more towns combined into the planner's destination shape.
 export async function buildDest(towns, onStep) {
   const parts = await Promise.all(towns.map(t => buildTown(t, onStep)));
   // Real road distances between the towns in order (OSRM). Its times are for open roads, so
   // they are stretched: 30 percent more everywhere, and no faster than 25 km/h in the hills.
-  const legs = [];
+  const legs = [], way = [];
   if (parts.length > 1) {
     const road = await Promise.race([roadRoute(parts.map(p => p.town)).catch(() => null), new Promise(r => setTimeout(() => r(null), 15000))]);
     (road || []).forEach((l, i) => {
@@ -391,6 +420,16 @@ export async function buildDest(towns, onStep) {
       const hrs = Math.max(l.min / 60 * 1.3, hill ? l.km / 25 : l.km / 55);
       if (l.km > 0) legs.push({ a: a.id, b: b.id, km: Math.round(l.km), hrs: Math.round(hrs * 4) / 4, road: true, hill });
     });
+    // Sights on the way for the long drives; a slow answer is skipped, never waited for.
+    await Promise.all((road || []).map(async (l, i) => {
+      const a = parts[i].town, b = parts[i + 1].town, leg = legs.find(x => x.a === a.id && x.b === b.id);
+      if (!leg || l.km < 120) return;
+      onStep?.(`Looking for stops on the road to ${b.name}`);
+      const got = await Promise.race([wayStops(a, b, l.line, l.km).catch(() => []), new Promise(r => setTimeout(() => r([]), 9000))]);
+      const have = new Set(parts.flatMap(p => p.places.map(x => norm(x.name))));
+      const fresh = got.filter(x => !have.has(norm(x.name)));
+      if (fresh.length) { leg.route = fresh[0].onRoute; way.push(...fresh); }
+    }));
   }
   const first = parts[0].town;
   const sun = sunTable(first.lat, first.lng);
@@ -403,7 +442,7 @@ export async function buildDest(towns, onStep) {
   return {
     id: 'live-' + parts.map(p => p.town.id).join('-'), live: true,
     name: parts.map(p => p.town.name).join(', '), region: first.region, center: [first.lat, first.lng],
-    loop: parts.map(p => p.town.id), towns: parts.map(p => p.town), legs, places: parts.flatMap(p => p.places),
+    loop: parts.map(p => p.town.id), towns: parts.map(p => p.town), legs, places: [...parts.flatMap(p => p.places), ...way],
     sun, bookings, tips, notes: parts.flatMap(p => p.notes),
     guide: Object.fromEntries(parts.filter(p => p.guide).map(p => [p.town.id, p.guide])),
     bands: india ? { budget: [1200, 3000], mid: [3000, 6500], upper: [6500, 13000], luxury: [13000, 35000] } : null,

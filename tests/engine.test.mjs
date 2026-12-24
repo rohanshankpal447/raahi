@@ -244,3 +244,43 @@ test('Ask answers plain commands and common questions with its own rules', async
   assert.ok(r4 && r4.answer.length > 10 && !/[\u2013\u2014]/.test(r4.answer));
   assert.equal(askRules('What is the best street food in Bundi?', ctx), null);
 });
+
+test('extras: rain plan swaps open-air stops for covered ones, golden hour and steps', async () => {
+  const { exposed, sheltered, rainSwaps, goldenHour, daySteps, wetDays } = await import('../js/extras.js');
+  assert.equal(exposed({ name: 'Jait Sagar Lake', cat: ['nature'] }), true);
+  assert.equal(exposed({ name: 'City Palace Museum', cat: ['heritage', 'art'] }), false);
+  assert.equal(sheltered({ name: 'Bundi Palace', cat: ['heritage'] }), true);
+  assert.equal(sheltered({ name: 'Sukh Mahal garden', cat: ['nature'] }), false);
+  assert.equal(exposed({ name: 'Ranthambore National Park', kind: 'safari', slots: [['06:30', '10:00']] }), false);
+  const town = { id: 'u', name: 'Udaipur', lat: 24.58, lng: 73.68 };
+  const lake = { id: 'u-lake', town: 'u', name: 'Fateh Sagar Lake', cat: ['nature', 'photography'], lat: 24.6, lng: 73.67, prio: 3, score: 3 };
+  const museum = { id: 'u-mus', town: 'u', name: 'Bagore ki Haveli museum', cat: ['heritage', 'art'], lat: 24.58, lng: 73.68, prio: 2, score: 2, dur: 1.5 };
+  const plan = { days: [{ date: '2027-01-10', from: 'u', to: 'u', items: [{ kind: 'place', s: 990, e: 1065, place: lake }] }] };
+  const sw = rainSwaps(plan, { towns: [town], places: [lake, museum] }, {}, '2027-01-10');
+  assert.equal(sw.length, 1); assert.equal(sw[0].out.id, 'u-lake'); assert.equal(sw[0].in.id, 'u-mus');
+  assert.match(sw[0].why, /under a roof/);
+  assert.equal(rainSwaps(plan, { towns: [town], places: [lake, museum] }, { skip: ['u-mus'] }, '2027-01-10').length, 0);
+  // 16:30 to 17:45 in January in Udaipur takes in the sunset (about 18:00).
+  const gh = goldenHour(plan.days[0].items[0], town, '2027-01-10');
+  assert.equal(gh?.kind, 'sunset'); assert.match(gh.why, /sunset is about 1[78]:\d\d/);
+  assert.equal(goldenHour({ kind: 'place', s: 720, e: 780, place: lake }, town, '2027-01-10'), null);
+  const st = daySteps({ items: [{ kind: 'place', s: 540, e: 690, place: { name: 'Kumbhalgarh Fort', lat: 25.15, lng: 73.58 } }, { kind: 'place', s: 720, e: 780, place: { name: 'Badal Mahal palace', lat: 25.152, lng: 73.581 } }] });
+  assert.ok(st.steps >= 3000 && st.steps <= 6000, `steps ${st.steps}`); assert.match(st.why, /estimate/i);
+  assert.deepEqual(wetDays({ mode: 'forecast', rows: [{ date: 'a', rain: 70 }, { date: 'b', rain: 20 }] }).map(x => x.date), ['a']);
+  assert.deepEqual(wetDays({ mode: 'lastyear', rows: [{ date: 'a', rain: 3 }, { date: 'b', rain: 14 }] }).map(x => x.date), ['b']);
+});
+
+test('a sight on the road is visited on the drive day, with the detour in its reason', () => {
+  const p = JSON.parse(JSON.stringify(pack));
+  const t = trip(); t.nights = suggestRoute(p, t, prof).nights;
+  const plan = buildPlan(p, t, prof);
+  const drive = plan.days.find(d => d.from === 'bundi' && d.to === 'cor');
+  assert.ok(drive, 'there is a Bundi to Chittorgarh day');
+  const way = drive.items.filter(x => x.place?.onRoute);
+  assert.ok(way.length >= 1, 'a stop on the way');
+  assert.ok(!plan.leftovers.some(l => l.place.onRoute), 'road stops are not offered as town leftovers');
+  p.places.find(x => x.id === way[0].place.id).detour = 6;
+  const plan2 = buildPlan(p, t, prof);
+  const w2 = plan2.days.flatMap(d => d.items).find(x => x.place?.id === way[0].place.id);
+  assert.match(w2.why[0], /about 6 km there and back off the road/);
+});
