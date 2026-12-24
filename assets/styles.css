@@ -1765,3 +1765,5 @@ html[data-vt^=tab]::view-transition-old(tabpane),html[data-vt^=tab]::view-transi
 .xhero .chip{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:#fff!important;backdrop-filter:blur(8px)}
 .xhero .chip.acc{background:#fff;color:#0b1026!important;border-color:#fff}
 .xhero h1{text-shadow:0 2px 30px rgba(0,0,0,.35)}
+.tipsmore summary{cursor:pointer;font-weight:600;color:var(--ind2);padding:6px 0;list-style:none}
+.tipsmore summary::-webkit-details-marker{display:none}

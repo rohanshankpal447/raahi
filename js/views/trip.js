@@ -302,7 +302,12 @@ function itinerary(el, trip, pack, r) {
     <div class="ess"><h2>Weather and what to pack</h2><p class="mute" id="wx-sum">For your towns and dates</p><div id="wx"><p class="small mute">Loading weather for your towns and dates.</p></div></div>
     <div class="ess" id="bf-fold"><h2>Food, stays and SIM</h2><p class="mute" id="bf-sum">${chatWanted() ? 'Asking the AI travel agent' : 'Turn on the AI in Settings for a plan fitted to you'}</p><div id="bf-body"></div><h3>Getting around</h3><div id="transit"><p class="small mute">Public transport, where a city has it worth using.</p></div></div>
     <div class="ess"><h2>Budget</h2><p class="mute">${(() => { const c = costLines(trip, pack, plan, prof); return c ? `About ${esc(inr(c.total))} each` : 'Estimate and currency converter'; })()}</p>${costCard(trip, pack, plan, prof)}</div>
-    <div class="ess"><h2>Good to know</h2><ul class="clean">${[...(pack.tips || []), ...(pack.notes || [])].map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="ess"><h2>Good to know</h2>${(() => {
+      // The first four, the rest folded: a list of tips should read in a glance.
+      const all = [...(pack.tips || []), ...(pack.notes || [])];
+      const li = x => `<li>${esc(x)}</li>`;
+      return `<ul class="clean">${all.slice(0, 4).map(li).join('')}</ul>${all.length > 4 ? `<details class="tipsmore"><summary>${all.length - 4} more</summary><ul class="clean">${all.slice(4).map(li).join('')}</ul></details>` : ''}`;
+    })()}
       <p class="small mute">Live data fetched ${esc(pack.updated || '')}. Sources: ${esc((pack.sources || []).join('; '))}. ${(pack.links || []).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</p></div>
   </div></section>
   <div id="ai-slot" class="noprint"></div>`;
